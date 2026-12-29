@@ -22,11 +22,11 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = c472a96ecfe5f628e42d04288d97bb2a31287fff
+          test "$(git rev-parse HEAD^)" = 8c63a8749d17abf34f1f19594e32e657ee0c454a
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          diff -u <(printf '%s\n' .github/workflows/qa-phy07-cierre.yml docs/evidencias/QA_PHY_07_ACTA_CIERRE_2026-12-29.md docs/evidencias/QA_PHY_07_AUDITORIA_FINAL_2026-12-29.json | sort) <(git diff --name-only HEAD^ HEAD | sort)
-          test "$(git hash-object docs/evidencias/QA_PHY_07_ACTA_CIERRE_2026-12-29.md)" = 08a4e7e0941fc0457b3e382c9dac0dc334ab3804
+          diff -u <(printf '%s\n' .github/workflows/qa-phy07-cierre.yml docs/evidencias/QA_PHY_07_ACTA_CIERRE_2026-12-29.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git hash-object docs/evidencias/QA_PHY_07_ACTA_CIERRE_2026-12-29.md)" = f2253e2df83cbcf9d25fe7019cd03b883947ecb6
           test "$(git hash-object docs/evidencias/QA_PHY_07_AUDITORIA_FINAL_2026-12-29.json)" = f53d0adeaf3b1c1a307dca9632fc6849fd7a5025
           git diff --exit-code c0a7fd966302f7f5e91641d57a19158d991275f8 HEAD -- backend/src backend/ops
           git diff --exit-code c0a7fd966302f7f5e91641d57a19158d991275f8 HEAD -- frontend/ ':!frontend/e2e/tenant-bootstrap.ts'

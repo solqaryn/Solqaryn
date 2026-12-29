@@ -36,4 +36,3 @@ Backend Render dep-dcps2v3l550s73cqd7p0 y frontend Vercel dpl_7r3StKnwRwLjYxE8r4
 ## Conciliación documental
 
 La fila PHY-07 exige asociación adquisición/compra/documento, cuentas/período, métodos y reglas explícitas, depreciación, baja/reversión, importes equilibrados, cierre de período, idempotencia, A/B e historial. La evidencia acumulada aborda cada criterio sin presentar una corrida roja como verde. El gate valida exactamente las corridas, hashes, resultados y registro manual, no acepta una afirmación de salida automática. Si queda verde, matriz V83: 56/83 (67,47 %), 24 pendientes activos y 3 diferidos; siguiente PHY-08. Producción permanece fuera del alcance.
-
