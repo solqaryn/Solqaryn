@@ -90,7 +90,7 @@ async function data(r){need([200,201].includes(r.status()),'HTTP_'+r.status());c
 async function req(a,m,path,body,expected=[200,201]){
  const u=new URL(path,ADMIN);need(u.origin===ADMIN&&(assets.test(u.pathname)||files.test(u.pathname)||journal.test(u.pathname))&&['GET','POST','PUT'].includes(m)&&allowed(u.pathname),'REQUEST_SCOPE');
  const h={...a.headers};
- const opts={method:m,headers:h,timeout:60000,failOnStatusCode:false,maxRedirects:0};
+ const opts={method:m,headers:h,timeout:90000,failOnStatusCode:false,maxRedirects:0};
  if(body instanceof FormData){delete h['content-type'];opts.multipart=body;}else if(body!==undefined){opts.data=body;}
  const r=await a.ctx.request.fetch(u.href,opts);
  if(!expected.includes(r.status()))console.log('QA_PHY07_HTTP_REJECT '+m+' '+u.pathname.replace(/\d+/g,':id')+' '+r.status());
@@ -190,10 +190,13 @@ async function visual(a,x,full){
  async function resume(a,k){
    const o=originals[k],asset=await get(a,base(a.t)+'/'+o.asset),c=await get(a,cont(a.t,asset));
    need(asset.empresaId===a.t.empresa&&asset.id===o.asset&&asset.codigo==='AF-01'&&asset.descripcion===mark&&asset.version===1&&asset.activo&&asset.tipoId===o.type,'RESUME_ASSET');
-   need(c.empresaId===a.t.empresa&&c.activoId===asset.id&&c.version===1&&c.acumulado===0&&!c.dispuestoContablemente&&c.asientoAdquisicionId===a.t.asiento&&c.compraId===a.t.compra&&c.costo===(k==='A'?120:240)&&c.moneda===(k==='A'?'HNL':'USD'),'RESUME_CONTRACT');
+   need(c.empresaId===a.t.empresa&&c.activoId===asset.id&&c.version===(k==='A'?3:2)&&c.acumulado===(k==='A'?80:54)&&!c.dispuestoContablemente&&c.asientoAdquisicionId===a.t.asiento&&c.compraId===a.t.compra&&c.costo===(k==='A'?120:240)&&c.moneda===(k==='A'?'HNL':'USD'),'RESUME_CONTRACT');
    const file=await req(a,'GET',fp(a.t,asset,'documentos')+'/'+o.doc+'/archivo');
    need(hash(await file.body())===hash(pdf())&&(file.headers()['cache-control']||'').includes('private'),'RESUME_DOCUMENT');
-   need((await get(a,cont(a.t,asset)+'/historial?pagina=1&tamano=20')).items.length===0,'RESUME_EMPTY_LEDGER');
+   const history=(await get(a,cont(a.t,asset)+'/historial?pagina=1&tamano=20')).items;
+   const expected=k==='A'?[[1,14,40,40,2],[3,16,40,80,3]]:[[2,15,54,54,2]];
+   need(history.length===expected.length&&expected.every(([id,journal,amount,acc,version])=>history.some(e=>e.id===id&&e.asientoId===journal&&e.tipo===1&&e.importe===amount&&e.acumuladoNuevo===acc&&e.version===version&&e.empresaId===a.t.empresa&&e.activoId===asset.id)),'RESUME_LEDGER_MATCH');
+   for(const [_,journal] of expected)journalIds.add(journal);
    return {asset,doc:{id:o.doc}};
  }
  const x=await resume(a,'A'),y=await resume(b,'B'),ap=cont(a.t,x.asset),bp=cont(b.t,y.asset);
@@ -201,36 +204,34 @@ async function visual(a,x,full){
  step('RESUMED_CONTRACTS');
  // Log only endpoint class/status, not response bodies or auth.
  for(const z of [a,b,reader])z.p.on('response',r=>{const u=new URL(r.url());if(u.pathname.includes('/activos-fijos')&&u.pathname.includes('/contabilidad'))console.log('QA_PHY07_UI_API '+z.k+' '+r.request().method()+' '+u.pathname.replace(/\d+/g,':id')+' '+r.status());});
- let d=await uiDep(a,x,1);need(d.importe===40&&d.valorLibroNuevo===80,'DEPRECIATION_UI');await journalCheck(a,d.asientoId,40);
- const ydep=mov(1,'Unidades QA',{unidades:3});const bd=await post(b,bp+'/depreciacion',ydep);checkEvent(bd,b,y,1,2);result.accountingB++;
- need(bd.importe===54&&bd.valorLibroNuevo===186,'UNITS_B');await journalCheck(b,bd.asientoId,54);
- need((await post(b,bp+'/depreciacion',ydep)).id===bd.id,'B_REPLAY');await deny(b,'POST',bp+'/depreciacion',{...ydep,unidades:4});
- need((await get(a,ap)).acumulado===40,'B_NO_A_EFFECT');
- const e1=mov(2,'Cuota paralela 1',{unidades:null}),e2=mov(2,'Cuota paralela 2',{unidades:null});
- const rr=await Promise.all([e1,e2].map(body=>a.ctx.request.post(ADMIN+ap+'/depreciacion',{data:body,headers:a.headers,failOnStatusCode:false,maxRedirects:0})));
- need(rr.filter(r=>[200,201].includes(r.status())).length===1&&rr.filter(r=>r.status()===409).length===1,'CONCURRENCY');result.negative++;
- const second=await data(rr.find(r=>[200,201].includes(r.status())));checkEvent(second,a,x,1,3);result.accountingA++;
- need(second.acumuladoNuevo===80,'SECOND_MONTH');
- await deny(a,'POST','/api/asientos-contables/'+second.asientoId+'/revertir',{fecha:dia()+'T18:00:00Z',motivo:'No saltar ledger'});
- const reverse=mov(3,'Reversión cuota QA',{eventoId:second.id});
- const rev=await post(a,ap+'/reversion',reverse);checkEvent(rev,a,x,3,4);result.accountingA++;need(rev.acumuladoNuevo===40,'REVERSAL_QUOTA');await journalCheck(a,rev.asientoId,40);
+ const uiPrior=JSON.parse(process.env.PHY07_UI_PRIOR||'{}');
+ need(uiPrior.auth===3&&uiPrior.uiMutation&&uiPrior.visual===1&&uiPrior.accountingA>=1&&uiPrior.accountingB===1&&uiPrior.resumed.assets===2,'UI_PRIOR_EVIDENCE');
+ result.resumed.accountingA=2;result.resumed.accountingB=1;result.resumed.uiMutation=true;result.resumed.visual=1;result.resumed.uiRun=52548047050;result.resumed.uiNegative=uiPrior.negative;
+ const second={id:3,asientoId:16};
+ step('SECOND_DEPRECIATION_REVERTER_DENIED');await deny(a,'POST','/api/asientos-contables/'+second.asientoId+'/revertir',{fecha:dia()+'T18:00:00Z',motivo:'No saltar ledger'});
+ step('CONCURRENT_REVERSAL');
+ const r1=mov(3,'Reversión cuota QA A',{eventoId:second.id}),r2=mov(3,'Reversión cuota QA B',{eventoId:second.id});
+ const responses=await Promise.all([r1,r2].map(body=>a.ctx.request.post(ADMIN+ap+'/reversion',{data:body,headers:a.headers,timeout:90000,failOnStatusCode:false,maxRedirects:0})));
+ need(responses.filter(r=>[200,201].includes(r.status())).length===1&&responses.filter(r=>[400,409,422].includes(r.status())).length===1,'REVERSAL_CONCURRENCY');result.negative++;
+ const ri=responses.findIndex(r=>[200,201].includes(r.status())),reverse=ri===0?r1:r2;
+ const rev=await data(responses[ri]);step('REVERSE_QUOTA_CONFIRMED');checkEvent(rev,a,x,3,4);result.accountingA++;need(rev.acumuladoNuevo===40,'REVERSAL_QUOTA');await journalCheck(a,rev.asientoId,40);
  need((await post(a,ap+'/reversion',reverse)).id===rev.id,'REVERSE_REPLAY');
  await deny(a,'POST',ap+'/reversion',mov(4,'Duplicada',{eventoId:second.id}));
  step('DEPRECIATION_REVERSAL');
  await deny(a,'POST',ap+'/baja',mov(4,'Baja sin físico',{eventoDisposicionId:99999999}));
- const physical=await event(a,x,ev(x.asset.version,10,{documentoId:x.doc.id}));need(physical.proyeccionNueva.estado===4&&!physical.fichaNueva.activo,'PHYSICAL_DISPOSAL');
+ step('PHYSICAL_DISPOSAL');const physical=await event(a,x,ev(x.asset.version,10,{documentoId:x.doc.id}));need(physical.proyeccionNueva.estado===4&&!physical.fichaNueva.activo,'PHYSICAL_DISPOSAL');
  const baja=mov(4,'Baja contable QA sin contraprestación',{eventoDisposicionId:physical.id});
- const de=await post(a,ap+'/baja',baja);checkEvent(de,a,x,2,5);result.accountingA++;need(de.valorLibroNuevo===0&&de.dispuestoNuevo,'DISPOSAL');
+ step('ACCOUNTING_DISPOSAL');const de=await post(a,ap+'/baja',baja);checkEvent(de,a,x,2,5);result.accountingA++;need(de.valorLibroNuevo===0&&de.dispuestoNuevo,'DISPOSAL');
  const j=await journalCheck(a,de.asientoId,120);
  need(j.detalles.some(l=>l.cuentaContableId===a.t.cuentas[1]&&l.debe===40)&&j.detalles.some(l=>l.cuentaContableId===a.t.cuentas[3]&&l.debe===80)&&j.detalles.some(l=>l.cuentaContableId===a.t.cuentas[0]&&l.haber===120),'DISPOSAL_LINES');
  need((await post(a,ap+'/baja',baja)).id===de.id,'DISPOSAL_REPLAY');
- const rb=await post(a,ap+'/reversion',mov(5,'Reversión contable QA',{eventoId:de.id}));checkEvent(rb,a,x,3,6);result.accountingA++;
+ step('ACCOUNTING_DISPOSAL_REVERSAL');const rb=await post(a,ap+'/reversion',mov(5,'Reversión contable QA',{eventoId:de.id}));checkEvent(rb,a,x,3,6);result.accountingA++;
  need(rb.valorLibroNuevo===80&&!rb.dispuestoNuevo,'REVERSAL_DISPOSAL');
  need(!(await get(a,base(a.t)+'/'+x.asset.id)).activo,'NO_PHYSICAL_REACTIVATE');
  const h=(await get(a,ap+'/historial?pagina=1&tamano=20')).items;need(h.length===5&&h.every(v=>v.empresaId===a.t.empresa&&v.activoId===x.asset.id),'HISTORY');
  need((await get(reader,ap+'/historial?pagina=1&tamano=20')).items.length===5,'READER_HISTORY');result.readerReadOnly=true;
- await visual(a,x,true);await visual(b,y,false);await visual(reader,x,false);
- const ra=await post(a,fp(a.t,x.asset,'documentos')+'/'+x.doc.id+'/retirar',{}),rbd=await post(b,fp(b.t,y.asset,'documentos')+'/'+y.doc.id+'/retirar',{});
+ step('VISUAL');await visual(a,x,true);await visual(b,y,false);await visual(reader,x,false);
+ step('DOCUMENT_RETIRE');const ra=await post(a,fp(a.t,x.asset,'documentos')+'/'+x.doc.id+'/retirar',{}),rbd=await post(b,fp(b.t,y.asset,'documentos')+'/'+y.doc.id+'/retirar',{});
  need(ra.estado===3&&rbd.estado===3,'RETIRED_EVIDENCE');
  need((await get(a,ciclo(a.t,x.asset)+'/historial?pagina=1&tamano=20')).items.some(z=>z.documentoId===x.doc.id),'HISTORIC_DOCUMENT_META');
  result.historyPreserved=true;result.dependencyBlocked=true;

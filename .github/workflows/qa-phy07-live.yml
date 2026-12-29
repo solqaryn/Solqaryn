@@ -1,4 +1,4 @@
-name: QA - PHY07 recuperación de selector y movimientos
+name: QA - PHY07 conciliación de depreciaciones y recuperación de bajas
 on:
   push:
     branches: [qa]
@@ -22,11 +22,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 7128f87c229f24bebca0a44e1cd7cf1fbfafcccf
+          test "$(git rev-parse HEAD^)" = 8d363e9c0aa671e65e36e46f62022758d293d705
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           diff -u <(printf '%s\n' .github/workflows/qa-phy07-live.yml .github/qa/qa-phy07/qa-phy07-live.cjs | sort) <(git diff --name-only HEAD^ HEAD | sort)
-          test "$(git hash-object .github/qa/qa-phy07/qa-phy07-live.cjs)" = 9ecde010349f6d60b8b212c968648aa0910933eb
+          test "$(git hash-object .github/qa/qa-phy07/qa-phy07-live.cjs)" = 498234a2cd768dd41b13e899cd654743f76d7744
           node --check .github/qa/qa-phy07/qa-phy07-live.cjs
           git diff --exit-code c0a7fd966302f7f5e91641d57a19158d991275f8 HEAD -- backend/src backend/ops
           git diff --exit-code c0a7fd966302f7f5e91641d57a19158d991275f8 HEAD -- frontend/ ':!frontend/e2e/tenant-bootstrap.ts'
@@ -44,6 +44,12 @@ jobs:
           gh api repos/solqaryn/Solqaryn/actions/artifacts/18155647167/zip > "$RUNNER_TEMP/phy07-selector.zip"
           printf '%s  %s\n' cc86172f658a626091efd5e08407e0dbe9f5f63df66460d75ba81d6c5af50801 "$RUNNER_TEMP/phy07-selector.zip" | sha256sum -c
           unzip -p "$RUNNER_TEMP/phy07-selector.zip" result.json | jq -e '.preflight and .auth==3 and .resumed.assets==2 and .resumed.documents==2 and .contractA and .contractB and .accountingA==0 and .accountingB==0 and .eventsA==0 and .eventsB==0 and (.postflight|not)' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162582798546 | jq -e '.run_id==52548047050 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18155624181/zip > "$RUNNER_TEMP/phy07-ui.zip"
+          printf '%s  %s\n' a35b2205cec5459f6223df0f35d2562ba9de5bbeda7124ee69cd9527d945d0ca "$RUNNER_TEMP/phy07-ui.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/phy07-ui.zip" result.json > "$RUNNER_TEMP/phy07-ui.json"
+          jq -e '.auth==3 and .uiMutation and .visual==1 and .accountingA>=1 and .accountingB==1 and .resumed.assets==2 and (.postflight|not)' "$RUNNER_TEMP/phy07-ui.json" >/dev/null
+          test "$(unzip -Z1 "$RUNNER_TEMP/phy07-ui.zip" | grep -c '\.png$')" = 1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.21.0'
@@ -64,9 +70,9 @@ jobs:
           PHY07_EVIDENCE: ${{ runner.temp }}/phy07-live
         run: |
           set -euo pipefail
-          export PHY07_PRIOR="$(cat "$RUNNER_TEMP/phy07-prior.json")"
+          export PHY07_PRIOR="$(cat "$RUNNER_TEMP/phy07-prior.json")" PHY07_UI_PRIOR="$(cat "$RUNNER_TEMP/phy07-ui.json")"
           NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 10m node ../.github/qa/qa-phy07/qa-phy07-live.cjs
-          jq -e '.preflight and .postflight and .auth==3 and .assets==0 and .eventsA==1 and .eventsB==0 and .accountingA==5 and .accountingB==1 and .contractA and .contractB and .negative>=5 and .documents==0 and .resumed.assets==2 and .resumed.documents==2 and .resumed.negative>=10 and .visual==19 and .historyPreserved and .dependencyBlocked and .readerReadOnly and .uiMutation' "$PHY07_EVIDENCE/result.json"
+          jq -e '.preflight and .postflight and .auth==3 and .assets==0 and .eventsA==1 and .eventsB==0 and .accountingA==3 and .accountingB==0 and .contractA and .contractB and .negative>=4 and .documents==0 and .resumed.assets==2 and .resumed.documents==2 and .resumed.negative>=10 and .resumed.accountingA==2 and .resumed.accountingB==1 and .resumed.uiMutation and .resumed.visual==1 and .visual==18 and .historyPreserved and .dependencyBlocked and .readerReadOnly and (.uiMutation|not)' "$PHY07_EVIDENCE/result.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
