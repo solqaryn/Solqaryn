@@ -1,0 +1,87 @@
+name: QA - PHY04 recuperar runtime exacto de costeo causal
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy04-live-cost-recovery.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-phy04-live
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 17
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance exacto QA y evidencia dirigida
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = fbfaea72ba060cd3064ea9f73577cb35f86a41db
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-phy04-live-cost-recovery.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git hash-object .github/qa/qa-phy04/qa-phy04-live-cost.cjs)" = 92cf5a362ca4fbd776a73fa6781d8c03a1572d1b
+          node --check .github/qa/qa-phy04/qa-phy04-live-cost.cjs
+          gh api repos/solqaryn/Solqaryn/actions/runs/52446711348 | jq -e '.head_sha=="dd9bccde2c91b20aa916ca2890955362e4f7acd1" and .head_branch=="qa"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162242597391 | jq -e '.run_id==52446711348 and .name=="frontend" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52446898515 | jq -e '.head_sha=="c438ac4947a6f5eea3d40abc4beb4d0e37504a9e" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52447599284 | jq -e '.head_sha=="a2b345dd60a1f0582e58179eab60dcaf2ca15abe" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          git diff --exit-code dd9bccde2c91b20aa916ca2890955362e4f7acd1 a2b345dd60a1f0582e58179eab60dcaf2ca15abe -- frontend/
+          gh api repos/solqaryn/Solqaryn/actions/runs/52451584485 | jq -e '.head_sha=="b692c44d3b4bc4a9aa6bca9c1be4844ab03fe2e5" and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18116427226/zip > "$RUNNER_TEMP/phy04-prior.zip"
+          printf '%s  %s\n' 6919957d1f5ecd18cb3277b03407a25042031e81e8ddd6b6cd9c201bda133b3e "$RUNNER_TEMP/phy04-prior.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/phy04-prior.zip" result.json | jq -e '.preflight and .auth==3 and .receipts==2 and .events==3 and .negative>=5 and .unchanged and .retired and .visual==3 and (.objects|length)==2 and (.transfer|not)'
+          gh api repos/solqaryn/Solqaryn/actions/runs/52453736962 | jq -e '.head_sha=="f260b3581f4a5b73df8dec6ff30e591032d9ce3d" and .head_branch=="qa" and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18118005031/zip > "$RUNNER_TEMP/phy04-transfer-prior.zip"
+          printf '%s  %s\n' 74eb1c4954e0d1b9e46ef6eb11e601b575b945c27b9fed216ea8182142c77f5e "$RUNNER_TEMP/phy04-transfer-prior.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/phy04-transfer-prior.zip" result.json | jq -e '.transfer and .unchanged and .retired and .negative==5 and .visual==1 and .priorVisual==3 and (.objects|length)==2 and (.priorObjects|length)==2 and (.sale|not)'
+          gh api repos/solqaryn/Solqaryn/actions/runs/52456097276 | jq -e '.head_sha=="95b556bf876474a05e04635bb83a0ed5ad7cbfe5" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162273563683 | jq -e '.run_id==52456097276 and .conclusion=="success"' >/dev/null
+          git diff --exit-code a2b345dd60a1f0582e58179eab60dcaf2ca15abe 95b556bf876474a05e04635bb83a0ed5ad7cbfe5 -- frontend/
+          git diff --exit-code 95b556bf876474a05e04635bb83a0ed5ad7cbfe5 fbfaea72ba060cd3064ea9f73577cb35f86a41db -- backend/ frontend/
+          gh api repos/solqaryn/Solqaryn/actions/runs/52457524158 | jq -e '.head_sha=="fbfaea72ba060cd3064ea9f73577cb35f86a41db" and .head_branch=="qa" and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18118680686/zip > "$RUNNER_TEMP/phy04-runtime-reject.zip"
+          printf '%s  %s\n' 209b6387d227ec859be3d023a775ab89bc7e5da054addd55f73a0988fdc4cfe2 "$RUNNER_TEMP/phy04-runtime-reject.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/phy04-runtime-reject.zip" result.json | jq -e '(.preflight|not) and .auth==0 and .receipts==0 and .events==0 and (.objects|length)==0'
+          echo QA_PHY04_PRIOR_EVIDENCE=PASS
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium sin recompilar
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.19.0
+          hash -r
+          npm ci
+          bash ../.github/qa/install-chromium.sh
+      - name: Costeo en recepción, traslado, venta, devolución y cancelación
+        working-directory: frontend
+        env:
+          QA_PHY04_EPHEMERAL: ${{ secrets.QA_PHY04_EPHEMERAL }}
+          PHY04_BACKEND_SHA: fbfaea72ba060cd3064ea9f73577cb35f86a41db
+          PHY04_FRONTEND_SHA: a2b345dd60a1f0582e58179eab60dcaf2ca15abe
+          PHY04_EVIDENCE: ${{ runner.temp }}/phy04-live
+        run: |
+          set -euo pipefail
+          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 15m node ../.github/qa/qa-phy04/qa-phy04-live-cost.cjs
+          jq -e '.preflight and .postflight and .auth==3 and .receipts==2 and .events==3 and .negative>=7 and .transfer and .sale and .return and .cancel and .visual>=1 and .evidenceStockUnchanged and .bUnchanged and (.objects|length)==2' "$PHY04_EVIDENCE/result.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-phy04-live-cost-sin-pii
+          path: ${{ runner.temp }}/phy04-live/
+          if-no-files-found: warn
+          retention-days: 14
