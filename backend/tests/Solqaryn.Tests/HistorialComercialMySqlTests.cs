@@ -254,7 +254,7 @@ public sealed class HistorialComercialMySqlTests
                 var general=new ExistenciaVariante{ProductoVarianteId=aa.Variante,AlmacenId=aa.Almacen};
                 general.EstablecerStocks(13,1,0,0,null);db.Add(general);
                 foreach(var loc in new[]{child.Id,grand.Id,sibling.Id})
-                    db.Add(new MovimientoInventario{ProductoId=aa.Producto,ProductoVarianteId=aa.Variante,AlmacenId=aa.Almacen,UbicacionAlmacenId=loc,Tipo=TipoMovimientoInventario.Entrada,Cantidad=2,StockAnterior=0,StockNuevo=2,ReferenciaTipo="QA",ReferenciaId=loc,CorrelationId=Guid.NewGuid().ToString("N"),Fecha=Fecha});
+                    db.Add(new MovimientoInventario{ProductoId=aa.Producto,ProductoVarianteId=aa.Variante,AlmacenId=aa.Almacen,UbicacionAlmacenId=loc,Tipo=TipoMovimientoInventario.Entrada,Cantidad=2,StockAnterior=0,StockNuevo=2,CompraId=loc==child.Id?both.Id:below.Id,ReferenciaTipo="Compra",ReferenciaId=loc==child.Id?both.Id:below.Id,CorrelationId=Guid.NewGuid().ToString("N"),Fecha=Fecha});
                 var transferencia=new TransferenciaInventario{Numero="HC-HIER-TR",AlmacenOrigenId=aa.Almacen,AlmacenDestinoId=otherWarehouse.Id};
                 db.Add(transferencia);await db.SaveChangesAsync();
                 foreach(var loc in new[]{aa.Ubicacion,grand.Id})
@@ -284,12 +284,14 @@ public sealed class HistorialComercialMySqlTests
                 Assert.Single((await H(aa.Ubicacion,"transferencias","descendientes")).Items);
                 Assert.Equal("Borrador",Assert.Single((await H(aa.Ubicacion,"transferencias","descendientes")).Items).Estado);
                 Assert.Equal(transferencia.Id,Assert.Single((await H(dest.Id,"transferencias","descendientes")).Items).Id);
-                Assert.Empty((await H(bb.Ubicacion,"movimientos","descendientes")).Items);
+                Assert.Equal(1m,Assert.Single((await H(bb.Ubicacion,"movimientos","descendientes")).Items).Cantidad);
                 foreach(var fuente in HistorialComercialCatalogo.Fuentes("ubicaciones-almacen"))
                 {
                     var pagina=await H(aa.Ubicacion,fuente.Codigo,"descendientes");
                     Assert.Equal(pagina.Items.Count,pagina.Items.Select(x=>x.Id).Distinct().Count());
-                    Assert.Empty((await H(bb.Ubicacion,fuente.Codigo,"descendientes")).Items);
+                    var bExact=await H(bb.Ubicacion,fuente.Codigo);
+                    var bTree=await H(bb.Ubicacion,fuente.Codigo,"descendientes");
+                    Assert.Equal(bExact.Items.Select(x=>x.Id),bTree.Items.Select(x=>x.Id));
                 }
                 // Reparent in the same warehouse; neither physical events nor
                 // document line identities are rewritten by the read model.
