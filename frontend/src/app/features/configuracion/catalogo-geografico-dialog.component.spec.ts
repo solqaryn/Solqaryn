@@ -70,15 +70,16 @@ describe('GEO-01 catálogo geográfico: autoridad y confirmación',()=>{
   });
   it('AUD01 búsqueda: no presenta ausencia de fuentes cuando la consulta falla',async()=>{
     const fixture=await crear();
+    componente.alta();await fixture.whenStable();
     const respuesta=new Subject<unknown>();
     api.fuentes.mockReturnValue(respuesta);
-    componente.alta();
-    fixture.detectChanges();
+    const carga=componente.cargarLookup();fixture.detectChanges();
     const el=fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain('Consultando referencias');
     expect(el.textContent).not.toContain('No hay fuentes para la búsqueda');
     respuesta.error(new Error('detalle privado'));
-    await fixture.whenStable();fixture.detectChanges();
+    await carga;fixture.detectChanges();
+    expect(el.querySelector('[role=alert]')).not.toBeNull();
     expect(el.querySelector('[role=alert]')?.textContent).toContain('No se pudo consultar la referencia');
     expect(el.textContent).not.toContain('No hay fuentes para la búsqueda');
     expect(el.textContent).not.toContain('detalle privado');

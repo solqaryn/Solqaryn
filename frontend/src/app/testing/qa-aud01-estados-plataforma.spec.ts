@@ -2,7 +2,7 @@ import { signal, type EmbeddedViewRef, type TemplateRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
-import { NEVER, of, Subject, throwError } from 'rxjs';
+import { NEVER, of, Subject } from 'rxjs';
 import { AuthService } from '../core/auth/auth.service';
 import { TenantContextService } from '../core/auth/tenant-context.service';
 import { PermisosRuntimeService } from '../core/auth/permisos-runtime.service';
@@ -23,6 +23,9 @@ describe('AUD01 estados de modal de plataforma',()=>{
     const roles=vi.fn().mockReturnValue(of(ok([])));
     const cerrar=vi.fn();
     let view:EmbeddedViewRef<unknown>|null=null;
+    const dialogo={open:(template:TemplateRef<unknown>)=>{
+      view=template.createEmbeddedView({});return {afterClosed:()=>NEVER,close:cerrar};
+    }};
     TestBed.configureTestingModule({providers:[
       provideRouter([]),
       {provide:AuthService,useValue:{generacionSesion:signal(1),isAuthenticated:signal(true),sesionPlataforma:signal(true),capacidadesPlataforma:()=>of(ok([])),puedePlataforma:(m:string,a:string)=>m==='RolesPlataforma'&&a==='Ver'&&lectura()}},
@@ -31,11 +34,9 @@ describe('AUD01 estados de modal de plataforma',()=>{
       {provide:AppAlertService,useValue:{confirmar:vi.fn(async()=>false),notificar:vi.fn(async()=>undefined)}},
       {provide:RolService,useValue:{getAllPlataforma:roles}},
       {provide:UsuarioService,useValue:{}},{provide:PermisoService,useValue:{}},{provide:EmpresaService,useValue:{}},
-      {provide:SuscripcionSaaSService,useValue:{}},{provide:AuditoriaService,useValue:{}},
-      {provide:MatDialog,useValue:{open:(template:TemplateRef<unknown>)=>{
-        view=template.createEmbeddedView({});return {afterClosed:()=>NEVER,close:cerrar};
-      }}}
+      {provide:SuscripcionSaaSService,useValue:{}},{provide:AuditoriaService,useValue:{}}
     ]});
+    TestBed.overrideComponent(PlataformaComponent,{add:{providers:[{provide:MatDialog,useValue:dialogo}]}});
     const f=TestBed.createComponent(PlataformaComponent);f.detectChanges();await f.whenStable();f.detectChanges();
     const pendiente=new Subject<unknown>();roles.mockReturnValue(pendiente);
     f.componentInstance.abrirSeccion('roles');f.detectChanges();
@@ -48,7 +49,9 @@ describe('AUD01 estados de modal de plataforma',()=>{
       expect(el.textContent).not.toContain('No hay roles globales');
       expect(el.querySelector('[aria-label="Tabla de roles globales"]')).toBeNull();
       pendiente.error(new Error('detalle privado'));
+      for(let i=0;i<20&&f.componentInstance.loading();i++)await Promise.resolve();
       await f.whenStable();f.detectChanges();modal.detectChanges();
+      expect(el.querySelector('[role=alert]')).not.toBeNull();
       expect(el.querySelector('[role=alert]')?.textContent).toContain('No se confirmó la consulta');
       expect(el.querySelector('[aria-label="Reintentar consulta de plataforma"]')).not.toBeNull();
       expect(el.textContent).not.toContain('No hay roles globales');

@@ -1,3 +1,7 @@
+## QA AUD-01 — recuperar exclusivamente los arneses de prueba
+
+- Run 52632060747: cinco pruebas existentes aprobadas; dos nuevas fallaron por inyección local de MatDialog y espera incompleta de la consulta, tanto en fuente anterior como candidata. No se acredita reproducción causal con esos arneses. Se corrige sólo prueba/CI: proveedor local explícito y espera de promesa de consulta. Reproducir sobre fuente anterior exacta y confirmar candidato sin cambios runtime.
+
 ## QA AUD-01 — recuperación de modal de plataforma y búsqueda geográfica
 
 - Catálogos regionales: 6/6 fallos reproducidos, 7/7 pruebas recuperadas incl. confirmación telefónica, build 649,59 kB en 52631704575. Se diferencia carga, error, ausencia y permiso de los modales globales con reintento explícito; el selector geográfico no presenta falsas ausencias tras error. Se preservan contratos, confirmaciones y guardias. Pendiente CI, sin certificación ni despliegue.

@@ -1,0 +1,72 @@
+name: QA - AUD01 recuperación de arneses de modal y búsqueda
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud01-estados-plataforma-recuperacion.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plataforma:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identidad, alcance y pruebas anteriores
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD^)" = bb2ce26f07735e995295e341385ac943bb28993f
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-aud01-estados-plataforma-recuperacion.yml CHANGELOG_AI.md frontend/src/app/features/configuracion/catalogo-geografico-dialog.component.spec.ts frontend/src/app/testing/qa-aud01-estados-plataforma.spec.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162872655350 | jq -e '.run_id==52632060747 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18192261261 | jq -e '.digest=="sha256:f505eac00cb786390322608ec91b2cd62973f68c34f74f1397e418119e418fc6" and .expired==false' >/dev/null
+          git diff --exit-code HEAD^ HEAD -- backend frontend/src/app/app.routes.ts
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Instalar y validar controles frontend
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run lint
+      - name: Reproducir modal y búsqueda anteriores
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/aud01-plataforma"
+          trap 'git restore --source=HEAD -- frontend/src/app/features/plataforma/plataforma.component.html frontend/src/app/features/configuracion/catalogo-geografico-dialog.component.ts frontend/src/app/features/configuracion/catalogo-geografico-dialog.component.html' EXIT
+          git restore --source=0dbb60e6a8ba8820eb11e2f259380c4e2e4d1b64 -- frontend/src/app/features/plataforma/plataforma.component.html frontend/src/app/features/configuracion/catalogo-geografico-dialog.component.ts frontend/src/app/features/configuracion/catalogo-geografico-dialog.component.html
+          set +e
+          (cd frontend && npm run test:unit -- --include=src/app/testing/qa-aud01-estados-plataforma.spec.ts --include=src/app/features/configuracion/catalogo-geografico-dialog.component.spec.ts) > "$RUNNER_TEMP/aud01-plataforma/before.log" 2>&1
+          rc=$?
+          set -e
+          cat "$RUNNER_TEMP/aud01-plataforma/before.log"
+          test "$rc" -ne 0
+          grep -F '2 failed' "$RUNNER_TEMP/aud01-plataforma/before.log"
+          if grep -E 'TypeError:|combination of arguments|NullInjectorError' "$RUNNER_TEMP/aud01-plataforma/before.log"; then exit 1; fi
+          echo QA_AUD01_PLATFORM_BEFORE=PASS
+      - name: Verificar modal, reintento, permisos y build
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          git diff --exit-code
+          npm run test:unit -- --include=src/app/testing/qa-aud01-estados-plataforma.spec.ts --include=src/app/features/configuracion/catalogo-geografico-dialog.component.spec.ts | tee "$RUNNER_TEMP/aud01-plataforma/after.log"
+          npm run build:prod | tee "$RUNNER_TEMP/aud01-plataforma/build.log"
+          echo QA_AUD01_PLATFORM_FIX=PASS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud01-estados-plataforma
+          path: ${{ runner.temp }}/aud01-plataforma
+          if-no-files-found: warn
+          retention-days: 14
