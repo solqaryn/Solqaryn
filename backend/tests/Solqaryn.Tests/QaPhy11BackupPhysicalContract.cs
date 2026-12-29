@@ -9,7 +9,10 @@ namespace Solqaryn.Tests;
 internal static class QaPhy11BackupPhysicalContract
 {
     internal const int Tables = 207;
-    internal const int Migrations = 160;
+    // Phase7 inicializa un esquema vacío con EnsureCreated, adopción física y
+    // Migrate. El historial histórico de 160 filas se verifica por separado
+    // en la restauración QA, no se fabrica en la base descartable.
+    internal const int FreshAppliedMigrations = 53;
     internal const int ExportQueries = 148;
     internal const string Latest = "20261229155000_QaHistorialCategoria";
 
@@ -21,7 +24,11 @@ internal static class QaPhy11BackupPhysicalContract
             .ToDictionary(g=>g.Key,g=>(IReadOnlyList<string>)g.Select(x=>x.Split(':')[1]).ToArray(),StringComparer.Ordinal);
         var migrations=(await db.Database.GetAppliedMigrationsAsync()).ToArray();
         Assert.Equal(Tables,physical.Count);
-        Assert.Equal(Migrations,migrations.Length);
+        Assert.Equal(FreshAppliedMigrations,migrations.Length);
+        var compiled=db.Database.GetMigrations().ToArray();
+        Assert.NotEmpty(compiled);
+        Assert.All(compiled, migration=>Assert.Contains(migration,migrations));
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync());
         Assert.Equal(Latest,migrations.Last());
         var contract=TenantBackupContract.Cargar();
         Assert.Equal(Tables,contract.Tablas);

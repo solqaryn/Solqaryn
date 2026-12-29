@@ -43,16 +43,20 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/qa
-          test "$(git rev-parse HEAD^)" = a0309e4affb0dbda3234bc82f7cad881de24a5e9
-          test "$(git rev-parse HEAD^^)" = b2bd00350ba037b2faa0c2290f018175d0e754ec
+          test "$(git rev-parse HEAD^)" = 6420389fa5b728aa55d8eafcf70ac6e4b4ab856e
+          test "$(git rev-parse HEAD^^)" = a0309e4affb0dbda3234bc82f7cad881de24a5e9
+          test "$(git rev-parse HEAD^^^)" = b2bd00350ba037b2faa0c2290f018175d0e754ec
           diff -u <(printf '%s\n' .github/workflows/qa-phy11-media-recovery.yml backend/tests/Solqaryn.Tests/QaPhy11BackupPhysicalContract.cs | sort) <(git diff --name-only HEAD^ HEAD | sort)
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           git diff --exit-code cd1d33a42f837ac87b6b99d496f880c636ef91d5 HEAD -- backend/src frontend
-          diff -u <(printf '%s\n' .github/workflows/qa-phy11-media-recovery.yml backend/tests/Solqaryn.Tests/QaPhy11BackupPhysicalContract.cs backend/tests/Solqaryn.Tests/QaPhy02GaleriaMySqlTests.cs backend/tests/Solqaryn.Tests/QaPhy03LoteExpedienteMySqlTests.cs backend/tests/Solqaryn.Tests/QaPhy04SerieExpedienteMySqlTests.cs backend/tests/Solqaryn.Tests/QaPhy05ActivosFijosMySqlTests.cs | sort) <(git diff --name-only HEAD^^ HEAD | sort)
+          diff -u <(printf '%s\n' .github/workflows/qa-phy11-media-recovery.yml backend/tests/Solqaryn.Tests/QaPhy11BackupPhysicalContract.cs backend/tests/Solqaryn.Tests/QaPhy02GaleriaMySqlTests.cs backend/tests/Solqaryn.Tests/QaPhy03LoteExpedienteMySqlTests.cs backend/tests/Solqaryn.Tests/QaPhy04SerieExpedienteMySqlTests.cs backend/tests/Solqaryn.Tests/QaPhy05ActivosFijosMySqlTests.cs | sort) <(git diff --name-only HEAD^^^ HEAD | sort)
           gh api repos/solqaryn/Solqaryn/actions/jobs/162714029174 | jq -e '.run_id==52585738078 and .conclusion=="failure"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/artifacts/18172566601/zip > "$RUNNER_TEMP/phy11-prev.zip"
           printf '%s  %s\n' a5b00b446e6b0457e58425a5fece62991c2b7504bbbbac307a980d0bb5ba92cb "$RUNNER_TEMP/phy11-prev.zip" | sha256sum -c -
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162722752338 | jq -e '.run_id==52588272461 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18173441649/zip > "$RUNNER_TEMP/phy11-prev-recovery.zip"
+          printf '%s  %s\n' 613d0b2087b034f30fef5bd8513a153c6ea0aba5b8c4041a9e81f3f59c713efa "$RUNNER_TEMP/phy11-prev-recovery.zip" | sha256sum -c -
           python3 - <<'PY'
           import os,pathlib,xml.etree.ElementTree as E,zipfile
           with zipfile.ZipFile(pathlib.Path(os.environ['RUNNER_TEMP'],'phy11-prev.zip')) as z:
@@ -63,6 +67,13 @@ jobs:
           fail=[x for x in t.findall('.//{*}UnitTestResult') if x.attrib['outcome']!='Passed']
           assert {x.attrib['testName'] for x in fail}==names
           assert all('Expected: 205' in x.find('.//{*}Message').text and 'Actual:   207' in x.find('.//{*}Message').text for x in fail)
+          with zipfile.ZipFile(pathlib.Path(os.environ['RUNNER_TEMP'],'phy11-prev-recovery.zip')) as z:
+            prior=E.fromstring(z.read('phy11.trx'))
+          pc=prior.find('.//{*}Counters').attrib
+          assert pc['total']==pc['executed']==pc['failed']=='4' and pc['passed']=='0' and pc['notExecuted']=='0',pc
+          p_fail=[x for x in prior.findall('.//{*}UnitTestResult') if x.attrib['outcome']!='Passed']
+          assert {x.attrib['testName'] for x in p_fail}==names
+          assert all('Expected: 160' in x.find('.//{*}Message').text and 'Actual:   53' in x.find('.//{*}Message').text for x in p_fail)
           PY
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
