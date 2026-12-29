@@ -74,7 +74,7 @@ const ep=(p,e)=>p+'/eventos/'+e+'/evidencias';
 async function recepcionar(a){
  const t=a.t;step(a.k+'_ORDEN');
  let orden,recepcion;
-   orden=await post(a,'/api/ordenes-compra',{proveedorId:t.proveedor,moneda:'USD',observaciones:mark,detalles:[{productoId:t.producto,productoVarianteId:t.variante,cantidadOrdenada:t.series.length,precioUnitario:10,descuento:0,impuesto:0}]});
+   orden=await post(a,'/api/ordenes-compra',{proveedorId:t.proveedor,moneda:a.k==='companyA'?'HNL':'USD',observaciones:mark,detalles:[{productoId:t.producto,productoVarianteId:t.variante,cantidadOrdenada:t.series.length,precioUnitario:10,descuento:0,impuesto:0}]});
    need(pos(orden.id)&&orden.detalles?.length===1&&orden.detalles[0].productoVarianteId===t.variante,'ORDER_SCOPE');
    step(a.k+'_ORDEN_CREADA');await post(a,'/api/ordenes-compra/'+orden.id+'/enviar-aprobacion',{});step(a.k+'_ORDEN_ENVIADA');await post(a,'/api/ordenes-compra/'+orden.id+'/aprobar',{});step(a.k+'_ORDEN_APROBADA');
    const creada=await post(a,'/api/recepciones-compra',{ordenCompraId:orden.id,observaciones:mark,detalles:[{ordenCompraDetalleId:orden.detalles[0].id,almacenId:t['1'].almacen,ubicacionAlmacenId:t['1'].ubicacion,cantidadRecibida:t.series.length,cantidadDanada:0,cantidadFaltante:0,cantidadSobrante:0}]});
