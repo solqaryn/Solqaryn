@@ -25,7 +25,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/qa
-          test "$(git rev-parse HEAD^)" = 210234955f3d843f036da479b3b654b96528cb8a
+          test "$(git rev-parse HEAD^)" = 3434946d7e9ede18d5226c035590504025ff2edf
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           diff -u <(printf '%s\n' .github/workflows/qa-aud02-native.yml CHANGELOG_AI.md frontend/e2e/qa-aud02-residual.qa.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
@@ -75,6 +75,9 @@ jobs:
                   r=m['result'];assert r['bounds'] and r['rootOverflow']<=2 and r['contentOverflow']<=2 and not r['outside'] and not r['targets'] and not r['clipped']
               print('AUD02_CATALOGS_PRESERVED=288')
           PY
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162900634117 | jq -e '.run_id==52640444746 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18194629858/zip > "$RUNNER_TEMP/aud02-geo-focus-proof.zip"
+          echo "9690782d2911c6ee07f3c4bb47b7eddbc992f60639fe59eab6540ab77519e728  $RUNNER_TEMP/aud02-geo-focus-proof.zip" | sha256sum -c -
           git diff --exit-code HEAD^ HEAD -- backend frontend/src
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -112,7 +115,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: qa-aud02-native-geo-final
+          name: qa-aud02-native-geo-cancel
           path: |
             frontend/test-results/aud02-native
             frontend/test-results/aud02-native-junit.xml

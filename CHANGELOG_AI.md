@@ -1,3 +1,7 @@
+## QA AUD-02 — adecuar secuencia Escape al contrato del catálogo
+
+- Run 52640444746: zoom 200% y foco asentado sin cobertura de disparador, Crear, Buscar y Shift+Tab a Buscar aprobados; recuperación vacía confirmada. Cancelación pendiente por Escape aplicado antes de Cancelar: el componente registra keydown Escape → cerrar() y cierra la sesión de diálogo limpia. Se prueba Cancelar primero, luego foco de Cerrar y Escape para el retorno; acotar evaluación si el control desaparece. Sin alterar producto, tolerancias o pruebas ya verdes. Preservar ZIP de foco previo y 480 geometrías/roles.
+
 ## QA AUD-02 — barrido completo y último recorrido de foco
 
 - Catálogos 6/6 aprobados (run 52639962692; 288 casos), suma exacta 480/480 con activos, roles y expedientes; causa de bloqueo acreditada en contextos de ejecución: alerta por fixture de políticas inválido. Native 52639962783 acreditó Roles completo y zoom genuino 200% en dos pantallas; editor geográfico alcanzado mediante Tab pero botón aún fuera de viewport en medición inmediata. Se observa el foco al terminar desplazamiento nativo, sin forzar scroll/foco ni flexibilizar comprobación; diagnóstico de geometría y elemento cubriente. Reejecutar sólo editor geográfico; preservar 6/6, Roles y resto de geometrías por ZIP exacto. Pendiente cierre, sin cambios producto.

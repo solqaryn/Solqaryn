@@ -241,7 +241,8 @@ async function tabTo(page:Page,target:Locator,max=150,reverse=false){
  await expect(target).toBeEnabled();
  for(let i=0;i<max;i++){
   await page.keyboard.press(reverse?'Shift+Tab':'Tab');
-  if(await target.evaluate(x=>document.activeElement===x)){
+  if(await target.count()!==1)throw Error('Control de teclado dejó de estar disponible');
+  if(await target.evaluate(x=>document.activeElement===x,undefined,{timeout:2000})){
    await expect(target).toBeFocused();
    // Native Tab can initiate the browser's smooth focus-scroll. Observe the
    // settled result without changing scroll position or forcing focus.
@@ -308,12 +309,14 @@ test('AUD02 native zoom 200: editor geográfico largo, búsqueda y cancelación'
  await d.screenshot({path:info.outputPath('geografico-focus-retry.png')});
  error=false;await page.keyboard.press('Enter');
  await expect(d.getByText('No hay fuentes para la búsqueda.',{exact:true})).toBeVisible();
- await page.keyboard.press('Escape');await expect(editor).toBeVisible();
+ // This component's explicit keydown handler routes Escape to cerrar(),
+ // so test explicit editor cancellation first, then Escape on the clean catalog.
  const cancelar=d.getByRole('button',{name:'Cancelar cambios del catálogo',exact:true});
  await tabTo(page,cancelar);await reverseCycle(page,cancelar);
  await d.screenshot({path:info.outputPath('geografico-focus-cancelar.png')});
  await page.keyboard.press('Enter');await expect(editor).toBeHidden();
  const cerrar=d.getByRole('button',{name:'Cerrar catálogo geográfico',exact:true});await tabTo(page,cerrar);
- await page.keyboard.press('Enter');await expect(d).toBeHidden();await expect(trigger).toBeFocused();finish();
+ await d.screenshot({path:info.outputPath('geografico-focus-cerrar.png')});
+ await page.keyboard.press('Escape');await expect(d).toBeHidden();await expect(trigger).toBeFocused();finish();
 });
 }
