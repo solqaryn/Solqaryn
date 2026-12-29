@@ -32,7 +32,7 @@ public static class QaLoteExpedientePhysicalContract
           CONSTRAINT FK_LoteExpediente_Recepcion FOREIGN KEY(RecepcionId) REFERENCES RecepcionesCompra(Id),
           CONSTRAINT FK_LoteExpediente_Detalle FOREIGN KEY(RecepcionDetalleId) REFERENCES RecepcionCompraDetalles(Id),
           CONSTRAINT FK_LoteExpediente_Responsable FOREIGN KEY(ResponsableUsuarioId) REFERENCES Usuarios(Id),
-          CONSTRAINT CK_LoteExpediente_Datos CHECK (Id REGEXP '^[a-f0-9]{32}$' AND Sha256 REGEXP '^[a-f0-9]{64}$' AND Tipo BETWEEN 1 AND 6
+          CONSTRAINT CK_LoteExpediente_Datos CHECK (CHAR_LENGTH(Id)=32 AND UNHEX(Id) IS NOT NULL AND LOWER(HEX(UNHEX(Id)))=Id AND CHAR_LENGTH(Sha256)=64 AND UNHEX(Sha256) IS NOT NULL AND LOWER(HEX(UNHEX(Sha256)))=Sha256 AND Tipo BETWEEN 1 AND 6
             AND Etapa BETWEEN 1 AND 12 AND DetalleOrigenId>0 AND Bytes BETWEEN 1 AND 10485760
             AND Mime IN ('image/jpeg','image/png','image/webp','application/pdf')
             AND RetencionDias BETWEEN 0 AND 3650 AND RetenerHastaUtc=DATE_ADD(FechaRegistroUtc, INTERVAL RetencionDias DAY)
