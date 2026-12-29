@@ -1,3 +1,7 @@
+## QA INT-03 — recuperación de compilación
+
+- El run 52611758524 detuvo la compilación por CS8604 en la validación del tipo de evento. Se normaliza y valida una sola vez el valor antes de la comparación y creación; no se cambia la reserva ni se reducen aserciones. Reejecución causal pendiente; no certificado.
+
 ## QA INT-03 — reutilización de outbox durable (candidato)
 
 - [ADR reserva durable](docs/adr/QA_INT03_COMUNICACIONES_DURABLES.md): se reutiliza MensajesOutbox existente, exclusión del worker genérico para el tipo de envío de factura, clave única por tenant y huella de destinatario sin PII, reserva anterior al transporte, CAS de intento y conciliación ante caída. No DDL ni frontend. El gate anterior 52610839637 aprobó 34/34; este candidato exige comprobar concurrencia MySQL A/B y regresión de outbox. Falta habilitar remitente, consentimiento/plantillas por empresa y acreditación de transporte real; no certificado.

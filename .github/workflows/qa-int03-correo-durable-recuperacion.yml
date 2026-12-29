@@ -1,0 +1,72 @@
+name: QA - INT03 reserva durable recuperación
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-int03-correo-durable-recuperacion.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  durable:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance exacto QA y prueba SMTP preservada
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD^)" = 9f5f0bebc2eec4c6ebf4e9745e8da50a800056ff
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' backend/src/Application/Services/MensajeOutboxService.cs .github/workflows/qa-int03-correo-durable-recuperacion.yml CHANGELOG_AI.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          diff -u <(printf '%s\n' backend/src/Application/Interfaces/IFacturaCompartirRepository.cs backend/src/Application/Services/FacturaCompartirService.cs backend/src/Application/Services/MensajeOutboxService.cs backend/src/Infrastructure/Repositories/FacturaCompartirRepository.cs backend/src/Infrastructure/Repositories/MensajeOutboxRepository.cs backend/src/API/Controllers/FacturasController.cs backend/tests/Solqaryn.Tests/FacturaCompartirServiceTests.cs backend/tests/Solqaryn.Tests/QaInt03CorreoDurableMySqlTests.cs docs/adr/QA_INT03_COMUNICACIONES_DURABLES.md ARCHITECTURE.md PROJECT_INDEX.md PROJECT_CONTEXT.md CHANGELOG_AI.md .github/workflows/qa-int03-correo-durable.yml .github/workflows/qa-int03-correo-durable-recuperacion.yml | sort) <(git diff --name-only d606f2c7d4f8199a7722858e53a7333346875fa9 HEAD | sort)
+          git diff --exit-code HEAD^ HEAD -- frontend backend/ops backend/src/Infrastructure.Migrations backend/src/Domain backend/src/Infrastructure/Services/SmtpEmailService.cs backend/tests/Solqaryn.Tests/SmtpEmailServiceTests.cs
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162800355703 | jq -e '.run_id==52610839637 and .conclusion=="success"' >/dev/null
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Pruebas MySQL descartable y regresión outbox causal
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/int03"
+          dotnet tool restore
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~FacturaCompartirServiceTests|FullyQualifiedName~QaInt03CorreoDurableMySqlTests|FullyQualifiedName~Outbox' --logger 'trx;LogFileName=int03-durable.trx' --results-directory "$RUNNER_TEMP/int03"
+          python3 - <<'PY'
+          import pathlib,os,xml.etree.ElementTree as E
+          root=E.parse(pathlib.Path(os.environ['RUNNER_TEMP'],'int03','int03-durable.trx'))
+          c=root.find('.//{*}Counters').attrib
+          assert int(c['passed'])>=16 and c['failed']=='0' and c['notExecuted']=='0' and c['total']==c['passed']==c['executed'],c
+          n=[x.attrib['testName'] for x in root.findall('.//{*}UnitTestResult')]
+          assert any('ReservaDurable_Autoridad_AB_Carrera_Reinicio_Conciliacion' in x for x in n)
+          assert any('Clave_Obligatoria_Y_No_Reutilizable' in x for x in n)
+          print('QA_INT03_CORREO_DURABLE=PASS',c)
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-int03-correo-durable
+          path: ${{ runner.temp }}/int03
+          if-no-files-found: warn
+          retention-days: 14

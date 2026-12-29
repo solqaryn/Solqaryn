@@ -30,7 +30,10 @@ public sealed class MensajeOutboxService : IMensajeOutboxService
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        if (string.Equals(request.TipoEvento?.Trim(), ReservaCorreoFactura.TipoEvento, StringComparison.OrdinalIgnoreCase))
+        var tipoEvento = request.TipoEvento;
+        if (string.IsNullOrWhiteSpace(tipoEvento))
+            throw new ArgumentException("El tipo de evento es obligatorio.", nameof(request));
+        if (string.Equals(tipoEvento.Trim(), ReservaCorreoFactura.TipoEvento, StringComparison.OrdinalIgnoreCase))
             throw new BusinessRuleException("La reserva de correo de factura solo la crea el flujo autorizado de facturación.");
 
         if (empresaId <= 0)
@@ -46,7 +49,7 @@ public sealed class MensajeOutboxService : IMensajeOutboxService
         var claveNormalizada = claveIdempotencia.Trim();
         var candidato = MensajeOutbox.Crear(
             empresaId,
-            request.TipoEvento,
+            tipoEvento,
             request.PayloadJson,
             claveNormalizada,
             request.TipoAgregado,
