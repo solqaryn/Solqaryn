@@ -1,0 +1,75 @@
+name: QA - PHY02 cierre final visual y documental
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy02-cierre-visual.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cierre:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance exacto y acreditación anterior
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = af2695db400eb5c6c6d40ee86f64f1fbcbc893c3
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code 3919fed54c6eaa131b9b882958ec7252d9b4a7a4 HEAD -- backend scripts .agents AGENTS.md render.yaml
+          git diff --exit-code 346099d9cbedd45ca9882e6084124939ace2fe5b HEAD -- frontend
+          gh api repos/solqaryn/Solqaryn/actions/runs/52426212686 | jq -e '.head_sha=="ed781d2e47db5b5103c0415e1d891d3350f2f4e4" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52426686425 | jq -e '.head_sha=="af2695db400eb5c6c6d40ee86f64f1fbcbc893c3" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162175844099 | jq -e '.run_id==52426686425 and .conclusion=="success" and any(.steps[];.name=="Capturas reales enfocadas, iconos y galería lista" and .conclusion=="success")' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18103439644 | jq -e '.workflow_run.id==52426686425 and .digest=="sha256:a2b4bc46376ca7bab9807180f037c99cd47ab89eb44c4fb118a44a8a30545113" and .expired==false' >/dev/null
+      - name: Cotejo independiente de archivo visual y acta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/phy02-visual-cierre"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18103439644/zip > "$RUNNER_TEMP/phy02-visual.zip"
+          printf '%s  %s\n' a2b4bc46376ca7bab9807180f037c99cd47ab89eb44c4fb118a44a8a30545113 "$RUNNER_TEMP/phy02-visual.zip" | sha256sum -c
+          python3 - <<'PY'
+          import os,zipfile,json,pathlib,struct,zlib
+          t=pathlib.Path(os.environ['RUNNER_TEMP'])
+          expected={'A-mobile':(320,2238,2,17),'B-desktop':(1280,1528,1,13),'reader-desktop':(1280,1566,3,5),'inactive-mobile':(320,1899,3,7)}
+          with zipfile.ZipFile(t/'phy02-visual.zip') as z:
+              assert z.testzip() is None
+              assert set(z.namelist())=={k+'.png' for k in expected}|{'result.json'}
+              d=json.loads(z.read('result.json'))
+              assert d['backend']=='3919fed54c6eaa131b9b882958ec7252d9b4a7a4'
+              assert d['frontend']=='346099d9cbedd45ca9882e6084124939ace2fe5b'
+              assert d['preflight'] is d['postflight'] is d['retired'] is True and d['authenticated']==3
+              assert set(d['visual'])==set(expected)
+              for k,(w,h,images,icons) in expected.items():
+                  v=d['visual'][k]; assert all(v[x] is True for x in ['fontLoaded','allIconFamily','noOverflow'])
+                  assert (v['width'],v['ligatureWidth'],v['images'],v['icons'])==(w,24,images,icons)
+                  p=z.read(k+'.png'); assert p.startswith(b'\x89PNG\r\n\x1a\n') and len(p)>5000
+                  assert struct.unpack('>II',p[16:24])==(w,h)
+                  at=8; end=False
+                  while at+12<=len(p):
+                      n=struct.unpack('>I',p[at:at+4])[0]; ty=p[at+4:at+8]; data=p[at+8:at+8+n]
+                      assert at+12+n<=len(p) and zlib.crc32(ty+data)&0xffffffff==struct.unpack('>I',p[at+8+n:at+12+n])[0]
+                      at+=12+n
+                      if ty==b'IEND':end=True;break
+                  assert end and at==len(p),k
+              (t/'phy02-visual-cierre'/'verified-visual.json').write_text(json.dumps(d['visual'],indent=2))
+          print('QA_PHY02_CIERRE_FINAL=PASS visual=4 font=PASS full_capture=PASS images=ready exact_artifact=PASS')
+          PY
+          grep -F 'Limpieza aprobada C:' docs/evidencias/QA_PHY_02_ACTA_CIERRE_2026-12-28.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-phy02-cierre-visual-verificado
+          path: ${{ runner.temp }}/phy02-visual-cierre/
+          if-no-files-found: error
+          retention-days: 14
