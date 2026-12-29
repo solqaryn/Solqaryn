@@ -21,7 +21,7 @@ import { SerieExpedienteService, EventoSerie, EvidenciaSerie, archivoEvidenciaVa
   template:`
   <section class="expediente" aria-label="Expediente privado de unidad serializada" [attr.aria-busy]="busy()">
     <h4>Expediente privado de unidad serializada</h4>
-    @if(serieVisible()){<p class="origen">Serie {{serieVisible()}} · {{estadoSerieTexto[estadoSerie()]}}</p>}
+    @if(puedeVer()&&serieVisible()){<p class="origen">Serie {{serieVisible()}} · {{estadoSerieTexto[estadoSerie()]}}</p>}
     <p>Adjunta únicamente evidencia de hechos de esta unidad. No incluyas datos de clientes, personas, tarjetas ni contraseñas. Las evidencias no modifican existencias ni Kardex.</p>
     @if (!puedeVer()) { <p role="status">No tienes permiso para consultar este expediente.</p> }
     @else {
@@ -29,7 +29,7 @@ import { SerieExpedienteService, EventoSerie, EvidenciaSerie, archivoEvidenciaVa
       @if(mensaje()){<p role="status" class="feedback">{{mensaje()}}</p>}
       <button mat-icon-button type="button" aria-label="Actualizar expediente" matTooltip="Actualizar expediente" [disabled]="busy()" (click)="recargar()"><mat-icon aria-hidden="true">refresh</mat-icon></button>
       @if (loading()) { <p role="status">Consultando eventos acreditados…</p> }
-      @if (!loading()&&eventos().length===0) { <p role="status">No hay eventos de custodia acreditados para esta unidad en esta página. No se crean eventos ni se infieren por fecha.</p> }
+      @if (consultaConfirmada()&&!loading()&&eventos().length===0) { <p role="status">No hay eventos de custodia acreditados para esta unidad en esta página. No se crean eventos ni se infieren por fecha.</p> }
       @if(eventos().length>0){
         <p class="campo-etiqueta">Evento documentado</p>
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
@@ -39,7 +39,7 @@ import { SerieExpedienteService, EventoSerie, EvidenciaSerie, archivoEvidenciaVa
         </mat-form-field>
       }
       @if(siguiente()!==null){<button mat-icon-button type="button" aria-label="Siguiente página de eventos" matTooltip="Siguiente página de eventos" (click)="masEventos()" [disabled]="busy()"><mat-icon aria-hidden="true">navigate_next</mat-icon></button>}
-      @if (evento()!==null && !loading()){
+      @if (evento()!==null && !loading() && consultaConfirmada()){
         @if (seleccionado();as e) {
           <p class="origen">Partida #{{e.partidaId}} · {{e.loteId===null?'Sin lote':'Lote #'+e.loteId}} · Recepción {{e.numeroRecepcion}} · Detalle #{{e.recepcionDetalleId}} · Evento #{{e.eventoId}} @if(e.transferenciaId){ · Transferencia #{{e.transferenciaId}} · Kardex #{{e.movimientoId}} } · {{e.fechaEventoUtc|fechaRegional:'yyyy-MM-dd'}}</p>
         }
@@ -106,7 +106,7 @@ export class SerieExpedienteComponent implements OnInit,OnDestroy {
   readonly estadoSerieTexto=['','Disponible','Reservada','En tránsito','Vendida','Baja','Devuelta al proveedor','En cuarentena'];
   readonly eventos=signal<EventoSerie[]>([]);readonly evidencias=signal<EvidenciaSerie[]>([]);
   readonly evento=signal<number|null>(null);readonly siguiente=signal<number|null>(null);
-  readonly loading=signal(false);readonly ocupado=signal(false);readonly error=signal('');readonly mensaje=signal('');
+  readonly consultaConfirmada=signal(false);readonly loading=signal(false);readonly ocupado=signal(false);readonly error=signal('');readonly mensaje=signal('');
   readonly archivo=signal<File|null>(null);readonly reintento=signal<string|null>(null);readonly preview=signal<string|null>(null);
   private readonly anexo=signal(false);private readonly retiroPermitido=signal(false);private desde=0;
   tipo:number|null=null;dias:number|null=null;readonly tipos=tiposEvidencia;readonly etapas=etapasEvidencia;
@@ -128,7 +128,7 @@ export class SerieExpedienteComponent implements OnInit,OnDestroy {
   formValido(){return this.puedeAnexar()&&this.evento()!==null&&!!this.archivo()&&
     this.tipo!==null&&Number.isInteger(this.tipo)&&this.tipo>=1&&this.tipo<=6&&this.dias!==null&&Number.isInteger(this.dias)&&this.dias>=0&&this.dias<=3650;}
   private vigente(g:number,v:number,l:number){return this.puedeVer()&&g===this.gen&&v===this.varianteId()&&l===this.serieId();}
-  private invalidar(){this.gen++;this.serieVisible.set('');this.estadoSerie.set(0);this.eventos.set([]);this.evidencias.set([]);this.evento.set(null);this.siguiente.set(null);this.anexo.set(false);this.retiroPermitido.set(false);this.limpiarBorrador();this.cerrarPreview();this.error.set('');this.mensaje.set('');}
+  private invalidar(){this.gen++;this.consultaConfirmada.set(false);this.loading.set(false);this.ocupado.set(false);this.serieVisible.set('');this.estadoSerie.set(0);this.eventos.set([]);this.evidencias.set([]);this.evento.set(null);this.siguiente.set(null);this.anexo.set(false);this.retiroPermitido.set(false);this.limpiarBorrador();this.cerrarPreview();this.error.set('');this.mensaje.set('');}
   private limpiarBorrador(){this.archivo.set(null);this.reintento.set(null);this.tipo=null;this.dias=null;}
   cerrarPreview(){const url=this.preview();if(url)URL.revokeObjectURL(url);this.preview.set(null);}
   async confirmarDescarte():Promise<boolean>{
@@ -146,7 +146,7 @@ export class SerieExpedienteComponent implements OnInit,OnDestroy {
   async masEventos(){const n=this.siguiente();if(n===null||!await this.confirmarDescarte())return;this.limpiarBorrador();await this.cargar(n,null);}
   private async cargar(desde:number,evento:number|null) {
     const v=this.varianteId(),l=this.serieId(),empresa=this.contexto?.empresaId,g=++this.gen;
-    this.eventos.set([]);this.evidencias.set([]);this.evento.set(evento);this.anexo.set(false);this.retiroPermitido.set(false);this.cerrarPreview();this.error.set('');
+    this.serieVisible.set('');this.estadoSerie.set(0);this.eventos.set([]);this.evidencias.set([]);this.siguiente.set(null);this.consultaConfirmada.set(false);this.evento.set(evento);this.anexo.set(false);this.retiroPermitido.set(false);this.cerrarPreview();this.error.set('');
     if(!empresa||!this.vigente(g,v,l)||![v,l].every(expedienteIdValido))return;
     this.loading.set(true);
     try{
@@ -154,7 +154,7 @@ export class SerieExpedienteComponent implements OnInit,OnDestroy {
       if(!this.vigente(g,v,l))return;
       if(!r?.success||!expedienteValido(r.data,empresa,v,l,evento))throw new Error();
       this.desde=desde;this.serieVisible.set(r.data.serieVisible);this.estadoSerie.set(r.data.estado);this.eventos.set(r.data.eventos);this.evidencias.set(r.data.evidencias);this.siguiente.set(r.data.siguienteDesdeEvento);
-      this.anexo.set(r.data.puedeAnexar);this.retiroPermitido.set(r.data.puedeRetirar);
+      this.anexo.set(r.data.puedeAnexar);this.retiroPermitido.set(r.data.puedeRetirar);this.consultaConfirmada.set(true);
     }catch{if(this.vigente(g,v,l))this.error.set('No se pudo consultar el expediente. Revisa el acceso y reintenta.');}
     finally{if(g===this.gen)this.loading.set(false);}
   }

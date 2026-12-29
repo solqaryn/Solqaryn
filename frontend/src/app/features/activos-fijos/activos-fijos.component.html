@@ -2,6 +2,8 @@
   <header class="cabecera"><div><p class="superior">PATRIMONIO EMPRESARIAL</p><h1>Activos fijos</h1><p>Vehículos, maquinaria y equipos propios. Registro independiente de existencias comerciales.</p></div>
     <button mat-icon-button matTooltip="Actualizar listado" aria-label="Actualizar listado" [disabled]="ocupado()||cargando()" (click)="cargar()"><mat-icon>refresh</mat-icon></button>
   </header>
+  @if(!autorizado('Ver')){<p role="alert">No tienes permiso para consultar el registro patrimonial.</p>}
+  @else{
   @if(error()){<p role="alert" class="error">{{error()}}</p>}
   <nav class="pestanas" aria-label="Registro patrimonial">
     <button mat-button [attr.aria-pressed]="modo()==='activos'" [disabled]="ocupado()||!!borrador()||!!tipoBorrador()" (click)="cambiarModo('activos')">Activos registrados</button>
@@ -13,7 +15,8 @@
         @if(autorizado('Crear')){<button mat-icon-button matTooltip="Crear registro" aria-label="Crear registro" [disabled]="ocupado()" (click)="modo()==='activos'?abrir():abrirTipo()"><mat-icon>add</mat-icon></button>}
       </div>
       @if(cargando()){<p role="status">Cargando registros…</p>}
-      @else if(modo()==='activos'){
+      @else if(!error()||filas().length||tipos().length){
+      @if(modo()==='activos'){
         @if(!filas().length){<p class="vacio">No hay activos registrados para esta consulta.</p>}
         @else{<div class="tabla-scroll"><table role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Código</th><th role="columnheader" scope="col">Activo</th><th role="columnheader" scope="col">Categoría</th><th role="columnheader" scope="col">Condición</th><th role="columnheader" scope="col">Sucursal / custodio</th><th role="columnheader" scope="col">Valor</th><th role="columnheader" scope="col">Estado</th><th role="columnheader" scope="col">Acciones</th></tr></thead><tbody role="rowgroup">
           @for(a of filas();track a.id){<tr role="row"><td role="cell"><span class="etiqueta-celda" aria-hidden="true">Código</span><div class="valor-celda">{{a.codigo}}</div></td><td role="cell"><span class="etiqueta-celda" aria-hidden="true">Activo</span><div class="valor-celda">{{a.nombre}}</div></td><td role="cell"><span class="etiqueta-celda" aria-hidden="true">Categoría</span><div class="valor-celda">{{a.tipoNombre}}</div></td><td role="cell"><span class="etiqueta-celda" aria-hidden="true">Condición</span><div class="valor-celda">{{etiquetaCondicion(a.condicion)}}</div></td><td role="cell"><span class="etiqueta-celda" aria-hidden="true">Sucursal / custodio</span><div class="valor-celda">{{a.sucursal}}<br>{{a.custodio}}</div></td><td role="cell"><span class="etiqueta-celda" aria-hidden="true">Valor</span><div class="valor-celda">{{a.valorAdquisicion|number:'1.2-2'}} {{a.moneda}}</div></td><td role="cell"><span class="etiqueta-celda" aria-hidden="true">Estado</span><div class="valor-celda">{{a.estadoCiclo===4?'Dispuesto':a.estadoCiclo===2?'En reparación':a.estadoCiclo===3?'En mantenimiento':a.activo?'Activo':'Inactivo'}}</div></td>
@@ -32,6 +35,7 @@
         </tbody></table></div>}
       }
       <footer class="paginacion"><span>{{total()}} registros · Página {{pagina()}}</span><button mat-icon-button aria-label="Página anterior" matTooltip="Página anterior" [disabled]="pagina()<=1||cargando()" (click)="mover(-1)"><mat-icon>chevron_left</mat-icon></button><button mat-icon-button aria-label="Página siguiente" matTooltip="Página siguiente" [disabled]="pagina()*20>=total()||cargando()" (click)="mover(1)"><mat-icon>chevron_right</mat-icon></button></footer>
+      }
     </section>
   }
   @if(tipoBorrador();as t){
@@ -92,5 +96,6 @@
         @if(!documentos().length){<p>No hay documentos adjuntos.</p>}@else{<ul class="lista-docs">@for(d of documentos();track d.id){<li><div><strong>{{d.nombre}}</strong><p>{{etiquetaDoc(d.tipo)}} · {{d.mime}} · {{d.estado===3?'Retirado':d.estado===2?'Retiro pendiente':d.estado===1?'Disponible':'Carga pendiente'}}</p></div><div class="acciones">@if(d.estado===1){<button mat-icon-button aria-label="Descargar documento" matTooltip="Descargar documento" [disabled]="ocupado()" (click)="descargar(d)"><mat-icon>download</mat-icon></button>}@if(d.estado!==3&&autorizado('Editar')){<button mat-icon-button aria-label="Retirar documento" matTooltip="Retirar documento" [disabled]="ocupado()" (click)="retirar(d)"><mat-icon>delete_outline</mat-icon></button>}</div></li>}</ul>}
       </section>
     </section>
+  }
   }
 </main>

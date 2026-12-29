@@ -1,3 +1,7 @@
+## QA AUD-01 — recuperación dirigida de estados residuales
+
+- Delta histórico: 150 rutas originales conservadas, registro/guardias 11/11 (52630754228), 35 componentes agregados y 132 modificados. Se corrige presentación falsa de vacío tras error de consulta en expedientes de lote/serie y activos patrimoniales; se invalida página anterior de expediente y se oculta identidad serializada sin lectura autorizada. Los registros y contratos de datos no cambian. Cinco pruebas DOM reproducibles, candidato pendiente CI y verificación QA; no certificado.
+
 ## QA AUD-01 — delta exacto respecto del cierre histórico
 
 - Panel vigente aprobado: 36/36 pruebas, run 52630177808; eliminación de fuente huérfana sin cambio en archivos compilados. Se inventaría el delta completo de frontend desde la certificación de 150 rutas y se comprueba registro y autorización actuales. No reabre rutas verdes ni certifica por inventario.
