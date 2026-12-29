@@ -50,6 +50,7 @@ export const RESPONSIVE_ROUTES = [
  * nuevos a los actores históricos ni repetir las 150 rutas ya acreditadas.
  */
 export const COM02_RESPONSIVE_ROUTES = ['/admin/vitrina-comercial'] as const;
+export const PHY05_RESPONSIVE_ROUTES = ['/activos-fijos'] as const;
 
 export const RESPONSIVE_VIEWPORTS = [
   { name: '320', width: 320, height: 568, mobile: true },

@@ -178,6 +178,10 @@ public class N19TrazabilidadInventarioDomainTests
 
         serie.RecibirDeTransito();
         serie.Reservar();
+        Assert.Throws<InvalidOperationException>(() => serie.DarDeBaja());
+        Assert.Equal(EstadoSerieInventario.Reservada, serie.Estado);
+        serie.LiberarReserva();
+        Assert.Equal(EstadoSerieInventario.Disponible, serie.Estado);
         serie.DarDeBaja();
 
         Assert.Throws<InvalidOperationException>(() => serie.LiberarReserva());

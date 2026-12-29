@@ -23,13 +23,18 @@ public class PermisoSeedServiceTests
 
         var administrador = await context.Roles.IgnoreQueryFilters().SingleAsync(r => r.EsAdministrador);
         var vendedor = await context.Roles.IgnoreQueryFilters().SingleAsync(r => r.NombreNormalizado == "VENDEDOR");
-        var permisosActivos = await context.Permisos.IgnoreQueryFilters().CountAsync(p => p.Ambito == AmbitoAutorizacion.Empresa && p.Activo && !p.Eliminado);
+        var permisosActivos = await context.Permisos.IgnoreQueryFilters().CountAsync(p => p.Ambito == AmbitoAutorizacion.Empresa && p.Activo && !p.Eliminado && p.Modulo != ModuloSistema.ActivosFijos);
 
         var grantsAdmin = await context.RolPermisos.CountAsync(rp => rp.RolId == administrador.Id);
         var grantsVendedor = await context.RolPermisos.CountAsync(rp => rp.RolId == vendedor.Id);
 
         Assert.True(permisosActivos > 0);
         Assert.Equal(permisosActivos, grantsAdmin);
+        var patrimoniales = await context.Permisos.IgnoreQueryFilters()
+            .Where(p => p.Modulo == ModuloSistema.ActivosFijos && p.Ambito == AmbitoAutorizacion.Empresa && p.Activo && !p.Eliminado)
+            .Select(p => p.Id).ToArrayAsync();
+        Assert.Equal(5, patrimoniales.Length);
+        Assert.False(await context.RolPermisos.AnyAsync(rp => patrimoniales.Contains(rp.PermisoId)));
         Assert.Equal(0, grantsVendedor);
         Assert.Equal(grantsAdmin, await context.RolPermisos
             .Where(rp => rp.RolId == administrador.Id)

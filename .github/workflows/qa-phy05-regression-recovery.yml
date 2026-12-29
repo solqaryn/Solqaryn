@@ -1,0 +1,66 @@
+name: QA - PHY05 recuperar regresiones institucionales causales
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy05-regression-recovery.yml']
+permissions:
+  contents: read
+jobs:
+  backend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Alcance exacto QA
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 7e2c4b70700ccdf778300c5ca3fa9d40b0a41b72
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- backend/src/
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Tres controles causales previamente fallidos
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~SeedDefaults_CreaGrantsExplicitosAdministrador_SinBypassNiFilasDenegadas|FullyQualifiedName~SeedDefaultsAsync_Crea_Roles_Sistema_Y_Grants_Administrador_Explicitos|FullyQualifiedName~Serie_transicion_invalida_no_muta_estado' --logger 'trx;LogFileName=phy05-regression.trx' --results-directory "$RUNNER_TEMP/phy05-regression"
+          python3 - <<'PY'
+          import os,xml.etree.ElementTree as E
+          c=E.parse(os.environ['RUNNER_TEMP']+'/phy05-regression/phy05-regression.trx').find('.//{*}Counters').attrib
+          assert c['total']==c['executed']==c['passed']=='3' and c['failed']=='0',c
+          print('QA_PHY05_REGRESSION_BACKEND=PASS')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-phy05-regression-backend
+          path: ${{ runner.temp }}/phy05-regression/
+          retention-days: 14
+          if-no-files-found: warn
+  frontend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+      - run: npm install -g npm@11.19.0
+      - run: npm ci --no-audit --no-fund
+      - name: Catálogo de 157 inscripciones, RBAC y una ruta patrimonial
+        run: npm run test:unit -- --include='src/app/app.routes.centros-costo.spec.ts'

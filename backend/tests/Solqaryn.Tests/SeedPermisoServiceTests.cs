@@ -29,7 +29,7 @@ public class SeedPermisoServiceTests
         var administrador = Assert.Single(roles.Where(r => r.NombreNormalizado == "ADMINISTRADOR"));
         var vendedor = Assert.Single(roles.Where(r => r.NombreNormalizado == "VENDEDOR"));
         var permisosActivos = await context.Permisos.IgnoreQueryFilters()
-            .CountAsync(p => p.Ambito == AmbitoAutorizacion.Empresa && p.Activo && !p.Eliminado);
+            .CountAsync(p => p.Ambito == AmbitoAutorizacion.Empresa && p.Activo && !p.Eliminado && p.Modulo != ModuloSistema.ActivosFijos);
         var grantsAdministrador = await context.RolPermisos
             .CountAsync(p => p.RolId == administrador.Id);
 
@@ -39,6 +39,11 @@ public class SeedPermisoServiceTests
         Assert.False(vendedor.EsAdministrador);
         Assert.True(permisosActivos > 0);
         Assert.Equal(permisosActivos, grantsAdministrador);
+        var patrimoniales = await context.Permisos.IgnoreQueryFilters()
+            .Where(p => p.Modulo == ModuloSistema.ActivosFijos && p.Ambito == AmbitoAutorizacion.Empresa && p.Activo && !p.Eliminado)
+            .Select(p => p.Id).ToArrayAsync();
+        Assert.Equal(5, patrimoniales.Length);
+        Assert.False(await context.RolPermisos.AnyAsync(rp => patrimoniales.Contains(rp.PermisoId)));
     }
 
     [Fact]
