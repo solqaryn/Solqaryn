@@ -1,0 +1,80 @@
+name: QA - PHY04 continuar traslado aprobado y posventa serial
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy04-live-transfer.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-phy04-live
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance exacto QA y evidencia dirigida
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = c42fe8e48557848870d1d2fe4289b620fb2c83e5
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-phy04/qa-phy04-live-transfer.cjs .github/workflows/qa-phy04-live-transfer.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git hash-object .github/qa/qa-phy04/qa-phy04-live-transfer.cjs)" = 10daca3771d5bf85ac0f5578f0e7f762c7fedb86
+          node --check .github/qa/qa-phy04/qa-phy04-live-transfer.cjs
+          gh api repos/solqaryn/Solqaryn/actions/runs/52446711348 | jq -e '.head_sha=="dd9bccde2c91b20aa916ca2890955362e4f7acd1" and .head_branch=="qa"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162242597391 | jq -e '.run_id==52446711348 and .name=="frontend" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52446898515 | jq -e '.head_sha=="c438ac4947a6f5eea3d40abc4beb4d0e37504a9e" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52447599284 | jq -e '.head_sha=="a2b345dd60a1f0582e58179eab60dcaf2ca15abe" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          git diff --exit-code dd9bccde2c91b20aa916ca2890955362e4f7acd1 a2b345dd60a1f0582e58179eab60dcaf2ca15abe -- frontend/
+          gh api repos/solqaryn/Solqaryn/actions/runs/52451584485 | jq -e '.head_sha=="b692c44d3b4bc4a9aa6bca9c1be4844ab03fe2e5" and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18116427226/zip > "$RUNNER_TEMP/phy04-prior.zip"
+          printf '%s  %s\n' 6919957d1f5ecd18cb3277b03407a25042031e81e8ddd6b6cd9c201bda133b3e "$RUNNER_TEMP/phy04-prior.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/phy04-prior.zip" result.json | jq -e '.preflight and .auth==3 and .receipts==2 and .events==3 and .negative>=5 and .unchanged and .retired and .visual==3 and (.objects|length)==2 and (.transfer|not)'
+          unzip -p "$RUNNER_TEMP/phy04-prior.zip" result.json > "$RUNNER_TEMP/phy04-prior.json"
+          gh api repos/solqaryn/Solqaryn/actions/runs/52452855351 | jq -e '.head_sha=="c42fe8e48557848870d1d2fe4289b620fb2c83e5" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162262939363 | jq -e '.run_id==52452855351 and .conclusion=="success"' >/dev/null
+          git diff --exit-code a2b345dd60a1f0582e58179eab60dcaf2ca15abe c42fe8e48557848870d1d2fe4289b620fb2c83e5 -- frontend/
+          echo QA_PHY04_PRIOR_EVIDENCE=PASS
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium sin recompilar
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.19.0
+          hash -r
+          npm ci
+          bash ../.github/qa/install-chromium.sh
+      - name: Expediente de recepción existente, custodia, venta y devolución
+        working-directory: frontend
+        env:
+          QA_PHY04_EPHEMERAL: ${{ secrets.QA_PHY04_EPHEMERAL }}
+          PHY04_BACKEND_SHA: c42fe8e48557848870d1d2fe4289b620fb2c83e5
+          PHY04_FRONTEND_SHA: a2b345dd60a1f0582e58179eab60dcaf2ca15abe
+          PHY04_EVIDENCE: ${{ runner.temp }}/phy04-live
+          PHY04_PRIOR_RESULT: ${{ runner.temp }}/phy04-prior.json
+        run: |
+          set -euo pipefail
+          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 14m node ../.github/qa/qa-phy04/qa-phy04-live-transfer.cjs
+          jq -e '.preflight and .postflight and .auth==3 and .receipts==2 and .events==3 and .negative>=5 and .priorNegative>=5 and .unchanged and .retired and .transfer and .sale and .return and .cancel and .visual>=1 and .priorVisual==3 and (.objects|length)==4 and (.priorObjects|length)==2' "$PHY04_EVIDENCE/result.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-phy04-live-transfer-sin-pii
+          path: ${{ runner.temp }}/phy04-live/
+          if-no-files-found: warn
+          retention-days: 14
