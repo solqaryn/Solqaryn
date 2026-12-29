@@ -5,14 +5,14 @@ const {randomUUID,createHash}=require('node:crypto');
 const {deflateSync}=require('node:zlib');
 const ADMIN='https://solqarynqa-nu.vercel.app',RENDER='https://solqaryn.onrender.com',PUBLIC='https://solqarynqapublica.vercel.app';
 const backend=process.env.PHY07_BACKEND_SHA,frontend=process.env.PHY07_FRONTEND_SHA,out=process.env.PHY07_EVIDENCE||'phy07-evidence';
-const mark='QA PHY07 TEMP 20261229C',prefix='qa.phy07.20261229c.';
+const mark='QA PHY07 TEMP 20261229D',prefix='qa.phy07.20261229d.';
 const secret=(()=>{try{return JSON.parse(process.env.QA_PHY07_EPHEMERAL||'{}');}catch{throw Error('SECRET_FORMAT')}})(),f=secret.fixture||{},pw=secret.passwords||{};
 const result={backend,frontend,preflight:false,postflight:false,auth:0,assets:0,eventsA:0,eventsB:0,accountingA:0,accountingB:0,contractA:false,contractB:false,negative:0,visual:0,documents:0,historyPreserved:false,dependencyBlocked:false,readerReadOnly:false,uiMutation:false};
 let checkpoint='PREPARE';
 function need(v,label){if(!v)throw Error(label)}
 const step=x=>{checkpoint=x;console.log('QA_PHY07_STEP '+x)};
 const pos=x=>Number.isInteger(x)&&x>0;
-for(const [k,t] of Object.entries({A:f.A,B:f.B}))need(t&&pos(t.perfil)&&pos(t.asiento)&&Array.isArray(t.cuentas)&&t.cuentas.length===5&&t.cuentas.every(pos)&&pos(t.empresa)&&pos(t.usuario)&&pos(t['1']?.almacen)&&pos(t['1']?.ubicacion)&&t['1'].codigo==='PHY07-20261229C-'+k+'1'&&pos(t['2']?.almacen),'FIXTURE');
+for(const [k,t] of Object.entries({A:f.A,B:f.B}))need(t&&pos(t.perfil)&&pos(t.asiento)&&Array.isArray(t.cuentas)&&t.cuentas.length===5&&t.cuentas.every(pos)&&pos(t.empresa)&&pos(t.usuario)&&pos(t['1']?.almacen)&&pos(t['1']?.ubicacion)&&t['1'].codigo==='PHY07-20261229D-'+k+'1'&&pos(t['2']?.almacen),'FIXTURE');
 need(f.A.empresa!==f.B.empresa&&pos(f.A.reader)&&['companyA','companyB','readerA'].every(k=>typeof pw[k]==='string'&&pw[k].length>=24),'AUTH_FIXTURE');
 need(/^[a-f0-9]{40}$/.test(backend)&&/^[a-f0-9]{40}$/.test(frontend),'REVISION');
 mkdirSync(out,{recursive:true});

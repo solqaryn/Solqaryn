@@ -22,14 +22,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = c0a7fd966302f7f5e91641d57a19158d991275f8
+          test "$(git rev-parse HEAD^)" = 7783137ec18d928d5d2e6f14dbe5652903e69438
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           diff -u <(printf '%s\n' .github/workflows/qa-phy07-live.yml .github/qa/qa-phy07/qa-phy07-live.cjs | sort) <(git diff --name-only HEAD^ HEAD | sort)
-          test "$(git hash-object .github/qa/qa-phy07/qa-phy07-live.cjs)" = 3b88b716a6a8c3cfaeb79f5a36fe24403b9f3a04
+          test "$(git hash-object .github/qa/qa-phy07/qa-phy07-live.cjs)" = f67dbc7b1a2f54aa3bceccb0c6d204d4e72747fe
           node --check .github/qa/qa-phy07/qa-phy07-live.cjs
           git diff --exit-code c0a7fd966302f7f5e91641d57a19158d991275f8 HEAD -- backend/src backend/ops
-          git diff --exit-code c0a7fd966302f7f5e91641d57a19158d991275f8 HEAD -- frontend/
+          git diff --exit-code c0a7fd966302f7f5e91641d57a19158d991275f8 HEAD -- frontend/ ':!frontend/e2e/tenant-bootstrap.ts'
+          test "$(git hash-object frontend/e2e/tenant-bootstrap.ts)" = 686f77bbe0ecba036f5c7e02dfe1a983974d05f8
+          gh api repos/solqaryn/Solqaryn/actions/runs/52542928059 | jq -e '.head_sha=="7783137ec18d928d5d2e6f14dbe5652903e69438" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162564135103 | jq -e '.run_id==52537713065 and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/162547161654 | jq -e '.run_id==52537712534 and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/162547163750 | jq -e '.run_id==52537712506 and .conclusion=="success"' >/dev/null
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
