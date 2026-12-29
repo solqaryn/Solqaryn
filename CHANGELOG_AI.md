@@ -1,3 +1,6 @@
+## 2026-12-29 HN — QA PHY09 conciliación final
+- 3448/3448 backend y frontend verde; 25/25 MySQL después de corregir fixture de origen y expectativa de aislamiento. QA real 52569908901 SUCCESS, tres sesiones, seis negativas, 17 capturas; reparent y documento histórico sin duplicar, auditoría y limpieza PASS; cero compras/operaciones financieras. Matriz V85 sólo tras gate y revisión visual; producción intacta.
+
 ## 2026-12-29 HN — QA PHY09 alcance exacto o descendientes (candidato)
 - Reutiliza P14/PHY08. Modo exacto predeterminado, expansión autorizada de jerarquía actual en su almacén; fecha de consulta explícita, sin deducir padres históricos, sin duplicar filas ni escribir saldos. CI y prueba real pendientes; matriz oficial V84 57/83, sin producción.
 

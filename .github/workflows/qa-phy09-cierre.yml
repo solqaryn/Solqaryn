@@ -1,0 +1,92 @@
+name: QA - PHY09 conciliación y cierre institucional
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy09-cierre.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cierre:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance y equivalencia causal
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 014ad729c117cdd7fdfb429a8d62a94361c79a3f
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code d56eab9678df5347f9142180e42515db615674b2 HEAD -- backend frontend
+          git diff --exit-code 50b0774828eb7740343d38413ea29c7fecea2c34 HEAD -- backend/src frontend
+          test "$(git diff --name-only 50b0774828eb7740343d38413ea29c7fecea2c34 HEAD -- backend)" = backend/tests/Solqaryn.Tests/HistorialComercialMySqlTests.cs
+          diff -u <(printf '%s\n' .github/workflows/qa-phy09-cierre.yml docs/evidencias/QA_PHY_09_ACTA_CIERRE_2026-12-29.md docs/evidencias/QA_PHY_09_AUDITORIA_FINAL_2026-12-29.json ARCHITECTURE.md PROJECT_CONTEXT.md PROJECT_INDEX.md CHANGELOG_AI.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+      - name: Conciliar ZIP, pruebas y limpieza
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/phy09-cierre"
+          mkdir -p "$dir"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162647912855 | jq -e '.run_id==52566737994 and .conclusion=="success"'
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162647913300 | jq -e '.run_id==52566737994 and .conclusion=="success"'
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162651680955 | jq -e '.run_id==52567818758 and .conclusion=="success"'
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162658969373 | jq -e '.run_id==52569908901 and .conclusion=="success"'
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18163657831/zip > "$dir/regresion.zip"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18165715171/zip > "$dir/mysql.zip"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18163979499/zip > "$dir/live.zip"
+          printf '%s  %s\n' a07ed6f1bd49732caf44dcac40a17346c5593a142b63dab5d5410ad9f3efa002 "$dir/regresion.zip" 1039574172fb011de2c60e609f45dba6d1c99a5946761d4b702a732fd11649b5 "$dir/mysql.zip" 898ee0f187092b40f64aae3956be49f655ecc0529b8dac43652f1a677d707141 "$dir/live.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import os,pathlib,xml.etree.ElementTree as ET,json,zipfile
+          d=pathlib.Path(os.environ['RUNNER_TEMP'],'phy09-cierre')
+          for f,n in [('regresion.zip',3448),('mysql.zip',25)]:
+            with zipfile.ZipFile(d/f) as z:
+              t=ET.fromstring(z.read(next(x for x in z.namelist() if x.endswith('.trx'))))
+              c=t.find('.//{*}Counters').attrib
+              assert c['total']==c['executed']==c['passed']==str(n) and c['failed']=='0' and c['notExecuted']=='0',c
+          with zipfile.ZipFile(d/'live.zip') as z:
+            j=json.loads(z.read('result.json'))
+            assert j['sha']=='d56eab9678df5347f9142180e42515db615674b2'
+            assert j['preflight'] and j['postflight'] and j['auth']==3 and j['history'] and j['pagination'] and j['readerDenied'] and j['reparent'] and j['negative']==6 and j['visual']==17
+            expected={f'companyA-{w}.png' for w in [320,360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560]}|{'companyB-390.png'}
+            assert {x for x in z.namelist() if x.endswith('.png')}==expected
+            z.extractall(d/'live')
+          a=json.loads(pathlib.Path('docs/evidencias/QA_PHY_09_AUDITORIA_FINAL_2026-12-29.json').read_text())
+          assert a['qa_runtime']==j['sha'] and a['schema']=={'tables':207,'migrations':160,'triggers':179} and a['model_unchanged']
+          assert a['fixture']['audit_exit']==0 and a['fixture']['transfer_lines']==2 and a['fixture']['stock_unchanged'] and a['fixture']['historical_locations_unchanged'] and a['fixture']['no_financial_actions']
+          assert a['cleanup']=={'users_active':0,'tenants_active':0,'grants_active':0,'lease_exists':False,'timer_active':False,'secret_exists':False,'history_preserved':True}
+          print('QA_PHY09_CONCILIACION=PASS')
+          PY
+          curl -fsS --retry 2 --retry-delay 2 --retry-all-errors --max-time 60 https://solqaryn.onrender.com/health/ready | jq -e '.status=="ready" and .database=="connected"'
+          curl -fsS --retry 2 --retry-delay 2 --retry-all-errors --max-time 60 -D "$dir/headers" -o /dev/null https://solqarynqa-nu.vercel.app/api/health
+          test "$(grep -ci '^x-solqaryn-.*commit: d56eab9678df5347f9142180e42515db615674b2' "$dir/headers")" = 2
+          grep -i '^x-solqaryn-environment: QA' "$dir/headers"
+      - name: Contactos visuales de evidencia sintética
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw
+          import pathlib,os,base64,io
+          d=pathlib.Path(os.environ['RUNNER_TEMP'],'phy09-cierre','live')
+          files=sorted(d.glob('*.png'),key=lambda f:(f.stem.split('-')[0],int(f.stem.split('-')[1])))
+          assert len(files)==17
+          for index in range(0,17,6):
+              group=files[index:index+6]
+              sheet=Image.new('RGB',(1080,540*((len(group)+2)//3)),'white')
+              draw=ImageDraw.Draw(sheet)
+              for i,p in enumerate(group):
+                  im=Image.open(p).convert('RGB')
+                  im.thumbnail((348,500))
+                  x=(i%3)*360;y=(i//3)*540
+                  draw.text((x+8,y+4),p.name,fill='black')
+                  sheet.paste(im,(x+(360-im.width)//2,y+24))
+              buf=io.BytesIO();sheet.save(buf,format='JPEG',quality=65,optimize=True)
+              b=base64.b64encode(buf.getvalue()).decode()
+              for n in range(0,len(b),1800):
+                  print(f'PHY09_VIS_{index//6}_{n//1800:03d}:{b[n:n+1800]}')
+          PY

@@ -1,3 +1,7 @@
+# QA PHY-09 — historial de ubicación y alcance jerárquico (cierre técnico acreditado; gate final)
+
+- [Acta PHY09](docs/evidencias/QA_PHY_09_ACTA_CIERRE_2026-12-29.md): 3448/3448 backend, frontend verde, 25/25 MySQL, LIVE 52569908901 SUCCESS; topología vigente, A/B, lectura privada, 17 capturas; limpieza y auditoría directa PASS. No DDL. Matriz V85 sólo tras gate y revisión visual.
+
 # QA PHY-09 — historial de ubicación y alcance jerárquico (candidato)
 
 [ADR](docs/adr/QA_PHY09_HISTORIAL_UBICACION.md). Consulta exacta preservada, descendencia sólo explícita y autoridad de almacén/ubicación/fuente; jerarquía vigente de consulta, claves físicas persistidas, sin duplicar documentos ni saldos. Frontera GET privada y paginada; sin DDL. MAPA_ARQUITECTURA: ACTUALIZADO.

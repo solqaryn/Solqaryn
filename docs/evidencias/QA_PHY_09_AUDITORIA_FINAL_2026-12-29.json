@@ -1,0 +1,10 @@
+{
+  "qa_runtime": "d56eab9678df5347f9142180e42515db615674b2",
+  "initial_code_sha": "50b0774828eb7740343d38413ea29c7fecea2c34",
+  "live_workflow_sha": "014ad729c117cdd7fdfb429a8d62a94361c79a3f",
+  "schema": {"tables": 207, "migrations": 160, "triggers": 179},
+  "model_unchanged": true,
+  "fixture": {"stockA_total": 39, "stockB_total": 36, "root_before": 15, "root_after": 3, "sibling_after": 23, "transfer_lines": 2, "transfer_state": "Borrador", "historical_locations_unchanged": true, "no_financial_actions": true, "stock_unchanged": true, "audit_exit": 0, "setup_rollback_verified": true},
+  "cleanup": {"users_active": 0, "tenants_active": 0, "grants_active": 0, "lease_exists": false, "timer_active": false, "secret_exists": false, "history_preserved": true},
+  "scope": {"qa_only": true, "production_untouched": true, "purchases": false, "ddl": false}
+}

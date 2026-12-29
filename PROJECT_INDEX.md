@@ -1,3 +1,6 @@
+## QA PHY-09 — historial de ubicación (cierre técnico acreditado; gate final)
+- [Acta PHY09](docs/evidencias/QA_PHY_09_ACTA_CIERRE_2026-12-29.md), [ADR](docs/adr/QA_PHY09_HISTORIAL_UBICACION.md), control exacto MySQL 52567818758 y LIVE 52569908901. Sin DDL. Alcance explícito, autoridad de almacén y preservación de ubicación histórica. Gate y revisión antes de actualizar matriz.
+
 ## QA PHY-09 — historial de ubicación (candidato)
 - `HistorialComercialRepository` usa la topología vigente del almacén autorizado, alcance explícito, lectura consistente, cabeceras únicas y paginado. `HistorialComercialDto`, servicio/API y modal Angular. [ADR](docs/adr/QA_PHY09_HISTORIAL_UBICACION.md). No DDL ni cambios de saldos; CI/LIVE pendientes.
 

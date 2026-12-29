@@ -1,3 +1,6 @@
+## QA PHY-09 — alcance jerárquico de ubicación (cierre técnico acreditado; gate final)
+- [Acta PHY09](docs/evidencias/QA_PHY_09_ACTA_CIERRE_2026-12-29.md): LIVE 52569908901 SUCCESS, MySQL 25/25, backend 3448/3448 y frontend verde. Cuentas, permisos y secreto temporal retirados. Matriz V85 58/83 únicamente tras gate y revisión; PHY10 siguiente.
+
 ## QA PHY-09 — alcance jerárquico de ubicación (candidato)
 - Matriz V84 57/83; PHY08 [acta](docs/evidencias/QA_PHY_08_ACTA_CIERRE_2026-12-29.md), gate 52564978341 SUCCESS. PHY09 ubicación exacta por defecto y raíz+descendientes vigentes con autorización maestro/almacén/fuente; sin DDL. [ADR](docs/adr/QA_PHY09_HISTORIAL_UBICACION.md). CI y prueba real pendientes.
 
