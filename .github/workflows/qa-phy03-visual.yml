@@ -1,0 +1,69 @@
+name: QA - PHY03 corrección de geometría y selección de archivo
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy03-visual.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  visual:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Alcance exacto y funcional previamente aprobado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = e65a87f94b7ac341d103540e467f03041af21ffd
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-phy03/qa-phy03-visual-harness.ts .github/qa/qa-phy03/qa-phy03-visual.cjs .github/workflows/qa-phy03-visual.yml frontend/src/app/features/inventario/lote-expediente.component.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162224602623 | jq -e '.run_id==52440832519 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18111961270/zip > "$RUNNER_TEMP/phy03-live.zip"
+          printf '%s  %s\n' fd4a9cc8ad72db17bf1bdd525627e9311c08381fa0a94437308586747ba5bf99 "$RUNNER_TEMP/phy03-live.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/phy03-live.zip" result.json | jq -e '.preflight and .postflight and .auth==3 and .receipts==2 and .events==3 and .negative==14 and .unchanged and .retired and .reversed and .visual==3 and (.objects|length)==2'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Compilar frontend real
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.19.0
+          npm ci --no-audit --no-fund
+          npm run lint
+          npm run build:prod
+          bash ../.github/qa/install-chromium.sh
+      - name: Navegador aislado para geometría real del componente, sin backend ni credenciales
+        working-directory: frontend
+        env:
+          PHY03_VISUAL_EVIDENCE: ${{ runner.temp }}/phy03-visual
+        run: |
+          set -euo pipefail
+          cp src/main.ts "$RUNNER_TEMP/phy03-main.ts"
+          trap 'cp "$RUNNER_TEMP/phy03-main.ts" src/main.ts; if [ -n "${pid:-}" ]; then kill "$pid" 2>/dev/null || true; fi' EXIT
+          cp ../.github/qa/qa-phy03/qa-phy03-visual-harness.ts src/main.ts
+          npm run build -- --configuration development --output-path dist/phy03-visual
+          cp "$RUNNER_TEMP/phy03-main.ts" src/main.ts
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory dist/phy03-visual/browser > "$RUNNER_TEMP/phy03-http.log" 2>&1 &
+          pid=$!
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
+          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 4m node ../.github/qa/qa-phy03/qa-phy03-visual.cjs
+          jq -e '.reader and (.widths|length)==5' "$PHY03_VISUAL_EVIDENCE/result.json"
+          git diff --exit-code -- src/main.ts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-phy03-visual-sin-pii
+          path: ${{ runner.temp }}/phy03-visual/
+          if-no-files-found: warn
+          retention-days: 14

@@ -30,7 +30,8 @@ import { LoteExpedienteService, EventoLote, EvidenciaLote, archivoEvidenciaValid
       @if (loading()) { <p role="status">Consultando eventos acreditados…</p> }
       @if (!loading()&&eventos().length===0) { <p role="status">No hay eventos de custodia acreditados para este lote en esta página. No se crean eventos ni se infieren por fecha.</p> }
       @if(eventos().length>0){
-        <mat-form-field appearance="outline"><mat-label>Evento documentado</mat-label>
+        <p class="campo-etiqueta">Evento documentado</p>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-select [ngModel]="evento()" (ngModelChange)="seleccionarEvento($event)" [disabled]="busy()" aria-label="Evento documentado">
             @for(e of eventos();track e.eventoId){<mat-option [value]="e.eventoId">{{etapas[e.etapa]}} · #{{e.eventoId}} · {{e.numeroRecepcion}} · {{e.fechaEventoUtc|fechaRegional:'yyyy-MM-dd'}}</mat-option>}
           </mat-select>
@@ -43,18 +44,22 @@ import { LoteExpedienteService, EventoLote, EvidenciaLote, archivoEvidenciaValid
         }
         @if (puedeAnexar()){
           <form class="form" (ngSubmit)="anexar()">
-            <mat-form-field appearance="outline"><mat-label>Tipo de evidencia</mat-label>
-              <mat-select name="tipo" [(ngModel)]="tipo" [disabled]="busy()||!!reintento()">
+            <div class="campo"><span class="campo-etiqueta">Tipo de evidencia</span>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-select name="tipo" aria-label="Tipo de evidencia" [(ngModel)]="tipo" [disabled]="busy()||!!reintento()">
                 @for(t of tipos;track $index){@if($index>0){<mat-option [value]="$index">{{t}}</mat-option>}}
               </mat-select>
-            </mat-form-field>
-            <mat-form-field appearance="outline"><mat-label>Retención mínima (días)</mat-label>
-              <input matInput type="number" name="dias" [(ngModel)]="dias" min="0" max="3650" step="1" [disabled]="busy()||!!reintento()">
+            </mat-form-field></div>
+            <div class="campo"><span class="campo-etiqueta">Retención mínima (días)</span>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <input matInput aria-label="Retención mínima (días)" type="number" name="dias" [(ngModel)]="dias" min="0" max="3650" step="1" [disabled]="busy()||!!reintento()">
               <mat-hint>0 = sin plazo mínimo; el retiro requiere autorización.</mat-hint>
-            </mat-form-field>
-            <label class="archivo">Archivo JPG, PNG, WebP o PDF (hasta 10 MB)
-              <input type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" aria-label="Archivo de evidencia" [disabled]="busy()" (change)="elegir($event)">
-            </label>
+            </mat-form-field></div>
+            <div class="archivo"><span class="campo-etiqueta">Archivo JPG, PNG, WebP o PDF (hasta 10 MB)</span>
+              <input #archivoInput class="archivo-nativo" type="file" tabindex="-1" accept=".jpg,.jpeg,.png,.webp,.pdf" aria-label="Archivo de evidencia" [disabled]="busy()" (change)="elegir($event)">
+              <button mat-stroked-button type="button" [disabled]="busy()" (click)="archivoInput.click()" aria-label="Seleccionar archivo de evidencia"><mat-icon aria-hidden="true">attach_file</mat-icon>Seleccionar archivo</button>
+              @if(!archivo()){<span class="estado-archivo">Sin archivo seleccionado</span>}
+            </div>
             @if(archivo()){<p>Archivo seleccionado: {{archivo()!.size}} bytes.</p>}
             @if(reintento()){<p role="status">Reintento del mismo anexo; selecciona el archivo original.</p>}
             <div class="acciones">
@@ -89,7 +94,7 @@ import { LoteExpedienteService, EventoLote, EvidenciaLote, archivoEvidenciaValid
       }
     }
   </section>`,
-  styles:[`:host{display:block;min-width:0}.expediente{border:1px solid var(--color-border);border-radius:12px;padding:12px;margin-top:8px;min-width:0;overflow-wrap:anywhere}h4{margin:0}p{font-size:.875rem;margin:8px 0}.feedback,.origen{border:1px solid var(--color-border);padding:10px;border-radius:8px}.form{display:grid;gap:10px}.archivo{display:grid;gap:6px;font-size:.875rem}.archivo input{max-width:100%;width:100%;min-width:0}.registros{display:grid;gap:8px}.registros article{border:1px solid var(--color-border);padding:10px;border-radius:8px;min-width:0}.registros article p{margin:5px 0;font-size:.8rem}.acciones{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}.preview img{max-width:100%;height:auto;display:block;object-fit:contain}.preview{padding:8px}mat-form-field{width:100%;min-width:0}`]
+  styles:[`:host{display:block;min-width:0}.expediente{border:1px solid var(--color-border);border-radius:12px;padding:12px;margin-top:8px;min-width:0;overflow-wrap:anywhere}h4{margin:0}p{font-size:.875rem;margin:8px 0}.feedback,.origen{border:1px solid var(--color-border);padding:10px;border-radius:8px}.form{display:grid;gap:12px;min-width:0}.campo,.archivo{display:grid;gap:6px;min-width:0}.campo-etiqueta{display:block;font-size:.875rem;font-weight:600;line-height:1.3;overflow-wrap:anywhere;margin:0}.archivo{font-size:.875rem;position:relative}.archivo-nativo{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.archivo button{width:100%;white-space:normal;height:auto;min-height:44px;line-height:1.25;padding:6px}.estado-archivo{font-size:.8rem;line-height:1.3}.campo mat-hint{line-height:1.4;overflow-wrap:anywhere}.registros{display:grid;gap:8px}.registros article{border:1px solid var(--color-border);padding:10px;border-radius:8px;min-width:0}.registros article p{margin:5px 0;font-size:.8rem}.acciones{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}.preview img{max-width:100%;height:auto;display:block;object-fit:contain}.preview{padding:8px}mat-form-field{width:100%;min-width:0}`]
 })
 export class LoteExpedienteComponent implements OnInit,OnDestroy {
   readonly varianteId=input.required<number>();readonly loteId=input.required<number>();
