@@ -1,3 +1,7 @@
+## QA FUT-01 — candidato inactivo de seguridad de pasarela sandbox
+
+- [ADR FUT01](docs/adr/QA_FUT01_PASARELA_SANDBOX_INACTIVA.md): intención desde pedido fiscal existente y USD exacto sin FX implícito; firma RSA, pin de certificado, consulta independiente y decisión sin cobro ERP. Protocolo WSPG sandbox en preparación sin HTTP habilitado. No se incorpora a DI, rutas ni EF; pendientes cuenta sandbox, WSDL/retorno/token reales, persistencia normalizada, pruebas MySQL A/B y respaldo/restauración, LIVE, reembolso oficial y cierre. No certificado, no compras.
+
 ## QA INT-05 — importación protegida LIVE, diferimiento proveedor de lectura
 
 - [Acta INT05](docs/evidencias/QA_INT_05_ACTA_DIFERIDO_2026-12-29.md) y [auditoría](docs/evidencias/QA_INT_05_AUDITORIA_2026-12-29.json): 63 previas incluida integración MySQL A/B, recuperación 3/3, 66 únicas conciliadas, exactitud de ID externo, moneda y bloqueo por cuenta; ledger y auditoría protegidos. Render QA live 63003d34, sin DDL/frontend. BAC API Center exige habilitación; falta cuenta/credencial sandbox, consulta real y prueba autenticada LIVE. No certificado ni operación bancaria real. Matriz 61/83, ocho diferidos; sigue FUT-01 tras gate/readback.
