@@ -1,0 +1,60 @@
+{
+  "estado": "Diferido autorizado",
+  "certificado": false,
+  "scope": {
+    "repositorio": "solqaryn/Solqaryn",
+    "rama": "qa",
+    "runtime_backend": "e9d6c998522659a4fe5058cec55df455a59bdd18",
+    "runtime_frontend": "cd1d33a42f837ac87b6b99d496f880c636ef91d5",
+    "render_deploy": "dep-dcq20g8473hc739i6esg",
+    "render_estado": "live",
+    "envios_externos": 0,
+    "compras": 0,
+    "cambios_otros_entornos": 0,
+    "ddl": 0,
+    "prueba_auth_live": false,
+    "hostinger_directo_bloqueado": true
+  },
+  "pruebas": {
+    "smtp": {
+      "run": 52610839637,
+      "job": 162800355703,
+      "artifact": 18183980355,
+      "digest": "sha256:561d167c57a6f0e2437e09905fcb7c565fe19e3eb70baef2291eafbaae697bf5",
+      "passed": 34,
+      "failed": 0,
+      "skipped": 0
+    },
+    "durable": {
+      "run": 52612315622,
+      "job": 162805459089,
+      "artifact": 18182608587,
+      "digest": "sha256:6b17e4ec755282882ca39cd71a38b657b4d1804cd841a772b16e1c2159dd4066",
+      "passed": 63,
+      "failed": 0,
+      "skipped": 0,
+      "carreras": 8,
+      "empresas": 2,
+      "incluye_integracion_mysql": true,
+      "recuperacion_cs8604": 52611758524
+    }
+  },
+  "limitaciones": {
+    "smtp_render_gratuito": true,
+    "graph_seguridad_no_comercial": true,
+    "meta_waba_habilitacion": false,
+    "remitente_comercial_acreditado": false,
+    "recepcion_real": false,
+    "dispatcher_autonomo": false,
+    "consentimiento_plantillas_empresariales": false,
+    "auth_live": false
+  },
+  "continuidad": {
+    "certificados": 61,
+    "diferidos": 6,
+    "pendientes": 16,
+    "siguiente": "INT-04"
+  },
+  "runtime_word": "Render QA revisión e9d6c998; Vercel sin cambio de fuente. MySQL QA sin DDL. Producción, demás entornos y DNS intactos.",
+  "disposicion_word": "Corrección publicada en Render QA; falta prueba autenticada real y proveedor/consentimiento comercial. Diferido autorizado, sin certificación ni envío a clientes."
+}

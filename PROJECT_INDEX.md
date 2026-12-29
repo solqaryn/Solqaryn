@@ -1,3 +1,7 @@
+## QA INT-03 — seguridad y reserva durable acreditadas; diferido autorizado
+
+- [Acta INT03](docs/evidencias/QA_INT_03_ACTA_DIFERIDO_2026-12-29.md) y [auditoría](docs/evidencias/QA_INT_03_AUDITORIA_2026-12-29.json): SMTP 34/34; reserva durable en batería 63/63, MySQL real descartable A/B y ocho solicitudes concurrentes, Scope Lock, privacidad e incertidumbre. Backend Render live e9d6c998, frontend sin cambio, sin DDL. Falta entrega comercial, consentimiento/plantilla y dispatcher autónomo; prueba autenticada LIVE pendiente, acceso directo a base QA bloqueado. No certificado ni envío externo; matriz 61/83, seis diferidos, siguiente INT-04 sólo después del gate y readback.
+
 ## QA INT-03 — reutilización de outbox durable (candidato)
 
 - [ADR reserva durable](docs/adr/QA_INT03_COMUNICACIONES_DURABLES.md): se reutiliza MensajesOutbox existente, exclusión del worker genérico para el tipo de envío de factura, clave única por tenant y huella de destinatario sin PII, reserva anterior al transporte, CAS de intento y conciliación ante caída. No DDL ni frontend. El gate anterior 52610839637 aprobó 34/34; este candidato exige comprobar concurrencia MySQL A/B y regresión de outbox. Falta habilitar remitente, consentimiento/plantillas por empresa y acreditación de transporte real; no certificado.

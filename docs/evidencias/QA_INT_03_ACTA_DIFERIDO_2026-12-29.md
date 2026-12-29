@@ -1,0 +1,21 @@
+# QA INT-03 — comunicaciones comerciales y documentales: diferido autorizado
+
+**Fecha:** 29/12/2026 HN. **Alcance:** solamente QA, Render backend y Vercel frontend, base compartida QA y R2 privado preservados. No certificado; sin compra, entrega externa, datos de cliente real, producción, DNS ni otros entornos.
+
+## Correcciones realmente implementadas
+- Revisión SMTP `d606f2c7d4f8199a7722858e53a7333346875fa9`: el cliente no puede declarar un envío por correo ni una entrega/lectura WhatsApp; el resultado comercial lo registra el servidor. Enmascaramiento del correo en persistencia y lectura histórica, sin errores arbitrarios o excepciones brutas en la ruta de envío. Estado aceptado por transporte no equivale a recepción. Reintento tras rechazo explícito 4xx; corte DATA sin confirmación devuelve incertidumbre; QUIT fallido después de aceptación no duplica.
+- Revisión durable `e9d6c998522659a4fe5058cec55df455a59bdd18`: reutiliza MensajesOutbox, clave única por empresa, registro anterior al transporte y CAS por intento, sin correo en claro ni anexo en payload. La clave reutilizada con otro destino se rechaza; recuperación/reclamo genéricos excluyen este evento. La ventana sólo habilita reintento tras estado seguro; el resultado incierto o caída queda bloqueado para conciliación. Sin esquema nuevo ni cambio de frontend. El flujo síncrono autorizado posee la reserva persistente; no existe dispatcher comercial autónomo habilitado.
+- Historial previo Enviado es histórico no verificado; nuevo Aceptado SMTP no equivale a entrega. No destruir históricos. AUTH04 de seguridad queda separado.
+
+## Evidencia causal
+| Control | Resultado |
+|---|---|
+| SMTP, adjunto, permisos, privacidad y rechazo explícito | [52610839637](https://github.com/solqaryn/Solqaryn/actions/runs/52610839637), job 162800355703, 34/34, sin errores ni omitidas. Artefacto 18183980355 SHA256 561d167c57a6f0e2437e09905fcb7c565fe19e3eb70baef2291eafbaae697bf5. |
+| Reserva durable, dos empresas MySQL aislado, ocho carreras, clave, CAS, aislamiento, reintento y regresión outbox | [52612315622](https://github.com/solqaryn/Solqaryn/actions/runs/52612315622), job 162805459089, 63/63 (batería integrada y unitarias), sin errores ni omitidas. Artefacto 18182608587 SHA256 6b17e4ec755282882ca39cd71a38b657b4d1804cd841a772b16e1c2159dd4066. Se recuperó CS8604 del tipo de evento; no se relajó ningún control. |
+| Compatibilidad de tabla existente | [PHY11](QA_PHY_11_ACTA_CIERRE_2026-12-29.md), manifest QA 207 tablas, 160 migraciones históricas y 179 triggers restaurados; MensajesOutbox incluido como cola excluida del respaldo empresarial para no reactivar mensajes. Sin DDL en INT03. |
+| QA activa | Render deploy `dep-dcq20g8473hc739i6esg`, estado live, 29/12 15:07 HN; revisión exacta `e9d6c998522659a4fe5058cec55df455a59bdd18`. El gate exige cabecera de revisión y readiness, y rechazos anónimos, sin afirmar autenticación real. Frontend sin alteración de fuente. |
+
+## Pendientes de acreditación
+- Proveedor y destino comercial de prueba propios, credencial de remitente específica; no reutilizar la identidad ni token del correo de seguridad. Graph AUTH04 tuvo aceptación 202 y recepción controlada, no entrega comercial. Render gratuito bloquea SMTP convencional. Meta WABA 131031 requiere habilitación legítima; apertura manual no certifica entrega. Separar identidad por empresa, consentimiento y plantillas versionadas; comprobar cola/dispatcher seguro con autorización y evidencia real de proveedor, anexos sintéticos, rechazo y conciliación.
+- Prueba autenticada real A/B del flujo comercial en QA activa, incluidos permisos y acreditación de entrega, no realizada. Acceso directo a consola de la base QA compartida fue bloqueado por control de entorno; solicitada autorización explícita de lectura de esa base, no se eludió. El antiguo gate Hostinger automático no aprobó y aún contiene baseline histórico anterior (178 tablas/146 migraciones/111 triggers); se registra para conciliación transversal, sin sustituir su resultado.
+- Gate documental y de disponibilidad conserva el alcance exacto, artefactos y registros. Conforme a la orden vigente del propietario sobre proveedores/manuales, se difiere explícitamente sin certificar. Matriz 61/83 certificados, 6 diferidos y 16 pendientes activos tras comprobación y readback. Siguiente INT-04.
