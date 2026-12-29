@@ -1,0 +1,63 @@
+name: QA - PHY10 historial Caja y Activos autenticado
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy10-live.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Autoridad QA y evidencia causal exacta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = cd1d33a42f837ac87b6b99d496f880c636ef91d5
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-phy10-live.yml .github/qa/qa-phy10/qa-phy10-live.cjs | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code cd1d33a42f837ac87b6b99d496f880c636ef91d5 HEAD -- backend frontend
+          git diff --exit-code a0cce0b6efb16e95a7724ee0e2e5c02471039781 HEAD -- frontend backend/src
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162682207153 | jq -e '.run_id==52576573257 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162682207169 | jq -e '.run_id==52576573257 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162682206792 | jq -e '.run_id==52576573257 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162679127308 | jq -e '.run_id==52575690112 and .conclusion=="success"' >/dev/null
+          node --check .github/qa/qa-phy10/qa-phy10-live.cjs
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium
+        working-directory: frontend
+        run: |
+          npm install -g npm@11.19.0
+          npm ci --no-audit --no-fund
+          bash ../.github/qa/install-chromium.sh
+      - name: QA Caja y Activos, lectura A/B, RBAC y pantalla
+        working-directory: frontend
+        env:
+          QA_PHY10_EPHEMERAL: ${{ secrets.QA_PHY10_EPHEMERAL }}
+          PHY10_SHA: cd1d33a42f837ac87b6b99d496f880c636ef91d5
+          PHY10_EVIDENCE: ${{ runner.temp }}/phy10-live
+        run: |
+          set -euo pipefail
+          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 17m node ../.github/qa/qa-phy10/qa-phy10-live.cjs
+          jq -e '.preflight and .postflight and .auth==3 and .readCash and .readAssets and .documentRetired and .downloadVerified and .pagination and .readerDenied and .negative==8 and .visual==34' "$PHY10_EVIDENCE/result.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-phy10-live-sin-pii
+          path: ${{ runner.temp }}/phy10-live/
+          retention-days: 14
+          if-no-files-found: warn
