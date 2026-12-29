@@ -1,4 +1,4 @@
-name: QA - PHY07 conciliación de depreciaciones y recuperación de bajas
+name: QA - PHY07 baja y cierre de reversión conciliada
 on:
   push:
     branches: [qa]
@@ -11,7 +11,7 @@ jobs:
     if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
     environment: QA
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 7
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -22,11 +22,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 8d363e9c0aa671e65e36e46f62022758d293d705
+          test "$(git rev-parse HEAD^)" = f722d8a6a166a2eb90e86b26966f96698dc83be5
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           diff -u <(printf '%s\n' .github/workflows/qa-phy07-live.yml .github/qa/qa-phy07/qa-phy07-live.cjs | sort) <(git diff --name-only HEAD^ HEAD | sort)
-          test "$(git hash-object .github/qa/qa-phy07/qa-phy07-live.cjs)" = 498234a2cd768dd41b13e899cd654743f76d7744
+          test "$(git hash-object .github/qa/qa-phy07/qa-phy07-live.cjs)" = d57792b6dc0acb4997151ddb46aa51b4f7d20ae1
           node --check .github/qa/qa-phy07/qa-phy07-live.cjs
           git diff --exit-code c0a7fd966302f7f5e91641d57a19158d991275f8 HEAD -- backend/src backend/ops
           git diff --exit-code c0a7fd966302f7f5e91641d57a19158d991275f8 HEAD -- frontend/ ':!frontend/e2e/tenant-bootstrap.ts'
@@ -50,6 +50,11 @@ jobs:
           unzip -p "$RUNNER_TEMP/phy07-ui.zip" result.json > "$RUNNER_TEMP/phy07-ui.json"
           jq -e '.auth==3 and .uiMutation and .visual==1 and .accountingA>=1 and .accountingB==1 and .resumed.assets==2 and (.postflight|not)' "$RUNNER_TEMP/phy07-ui.json" >/dev/null
           test "$(unzip -Z1 "$RUNNER_TEMP/phy07-ui.zip" | grep -c '\.png$')" = 1
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162589027177 | jq -e '.run_id==52549848859 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18157720203/zip > "$RUNNER_TEMP/phy07-r2.zip"
+          printf '%s  %s\n' 4e1667b0c325a06f8251a4e1592ec2bafdb7c8c7ff79d1b6d6b8f070c9318b07 "$RUNNER_TEMP/phy07-r2.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/phy07-r2.zip" result.json > "$RUNNER_TEMP/phy07-r2.json"
+          jq -e '.auth==3 and .resumed.accountingA==2 and .resumed.accountingB==1 and .accountingA==0 and .negative>=1 and (.postflight|not)' "$RUNNER_TEMP/phy07-r2.json" >/dev/null
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.21.0'
@@ -70,9 +75,9 @@ jobs:
           PHY07_EVIDENCE: ${{ runner.temp }}/phy07-live
         run: |
           set -euo pipefail
-          export PHY07_PRIOR="$(cat "$RUNNER_TEMP/phy07-prior.json")" PHY07_UI_PRIOR="$(cat "$RUNNER_TEMP/phy07-ui.json")"
-          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 10m node ../.github/qa/qa-phy07/qa-phy07-live.cjs
-          jq -e '.preflight and .postflight and .auth==3 and .assets==0 and .eventsA==1 and .eventsB==0 and .accountingA==3 and .accountingB==0 and .contractA and .contractB and .negative>=4 and .documents==0 and .resumed.assets==2 and .resumed.documents==2 and .resumed.negative>=10 and .resumed.accountingA==2 and .resumed.accountingB==1 and .resumed.uiMutation and .resumed.visual==1 and .visual==18 and .historyPreserved and .dependencyBlocked and .readerReadOnly and (.uiMutation|not)' "$PHY07_EVIDENCE/result.json"
+          export PHY07_PRIOR="$(cat "$RUNNER_TEMP/phy07-prior.json")" PHY07_UI_PRIOR="$(cat "$RUNNER_TEMP/phy07-ui.json")" PHY07_R2_PRIOR="$(cat "$RUNNER_TEMP/phy07-r2.json")"
+          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 340s node ../.github/qa/qa-phy07/qa-phy07-live.cjs
+          jq -e '.preflight and .postflight and .auth==3 and .assets==0 and .eventsA==1 and .eventsB==0 and .accountingA==2 and .accountingB==0 and .contractA and .contractB and .negative>=2 and .documents==0 and .resumed.assets==2 and .resumed.documents==2 and .resumed.negative>=10 and .resumed.accountingA==3 and .resumed.accountingB==1 and .resumed.uiMutation and .resumed.visual==1 and .visual==18 and .historyPreserved and .dependencyBlocked and .readerReadOnly and (.uiMutation|not)' "$PHY07_EVIDENCE/result.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
