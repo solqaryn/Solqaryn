@@ -1,0 +1,68 @@
+name: QA - PHY03 cierre documental y reconciliación exacta
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy03-cierre.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cierre:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Alcance y reconciliación completa de evidencia
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 6b66816123a0088df98524997acf47b133189ea7
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-phy03-cierre.yml docs/evidencias/QA_PHY_03_ACTA_CIERRE_2026-12-28.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code 786e43fb29b42b48d294f4a3345953d2ae39816b HEAD -- backend
+          test "$(git diff --name-only 786e43fb29b42b48d294f4a3345953d2ae39816b HEAD -- frontend)" = frontend/src/app/features/inventario/lote-expediente.component.ts
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162224602623 | jq -e '.run_id==52440832519 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162230316448 | jq -e '.run_id==52442970113 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18111961270/zip > "$RUNNER_TEMP/phy03-live.zip"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18110594467/zip > "$RUNNER_TEMP/phy03-visual.zip"
+          printf '%s  %s\n' fd4a9cc8ad72db17bf1bdd525627e9311c08381fa0a94437308586747ba5bf99 "$RUNNER_TEMP/phy03-live.zip" 22523e2ae0aa72f5be11aa00d492bd7b99d1b047d1ae28567b5e867bd3147cc7 "$RUNNER_TEMP/phy03-visual.zip" | sha256sum -c
+          python3 - <<'PY'
+          import os,pathlib,zipfile,json,struct
+          base=pathlib.Path(os.environ['RUNNER_TEMP'])
+          with zipfile.ZipFile(base/'phy03-live.zip') as z:
+            assert z.testzip() is None
+            d=json.loads(z.read('result.json'))
+            assert d['backend']==d['frontend']=='786e43fb29b42b48d294f4a3345953d2ae39816b'
+            assert all(d[k] for k in ('preflight','postflight','unchanged','retired','reversed'))
+            assert (d['auth'],d['receipts'],d['events'],d['negative'],d['visual'])==(3,2,3,14,3)
+            assert {o['mime'] for o in d['objects']}=={'image/png','application/pdf'} and len({o['empresa'] for o in d['objects']})==2
+            for n,w in [('A-mobile.png',320),('B-desktop.png',1280),('reader-desktop.png',1280)]:
+              b=z.read(n); assert b[:8]==b'\x89PNG\r\n\x1a\n' and struct.unpack('>I',b[16:20])[0]==w
+          with zipfile.ZipFile(base/'phy03-visual.zip') as z:
+            assert z.testzip() is None
+            d=json.loads(z.read('result.json'))
+            assert d['reader'] and d['mode']=='isolated-real-angular-material-geometry'
+            assert [x['width'] for x in d['widths']]==[320,360,390,768,1280]
+            for x in d['widths']:
+              g=x['geometry'];assert g['fileTop']-g['hintBottom']>=12 and g['overflow']==0 and g['buttonHeight']>=44 and g['fonts'] and x['fileChooser']
+              assert all(i['scroll']<=i['client'] for i in g['labels'])
+              b=z.read('visual-'+str(x['width'])+'.png');assert struct.unpack('>I',b[16:20])[0]==x['width']
+            assert struct.unpack('>I',z.read('lector-320.png')[16:20])[0]==320
+          PY
+          echo QA_PHY03_EVIDENCE_RECONCILED=PASS
+      - name: Comprobación de revisión publicada QA sin escritura
+        run: |
+          set -euo pipefail
+          curl -fsS --max-time 65 --retry 2 --retry-delay 3 https://solqaryn.onrender.com/health/ready > "$RUNNER_TEMP/phy03-health.json"
+          jq -e '.status=="ready" and .database=="connected"' "$RUNNER_TEMP/phy03-health.json"
+          curl -fsS --max-time 65 --retry 2 --retry-delay 3 -D "$RUNNER_TEMP/phy03-headers" https://solqarynqa-nu.vercel.app/api/health >/dev/null
+          tr -d '\r' < "$RUNNER_TEMP/phy03-headers" | grep -iFx 'x-solqaryn-backend-commit: 786e43fb29b42b48d294f4a3345953d2ae39816b'
+          tr -d '\r' < "$RUNNER_TEMP/phy03-headers" | grep -iFx 'x-solqaryn-frontend-commit: 6b66816123a0088df98524997acf47b133189ea7'
+          test "$(curl --max-time 45 -sS -o /dev/null -w '%{http_code}' https://solqarynqapublica.vercel.app/inventario/trazabilidad/1)" = 404
+          echo QA_PHY03_RUNTIME_MATCH=PASS
