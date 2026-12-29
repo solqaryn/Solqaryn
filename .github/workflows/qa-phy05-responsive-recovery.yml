@@ -1,0 +1,52 @@
+name: QA - PHY05 legibilidad móvil y archivo en español
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy05-responsive-recovery.yml']
+permissions:
+  contents: read
+jobs:
+  frontend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Alcance exacto visual QA
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 1ca3c2ecbf9cfe4d91f4d90b6fa79617ab89cf25
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-phy05-responsive-recovery.yml frontend/src/app/features/activos-fijos/activos-fijos.component.html frontend/src/app/features/activos-fijos/activos-fijos.component.scss | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code HEAD^ HEAD -- backend/src/ frontend/src/app/app.routes.ts frontend/src/app/features/activos-fijos/activos-fijos.component.ts
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+      - name: Dependencias y validación dirigida
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.19.0
+          npm ci --no-audit --no-fund
+          npm run lint
+          npm run test:unit -- --include='src/app/features/activos-fijos/activos-fijos.service.spec.ts' --include='src/app/services/registro-galeria.service.spec.ts'
+      - name: Compilar sin elevar presupuesto inicial
+        working-directory: frontend
+        run: |
+          set -eo pipefail
+          npm run build:prod -- --stats-json 2>&1 | tee "$RUNNER_TEMP/qa-angular-build.log"
+          node scripts/report-initial-bundle.mjs "$RUNNER_TEMP/qa-angular-build.log"
+          echo QA_PHY05_MOBILE_UX_BUILD=PASS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-phy05-mobile-build
+          path: |
+            ${{ runner.temp }}/qa-angular-build.log
+            frontend/dist/solqaryn-frontend/angular-stats-summary.json
+          retention-days: 14
+          if-no-files-found: warn
