@@ -84,6 +84,7 @@ public sealed partial class TiendaCuentaController
             var moneda = await _db.Set<ConfigEmpresa>().AsNoTracking().Where(x=>x.EmpresaId==empresa)
                 .Select(x=>x.Moneda).SingleOrDefaultAsync(ct) ?? "HNL";
             if (moneda != dto.MonedaEsperada || datos.CostoEnvio is not decimal envio ||
+                datos.CostoEnvioId is not int tarifaInternaId || tarifaInternaId <= 0 ||
                 datos.Fiscal is null || string.IsNullOrEmpty(datos.HuellaFiscal) ||
                 datos.HuellaFiscal != dto.HuellaFiscalEsperada || datos.Total != dto.TotalEsperado ||
                 datos.ExpiraUtc <= DateTime.UtcNow || string.IsNullOrWhiteSpace(datos.TarifaEnvio) ||
@@ -128,12 +129,21 @@ public sealed partial class TiendaCuentaController
                 await _db.SaveChangesAsync(ct);
             }
 
+            // El monto y la identidad de la tarifa proceden de la cotización
+            // recalculada por el servidor. No se materializa un tracking externo
+            // ni una referencia aportada por el cliente.
+            var tarifaInterna = new
+            {
+                Fuente = "Interna", Id = tarifaInternaId, Nombre = datos.TarifaEnvio,
+                Monto = envio, Moneda = moneda, ExpiraCotizacionUtc = datos.ExpiraUtc
+            };
             var entrega = datos.DestinoResuelto is null
-                ? JsonSerializer.Serialize(new { Nombre=nombre, Telefono=telefono, TelefonoReglaId=contacto.ReglaId,Correo=correo,Cobertura=dto.Checkout.Envio })
+                ? JsonSerializer.Serialize(new { Nombre=nombre, Telefono=telefono, TelefonoReglaId=contacto.ReglaId,Correo=correo,
+                    Cobertura=dto.Checkout.Envio, TarifaInterna=tarifaInterna })
                 : JsonSerializer.Serialize(new { Nombre=nombre, Telefono=telefono, TelefonoReglaId=contacto.ReglaId,
                     Correo=correo,Cobertura=new CheckoutTiendaEnvioRequestDto{Departamento=datos.DestinoResuelto.DivisionNombre,
                         Ciudad=datos.DestinoResuelto.LocalidadNombre,Zona=datos.DestinoResuelto.Zona,Modalidad=dto.Checkout.Envio?.Modalidad},
-                    VersionGeografica=1,DestinoGeografico=datos.DestinoResuelto });
+                    VersionGeografica=1,DestinoGeografico=datos.DestinoResuelto, TarifaInterna=tarifaInterna });
             var pedido = PedidoVenta.CrearDesdeCheckout(cliente,
                 datos.Lineas.Select(x => new LineaPedidoCheckout(x.ProductoId, x.ProductoVarianteId,
                     x.Nombre, x.Modelo, x.Sku, x.Unidades, x.PrecioUnitario)),

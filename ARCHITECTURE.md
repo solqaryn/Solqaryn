@@ -1,3 +1,7 @@
+## QA INT-04 — trazabilidad de tarifa interna (candidato)
+
+- [ADR INT04](docs/adr/QA_INT04_AUTORIDAD_TARIFA_INTERNA.md): se preserva la tarifa ERP, se exige identidad positiva de la tarifa recalculada y se incorpora un snapshot aditivo server-side (ID, monto, moneda, nombre, expiración) al JSON existente del pedido en ambas formas de dirección. Histórico intacto; ningún tracking, despacho ni proveedor ficticio. Prueba causal MySQL A/B y regresión geográfica por ejecutar. MyDHL UAT requiere cliente autorizado; pendiente acceso real y contrato externo. No certificado ni cambio de DDL/frontend.
+
 ## QA INT-03 — seguridad y reserva durable acreditadas; diferido autorizado
 
 - [Acta INT03](docs/evidencias/QA_INT_03_ACTA_DIFERIDO_2026-12-29.md) y [auditoría](docs/evidencias/QA_INT_03_AUDITORIA_2026-12-29.json): SMTP 34/34; reserva durable en batería 63/63, MySQL real descartable A/B y ocho solicitudes concurrentes, Scope Lock, privacidad e incertidumbre. Backend Render live e9d6c998, frontend sin cambio, sin DDL. Falta entrega comercial, consentimiento/plantilla y dispatcher autónomo; prueba autenticada LIVE pendiente, acceso directo a base QA bloqueado. No certificado ni envío externo; matriz 61/83, seis diferidos, siguiente INT-04 sólo después del gate y readback.

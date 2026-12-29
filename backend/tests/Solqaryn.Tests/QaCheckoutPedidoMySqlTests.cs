@@ -14,6 +14,7 @@ using Solqaryn.Domain.Entities;
 using Solqaryn.Domain.Enums;
 using Solqaryn.Infrastructure.Persistence;
 using Xunit;
+using System.Text.Json;
 
 namespace Solqaryn.Tests;
 
@@ -29,6 +30,8 @@ public sealed class QaCheckoutPedidoMySqlTests
         try
         {
             int a, b, tipo, producto;
+            int tarifaA=0, tarifaB=0;
+            DateTime limiteA=DateTime.MinValue;
             await using (var setup = new AppDbContext(options))
             {
                 await Phase7MySqlTestDatabase.InitializeFreshAsync(setup);
@@ -68,27 +71,43 @@ public sealed class QaCheckoutPedidoMySqlTests
                 rules.Impuestos.Add(new Impuesto { Nombre="Impuesto fiscal QA", Codigo="QA-ISV",
                     Tipo=TipoImpuesto.Porcentaje, Tasa=tenant==a ? 15m : 99m, Activo=true,
                     Operaciones={ new ImpuestoOperacion { Operacion=OperacionImpuesto.Venta } } });
+                var vigente = new CostoEnvio { Nombre=$"Tarifa QA {tenant}", Modalidad="QA-INT04",
+                    Monto=tenant==a ? 7m : 91m, Activo=true, Prioridad=10,
+                    VigenteDesde=DateTime.UtcNow.AddMinutes(-1), VigenteHasta=DateTime.UtcNow.AddMinutes(8) };
+                rules.CostosEnvio.AddRange(vigente,
+                    new CostoEnvio { Nombre=$"Expirada QA {tenant}", Modalidad="QA-INT04", Monto=1m,
+                        Activo=true, Prioridad=0, VigenteHasta=DateTime.UtcNow.AddMinutes(-1) },
+                    new CostoEnvio { Nombre=$"Inactiva QA {tenant}", Modalidad="QA-INT04", Monto=2m,
+                        Activo=false, Prioridad=0 });
                 await rules.SaveChangesAsync();
+                if(tenant==a){tarifaA=vigente.Id;limiteA=vigente.VigenteHasta!.Value;}else tarifaB=vigente.Id;
             }
             admin.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"] = a;
             var resolver = new Mock<ITipoClientePredeterminadoResolver>();
             resolver.Setup(x => x.ResolverIdPredeterminadoAsync()).ReturnsAsync(tipo);
-            CheckoutTiendaService ServicioCheckout(AppDbContext db, int tenant)
+            CheckoutTiendaService ServicioCheckout(AppDbContext db, int tenant, bool tarifaSinIdentidad=false)
             {
                 var productos = new Mock<IProductoService>();
                 if (tenant == a)
                     productos.Setup(x => x.GetByIdAsync(producto)).ReturnsAsync(new ProductoDto
                         { Id=producto, Nombre="Producto QA checkout", Activo=true, Precio=50m, Cantidad=8 });
-                var envio = new Mock<ICostoEnvioService>();
-                envio.Setup(x => x.ResolverAsync(It.IsAny<ResolverCostoEnvioDto>()))
-                    .ReturnsAsync(new CostoEnvioDto { Id=1, Nombre="Tarifa QA", Monto=7m, Activo=true });
+                ICostoEnvioService envio = new CostoEnvioService(new CostoEnvioRepository(db),
+                    Mock.Of<ICurrentUserService>(), Mock.Of<IAuditoriaService>());
+                if(tarifaSinIdentidad)
+                {
+                    var defectuoso = new Mock<ICostoEnvioService>();
+                    defectuoso.Setup(x => x.ResolverAsync(It.IsAny<ResolverCostoEnvioDto>()))
+                        .ReturnsAsync(new CostoEnvioDto { Id=0, Nombre="Tarifa sin identidad", Monto=7m, Activo=true });
+                    envio=defectuoso.Object;
+                }
                 var descuentos = new DescuentoRepository(db);
-                var calculo = new CalculoService(descuentos, new ImpuestoRepository(db), Mock.Of<ICostoEnvioRepository>());
+                var calculo = new CalculoService(descuentos, new ImpuestoRepository(db), new CostoEnvioRepository(db));
                 return new CheckoutTiendaService(productos.Object, new PromocionPublicaService(descuentos),
-                    Mock.Of<IInventarioPublicoService>(), envio.Object, calculo);
+                    Mock.Of<IInventarioPublicoService>(), envio, calculo);
             }
             var request = new ValidarCheckoutTiendaDto
-                { Items = new() { new() { ProductoId=producto, Unidades=2 } } };
+                { Items = new() { new() { ProductoId=producto, Unidades=2 } },
+                  Envio=new CheckoutTiendaEnvioRequestDto{Modalidad="QA-INT04"} };
             async Task<CheckoutTiendaValidadoDto> CotizarA()
             {
                 var ctx = new DefaultHttpContext();
@@ -106,11 +125,19 @@ public sealed class QaCheckoutPedidoMySqlTests
             Assert.Equal(50m,quote.Fiscal!.TotalDescuento);
             Assert.Equal(7.50m,quote.Fiscal.ImpuestoAdicional);
             Assert.Equal(64.50m,quote.Total);
+            Assert.Equal(tarifaA,quote.CostoEnvioId);
+            Assert.Equal(7m,quote.CostoEnvio);
+            Assert.True(quote.ExpiraUtc <= limiteA);
             Assert.Matches("^[a-f0-9]{64}$",quote.HuellaFiscal!);
             // In B, the exact same fiscal calculator must see only B's 99% rule.
             admin.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"] = b;
             await using (var bd = new AppDbContext(options, httpContextAccessor: access.Object))
             {
+                var envioB = new CostoEnvioService(new CostoEnvioRepository(bd),Mock.Of<ICurrentUserService>(),Mock.Of<IAuditoriaService>());
+                var tarifaDeB=await envioB.ResolverAsync(new ResolverCostoEnvioDto{Modalidad="QA-INT04"});
+                Assert.Equal(tarifaB,tarifaDeB!.Id);
+                Assert.Equal(91m,tarifaDeB.Monto);
+                Assert.Null(await envioB.GetByIdAsync(tarifaA));
                 var cb = new CalculoService(new DescuentoRepository(bd),new ImpuestoRepository(bd),Mock.Of<ICostoEnvioRepository>());
                 var lineasB = new List<DetalleCalculoInput> { new() { ProductoId=producto, Cantidad=2, PrecioUnitario=25m } };
                 Assert.Equal(49.50m, Assert.Single(await cb.CalcularImpuestosCheckoutPublicoAsync(lineasB,lineasB,DateTime.UtcNow)).Monto);
@@ -120,12 +147,13 @@ public sealed class QaCheckoutPedidoMySqlTests
             var dto = new CrearPedidoCheckoutDto
             {
                 Nombre = "Invitado QA", Telefono = "+7721234567", TelefonoEntrada=contacto, Correo = "pedido@example.invalid",
-                Checkout = new() { Items = new() { new() { ProductoId = producto, Unidades = 2 } } },
+                Checkout = new() { Items = new() { new() { ProductoId = producto, Unidades = 2 } },
+                    Envio=new CheckoutTiendaEnvioRequestDto{Modalidad="QA-INT04"} },
                 SubtotalEsperado = 50m, EnvioEsperado = 7m, MonedaEsperada = "USD", HuellaFiscalEsperada = quote.HuellaFiscal, TotalEsperado = quote.Total,
                 LineasEsperadas = new() { new() { ProductoId = producto, Unidades = 2, PrecioUnitario = 25m } }
             };
             var key = new string('a', 64);
-            async Task<IActionResult> Call(int tenant, string? token, int? id = null)
+            async Task<IActionResult> Call(int tenant, string? token, int? id = null, bool tarifaSinIdentidad=false)
             {
                 var ctx = new DefaultHttpContext();
                 ctx.Items[AppDbContext.PublicStoreTenantItemKey] = tenant;
@@ -139,13 +167,14 @@ public sealed class QaCheckoutPedidoMySqlTests
                 var controller = new TiendaCuentaController(db, resolver.Object,new ContactoTelefonicoService(db))
                     { ControllerContext = new ControllerContext { HttpContext = ctx } };
                 return id.HasValue ? await controller.PedidoCheckout(id.Value, default) :
-                    await controller.CrearPedidoCheckout(dto, ServicioCheckout(db,tenant), default);
+                    await controller.CrearPedidoCheckout(dto, ServicioCheckout(db,tenant,tarifaSinIdentidad), default);
             }
             dto.MonedaEsperada = "HNL";
             Assert.IsType<ConflictObjectResult>(await Call(a, new string('1',64)));
             dto.MonedaEsperada = "EUR";
             Assert.IsType<ConflictObjectResult>(await Call(a, new string('2',64)));
             dto.MonedaEsperada = "USD";
+            Assert.IsType<ConflictObjectResult>(await Call(a,new string('0',64),tarifaSinIdentidad:true));
             var primera = Assert.IsType<ObjectResult>(await Call(a, key));
             Assert.Equal(201, primera.StatusCode);
             var pedido = Assert.IsType<ApiResponse<TiendaPedidoCuentaDto>>(primera.Value).Data!;
@@ -171,12 +200,22 @@ public sealed class QaCheckoutPedidoMySqlTests
             dto.TotalEsperado = quote.Total;
             await using (var cambios = new AppDbContext(options,httpContextAccessor:access.Object))
             {
+                var tarifa=await cambios.CostosEnvio.SingleAsync(x=>x.Id==tarifaA);
+                tarifa.Monto=9m;
+                await cambios.SaveChangesAsync();
+            }
+            var recotizada=await CotizarA();
+            Assert.Equal(9m,recotizada.CostoEnvio);
+            Assert.Equal(66.50m,recotizada.Total);
+            Assert.IsType<ConflictObjectResult>(await Call(a,new string('9',64)));
+            await using (var cambios = new AppDbContext(options,httpContextAccessor:access.Object))
+            {
                 var impuesto = await cambios.Impuestos.SingleAsync(i => i.Codigo=="QA-ISV");
                 impuesto.Tasa=20m;
                 await cambios.SaveChangesAsync();
             }
             var actualizada = await CotizarA();
-            Assert.Equal(67m,actualizada.Total);
+            Assert.Equal(69m,actualizada.Total);
             Assert.NotEqual(quote.HuellaFiscal,actualizada.HuellaFiscal);
             Assert.IsType<ConflictObjectResult>(await Call(a,new string('f',64)));
             var mismo = Assert.IsType<ApiResponse<TiendaPedidoCuentaDto>>(Assert.IsType<OkObjectResult>(await Call(a,key)).Value).Data!;
@@ -194,6 +233,15 @@ public sealed class QaCheckoutPedidoMySqlTests
             Assert.Equal(50m, stored.FiscalCheckout!.TotalDescuento);
             Assert.Equal(7.50m, stored.FiscalCheckout.ImpuestoAdicional);
             Assert.Equal(7m, stored.CostoEnvio);
+            using var entrega=JsonDocument.Parse(stored.EntregaCheckoutJson!);
+            var snapshot=entrega.RootElement.GetProperty("TarifaInterna");
+            Assert.Equal("Interna",snapshot.GetProperty("Fuente").GetString());
+            Assert.Equal(tarifaA,snapshot.GetProperty("Id").GetInt32());
+            Assert.Equal(7m,snapshot.GetProperty("Monto").GetDecimal());
+            Assert.Equal("USD",snapshot.GetProperty("Moneda").GetString());
+            Assert.Equal($"Tarifa QA {a}",snapshot.GetProperty("Nombre").GetString());
+            Assert.True(snapshot.GetProperty("ExpiraCotizacionUtc").GetDateTime() <= limiteA);
+            Assert.False(entrega.RootElement.TryGetProperty("Tracking",out _));
             Assert.Null(stored.CotizacionId);
             Assert.Single(stored.Detalles);
             Assert.NotEqual(key, stored.IdempotencyKey);

@@ -1,0 +1,71 @@
+name: QA - INT04 trazabilidad de tarifa interna
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-int04-trazabilidad-tarifa.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  tarifas:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance QA exacto y preservación de INT03
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD^)" = 4095cfc8de4bc013403e815986de5e2f1c11da07
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' backend/src/API/Controllers/TiendaCuentaController.Checkout.cs backend/tests/Solqaryn.Tests/QaCheckoutPedidoMySqlTests.cs docs/adr/QA_INT04_AUTORIDAD_TARIFA_INTERNA.md ARCHITECTURE.md PROJECT_INDEX.md PROJECT_CONTEXT.md CHANGELOG_AI.md .github/workflows/qa-int04-trazabilidad-tarifa.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code HEAD^ HEAD -- frontend backend/ops backend/src/Infrastructure.Migrations backend/src/Domain
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162812092244 | jq -e '.run_id==52614253220 and .conclusion=="success"' >/dev/null
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Checkout, tarifas MySQL A/B y regresión de dirección normalizada
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/int04"
+          dotnet tool restore
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaCheckoutPedidoMySqlTests|FullyQualifiedName~GEO07_Checkout_Destino_Resuelto_Snapshot_Cuenta_A_B' --logger 'trx;LogFileName=int04.trx' --results-directory "$RUNNER_TEMP/int04"
+          python3 - <<'PY'
+          import pathlib,os,xml.etree.ElementTree as E
+          root=E.parse(pathlib.Path(os.environ['RUNNER_TEMP'],'int04','int04.trx'))
+          c=root.find('.//{*}Counters').attrib
+          assert int(c['passed'])>=2 and c['failed']=='0' and c['notExecuted']=='0' and c['total']==c['passed']==c['executed'],c
+          names=[x.attrib['testName'] for x in root.findall('.//{*}UnitTestResult')]
+          assert any('Checkout_ConservaPedidoReal_ClaveA_B_Y_Importes' in x for x in names)
+          assert any('GEO07_Checkout_Destino_Resuelto_Snapshot_Cuenta_A_B' in x for x in names)
+          print('QA_INT04_TARIFA_INTERNA=PASS',c)
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-int04-trazabilidad-tarifa
+          path: ${{ runner.temp }}/int04
+          if-no-files-found: warn
+          retention-days: 14
