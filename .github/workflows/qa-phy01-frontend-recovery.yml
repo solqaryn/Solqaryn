@@ -36,4 +36,5 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run lint
       - run: npm run build:prod
-      - run: npm run test:unit -- --include='src/app/features/caja/**/*.spec.ts'
+      - name: PHY01 regresión de identidad y sincronización activa
+        run: npm run test:unit -- --include='src/app/features/caja/**/*.spec.ts'

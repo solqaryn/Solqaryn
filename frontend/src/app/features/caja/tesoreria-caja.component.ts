@@ -47,9 +47,9 @@ type CajaIdentidadFisica = {codigo:string;sucursalId:number;ubicacionAlmacenId:n
         <button type="button" [disabled]="busy() || confirmando() || !sinPendientes() || !!modoFisico" (click)="nuevaCaja()" mat-icon-button aria-label="Nueva caja" title="Nueva caja" matTooltip="Nueva caja"><mat-icon aria-hidden="true">add</mat-icon></button>
       }
       @if (caja(); as c) {
-        <mat-slide-toggle class="status-toggle" [checked]="c.estado === 2" [disabled]="!actualizar() || busy() || confirmando() || !sinPendientes() || !!modoFisico || !!c.sesionActivaId || (c.estado !== 2 && !c.identidadFisicaCompleta)" (change)="cambiarEstadoSwitch(c,$event)" [aria-label]="c.estado === 2 ? 'Desactivar caja' : 'Activar caja'" [title]="c.estado === 2 ? 'Desactivar caja' : 'Activar caja'"></mat-slide-toggle>
+        <mat-slide-toggle class="status-toggle" [checked]="c.estado === 2" [disabled]="!puedeCambiarEstado(c) || busy() || confirmando() || !sinPendientes() || !!modoFisico || turnoActivo(c) || (c.estado !== 2 && !c.identidadFisicaCompleta)" (change)="cambiarEstadoSwitch(c,$event)" [aria-label]="c.estado === 2 ? 'Desactivar caja' : 'Activar caja'" [title]="c.estado === 2 ? 'Desactivar caja' : 'Activar caja'"></mat-slide-toggle>
         @if(actualizar()){
-          <button type="button" mat-icon-button [disabled]="busy() || confirmando() || !sinPendientes() || !!modoFisico || !!c.sesionActivaId" (click)="editarIdentidad(c)" aria-label="Editar identidad física de caja" matTooltip="Editar identidad física de caja"><mat-icon aria-hidden="true">edit</mat-icon></button>
+          <button type="button" mat-icon-button [disabled]="busy() || confirmando() || !sinPendientes() || !!modoFisico || turnoActivo(c)" (click)="editarIdentidad(c)" aria-label="Editar identidad física de caja" matTooltip="Editar identidad física de caja"><mat-icon aria-hidden="true">edit</mat-icon></button>
         }
       }
       <button type="button" [disabled]="busy() || confirmando() || !ver() || !!modoFisico" (click)="cargar()" mat-icon-button aria-label="Actualizar cajas" title="Actualizar cajas" matTooltip="Actualizar cajas"><mat-icon aria-hidden="true">refresh</mat-icon></button>
@@ -204,7 +204,7 @@ export class TesoreriaCajaComponent {
     if(this.busy()||!this.ver()||this.modoFisico) return;
     const caja=this.cajas().find(c=>c.id===id)??null;
     this.caja.set(caja);this.mostrarTurno(null);this.historial.set([]);this.hayMas.set(false);
-    if(caja) this.ejecutar(this.http.get<Api<CajaSesionVista|null>>(`${this.api}/${caja.id}/sesiones/activa`),s=>this.mostrarTurno(s));
+    if(caja) this.ejecutar(this.http.get<Api<CajaSesionVista|null>>(`${this.api}/${caja.id}/sesiones/activa`),s=>this.mostrarTurno(s,true));
   }
   private async confirmarCaja(titulo:string,mensaje:string,detalle:string,validar:()=>boolean,ejecutar:()=>void):Promise<void>{
     const ctx=this.tenant.contextoVerificado(),caja=this.caja(),sesion=this.sesion(),turno=this.turno;
@@ -220,6 +220,12 @@ export class TesoreriaCajaComponent {
   }
   private dinero(valor:number,positivo:boolean):boolean{
     return Number.isFinite(valor)&&(positivo?valor>0:valor>=0)&&Math.abs(valor*10000-Math.round(valor*10000))<0.000001;
+  }
+  turnoActivo(c:CajaVista):boolean{
+    const s=this.sesion();return !!c.sesionActivaId || !!(s && s.cajaId===c.id && s.estado!==4);
+  }
+  puedeCambiarEstado(c:CajaVista):boolean{
+    return this.actualizar()&&this.permisos.puede('Caja',c.estado===2?'Desactivar':'Activar');
   }
   sinPendientes():boolean{
     return this.movimientoSeguro()&&!this.movimientoPendiente()&&!this.trasladoPendiente();
@@ -260,7 +266,7 @@ export class TesoreriaCajaComponent {
     if(!this.opcionesFisicas()&&!this.opcionesCargando())this.cargarOpciones();
   }
   editarIdentidad(c:CajaVista):void{
-    if(!this.ver()||!this.actualizar()||this.busy()||this.confirmando()||!this.sinPendientes()||c!==this.caja()||!!c.sesionActivaId||this.modoFisico)return;
+    if(!this.ver()||!this.actualizar()||this.busy()||this.confirmando()||!this.sinPendientes()||c!==this.caja()||this.turnoActivo(c)||this.modoFisico)return;
     this.limpiarIdentidad();this.modoFisico='editar';
     this.codigoFisico=c.codigo??'';this.sucursalFisica=c.sucursalId??null;this.ubicacionFisica=c.ubicacionAlmacenId??null;this.responsableFisico=c.responsableUsuarioId??null;
     if(!this.opcionesFisicas()&&!this.opcionesCargando())this.cargarOpciones();
@@ -285,7 +291,7 @@ export class TesoreriaCajaComponent {
   }
   async actualizarIdentidadFisica():Promise<void>{
     const caja=this.caja(),dto=this.identidadActual();if(!caja||!dto)return;
-    const valido=()=>this.actualizar()&&this.sinPendientes()&&this.modoFisico==='editar'&&this.caja()===caja&&!caja.sesionActivaId&&JSON.stringify(this.identidadActual())===JSON.stringify(dto);
+    const valido=()=>this.actualizar()&&this.sinPendientes()&&this.modoFisico==='editar'&&this.caja()===caja&&!this.turnoActivo(caja)&&JSON.stringify(this.identidadActual())===JSON.stringify(dto);
     await this.confirmarCaja('Confirmar identidad física',caja.nombre,'Se actualizará la asignación actual sin modificar registros históricos.',valido,()=>{
       this.ejecutar(this.http.put<Api<CajaVista>>(`${this.api}/${caja.id}/identidad-fisica`,dto),r=>{
         this.cajas.set(this.cajas().map(x=>x.id===r.id?r:x));this.limpiarIdentidad();this.seleccionar(r.id);
@@ -295,7 +301,7 @@ export class TesoreriaCajaComponent {
   cambiarEstadoSwitch(c:CajaVista,evento:MatSlideToggleChange):void{evento.source.checked=c.estado===2;void this.cambiarEstado(c);}
   async cambiarEstado(c:CajaVista):Promise<void>{
     const accion=c.estado===2?'desactivar':'activar';
-    const valido=()=>this.actualizar()&&this.sinPendientes()&&!this.modoFisico&&c===this.caja()&&!c.sesionActivaId&&(accion==='desactivar'||c.identidadFisicaCompleta===true);
+    const valido=()=>this.puedeCambiarEstado(c)&&this.sinPendientes()&&!this.modoFisico&&c===this.caja()&&!this.turnoActivo(c)&&(accion==='desactivar'||c.identidadFisicaCompleta===true);
     await this.confirmarCaja(accion==='activar'?'Confirmar activación de caja':'Confirmar desactivación de caja',c.nombre,
       'Se actualizará el estado de esta caja.',valido,()=>{
         this.ejecutar(this.http.post<Api<CajaVista>>(`${this.api}/${c.id}/${accion}`,{}),r=>{
@@ -306,9 +312,9 @@ export class TesoreriaCajaComponent {
   async abrir(d:AperturaCajaUi):Promise<void>{
     const c=this.caja();if(!c)return;
     const dto={fondoInicial:d.fondoInicial};
-    const valido=()=>c===this.caja()&&this.crear()&&this.sinPendientes()&&!this.modoFisico&&c.estado===2&&c.identidadFisicaCompleta===true&&!this.sesion()&&this.dinero(dto.fondoInicial,false)&&dto.fondoInicial===d.fondoInicial;
+    const valido=()=>c===this.caja()&&this.crear()&&this.sinPendientes()&&!this.modoFisico&&c.estado===2&&c.identidadFisicaCompleta===true&&!this.turnoActivo(c)&&!this.sesion()&&this.dinero(dto.fondoInicial,false)&&dto.fondoInicial===d.fondoInicial;
     await this.confirmarCaja('Confirmar apertura de sesión',c.nombre,'Fondo inicial: '+dto.fondoInicial.toString(),valido,()=>{
-      this.ejecutar(this.http.post<Api<CajaSesionVista>>(`${this.api}/${c.id}/sesiones`,dto),s=>this.mostrarTurno(s),'Sesión abierta.');
+      this.ejecutar(this.http.post<Api<CajaSesionVista>>(`${this.api}/${c.id}/sesiones`,dto),s=>this.mostrarTurno(s,true),'Sesión abierta.');
     });
   }
   async registrar(d:MovimientoCajaUi):Promise<void>{
@@ -351,7 +357,7 @@ export class TesoreriaCajaComponent {
       if(r.id!==s.id||r.cajaId!==s.cajaId){this.error.set('No se pudo comprobar el resultado del movimiento.');return;}
       try{if(sessionStorage.getItem(key)===JSON.stringify(dto))sessionStorage.removeItem(key);}
       catch{this.movimientoSeguro.set(false);}
-      this.mostrarTurno(r);
+      this.mostrarTurno(r,true);
     },'Movimiento registrado.');
   }
   async cambiarPaso(a:CajaAccionUi):Promise<void>{
@@ -398,7 +404,18 @@ export class TesoreriaCajaComponent {
     this.ejecutar(this.http.get<CuentaTraslado[]>(`${environment.apiUrl}/cuentas-bancarias/activas`).pipe(
       map(data=>({success:Array.isArray(data),data}))),r=>this.cuentasBanco.set(r));
   }
-  private mostrarTurno(s:CajaSesionVista|null):void{
+  private mostrarTurno(s:CajaSesionVista|null, sincronizarActiva=false):void{
+    const c=this.caja();
+    if(s&&(!c||s.cajaId!==c.id)){this.error.set('No se pudo comprobar que el turno pertenece a la caja seleccionada.');return;}
+    // Sólo respuestas de turno activo o de una mutación acreditada actualizan el puntero.
+    // Una consulta de historial cerrado nunca invalida el turno actual de la caja.
+    if(c&&sincronizarActiva){
+      const sesionActivaId=s&&s.estado!==4?s.id:null;
+      if((c.sesionActivaId??null)!==sesionActivaId){
+        const actual={...c,sesionActivaId};
+        this.caja.set(actual);this.cajas.update(items=>items.map(x=>x.id===c.id?actual:x));
+      }
+    }
     const anterior=this.sesion()?.id;
     this.sesion.set(s);
     this.trasladoPendiente.set(null);
@@ -474,7 +491,7 @@ export class TesoreriaCajaComponent {
 
   private accionSesion(ruta:string,datos:object,aviso:string):void {
     const s=this.sesion();if(!s)return;
-    this.ejecutar(this.http.post<Api<CajaSesionVista>>(`${this.api}/sesiones/${s.id}/${ruta}`,datos),x=>this.mostrarTurno(x),aviso);
+    this.ejecutar(this.http.post<Api<CajaSesionVista>>(`${this.api}/sesiones/${s.id}/${ruta}`,datos),x=>this.mostrarTurno(x,true),aviso);
   }
   private ejecutar<T>(operacion:Observable<Api<T>>,aplicar:(data:T)=>void,aviso=''):void {
     const contexto=this.tenant.contextoVerificado();
