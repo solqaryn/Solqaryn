@@ -154,7 +154,13 @@ async function openPanel(a,x){
 }
 async function uiDep(a,x,v){
  const panel=await openPanel(a,x),p=a.p;step('UI_DEPRECIATION_SELECT');
- await panel.getByLabel('Operación contable',{exact:true}).selectOption({label:'Registrar depreciación'},{timeout:30000});
+ const select=panel.locator('select');const selectCount=await select.count();const prepareCount=await panel.getByRole('button',{name:'Preparar movimiento contable',exact:true}).count();
+ console.log('QA_PHY07_UI_ACTIONS selects='+selectCount+' prepare='+prepareCount);
+ need(selectCount===1&&prepareCount===1,'UI_ACTIONS_NOT_AVAILABLE');
+ const labels=await select.locator('option').allTextContents();
+ need(labels.some(t=>t.trim()==='Registrar depreciación'),'UI_DEPRECIATION_OPTION_ABSENT');
+ await select.selectOption({label:'Registrar depreciación'},{timeout:30000});
+ need((await select.locator('option:checked').textContent()).trim()==='Registrar depreciación','UI_DEPRECIATION_SELECTION');
  step('UI_DEPRECIATION_FORM');await panel.getByRole('button',{name:'Preparar movimiento contable',exact:true}).click({timeout:30000});
  await panel.locator('input[name="fechaContable"]').fill(dia());await panel.locator('textarea[name="motivoContable"]').fill('Cuota QA desde interfaz');
  step('UI_DEPRECIATION_CAPTURE');await capturar(p,'A-depreciacion-form-390',390);

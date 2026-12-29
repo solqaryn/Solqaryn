@@ -1,4 +1,4 @@
-name: QA - PHY07 recuperación sobre contratos existentes y UI
+name: QA - PHY07 recuperación de selector y movimientos
 on:
   push:
     branches: [qa]
@@ -22,11 +22,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 658abf57f9894d178e38d57d6a48fe5df8fc552f
+          test "$(git rev-parse HEAD^)" = 7128f87c229f24bebca0a44e1cd7cf1fbfafcccf
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           diff -u <(printf '%s\n' .github/workflows/qa-phy07-live.yml .github/qa/qa-phy07/qa-phy07-live.cjs | sort) <(git diff --name-only HEAD^ HEAD | sort)
-          test "$(git hash-object .github/qa/qa-phy07/qa-phy07-live.cjs)" = 6ce177299e68c4055b603a14c51c73fbec3c5a1c
+          test "$(git hash-object .github/qa/qa-phy07/qa-phy07-live.cjs)" = 9ecde010349f6d60b8b212c968648aa0910933eb
           node --check .github/qa/qa-phy07/qa-phy07-live.cjs
           git diff --exit-code c0a7fd966302f7f5e91641d57a19158d991275f8 HEAD -- backend/src backend/ops
           git diff --exit-code c0a7fd966302f7f5e91641d57a19158d991275f8 HEAD -- frontend/ ':!frontend/e2e/tenant-bootstrap.ts'
@@ -40,6 +40,10 @@ jobs:
           printf '%s  %s\n' 9f01213da346e72b28c1264ba1e2914eb4f726b3ac2ac6b42e57b2726979e2a1 "$RUNNER_TEMP/phy07-prior.zip" | sha256sum -c
           unzip -p "$RUNNER_TEMP/phy07-prior.zip" result.json > "$RUNNER_TEMP/phy07-prior.json"
           jq -e '.preflight and .auth==3 and .assets==2 and .documents==2 and .contractA and .contractB and .accountingA==0 and .accountingB==0 and .eventsA==0 and .eventsB==0 and .negative>=10 and (.postflight|not)' "$RUNNER_TEMP/phy07-prior.json" >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162577209210 | jq -e '.run_id==52546423494 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18155647167/zip > "$RUNNER_TEMP/phy07-selector.zip"
+          printf '%s  %s\n' cc86172f658a626091efd5e08407e0dbe9f5f63df66460d75ba81d6c5af50801 "$RUNNER_TEMP/phy07-selector.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/phy07-selector.zip" result.json | jq -e '.preflight and .auth==3 and .resumed.assets==2 and .resumed.documents==2 and .contractA and .contractB and .accountingA==0 and .accountingB==0 and .eventsA==0 and .eventsB==0 and (.postflight|not)' >/dev/null
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.21.0'
