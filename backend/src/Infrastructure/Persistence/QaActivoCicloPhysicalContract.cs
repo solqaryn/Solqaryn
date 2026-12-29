@@ -23,6 +23,10 @@ WHERE NOT EXISTS (SELECT 1 FROM Permisos p WHERE p.Modulo=38 AND p.Accion=s.Acci
           VersionOrigen bigint NOT NULL, VersionResultado bigint NOT NULL,
           DocumentoId char(32) NULL, DocumentoNombre varchar(180) NULL, DocumentoSha256 char(64) NULL,
           Costo decimal(16,2) NULL, Moneda char(3) NOT NULL, FechaRegistroUtc datetime(6) NOT NULL,
+          SucursalNuevaId int NOT NULL, AlmacenNuevoId int NULL, UbicacionNuevaId int NULL, CustodioNuevoId int NOT NULL,
+          CondicionNueva int NOT NULL, GarantiaNuevaHasta date NULL, ActivoNuevo tinyint(1) NOT NULL,
+          EstadoNuevo int NOT NULL, KilometrosNuevos decimal(14,2) NULL, HorasNuevas decimal(14,2) NULL,
+          ProximaFechaNueva date NULL, ProximosKilometrosNuevos decimal(14,2) NULL, ProximasHorasNuevas decimal(14,2) NULL,
           CicloAnterior json NOT NULL,CicloNuevo json NOT NULL,FichaAnterior json NOT NULL,FichaNueva json NOT NULL,
           PRIMARY KEY(Id),
           UNIQUE KEY UX_ActivoEvento_Owner_Id(EmpresaId,ActivoFijoId,Id),
@@ -31,7 +35,12 @@ WHERE NOT EXISTS (SELECT 1 FROM Permisos p WHERE p.Modulo=38 AND p.Accion=s.Acci
           CONSTRAINT FK_ActivoEvento_Owner FOREIGN KEY(EmpresaId,ActivoFijoId) REFERENCES ActivosFijos(EmpresaId,Id) ON DELETE RESTRICT,
           CONSTRAINT FK_ActivoEvento_Actor FOREIGN KEY(UsuarioId,EmpresaId) REFERENCES UsuarioEmpresas(UsuarioId,EmpresaId) ON DELETE RESTRICT,
           CONSTRAINT FK_ActivoEvento_Documento FOREIGN KEY(DocumentoId) REFERENCES ActivosFijosDocumentos(Id) ON DELETE RESTRICT,
+          CONSTRAINT FK_ActivoEvento_Sucursal FOREIGN KEY(EmpresaId,SucursalNuevaId) REFERENCES Sucursales(EmpresaId,Id) ON DELETE RESTRICT,
+          CONSTRAINT FK_ActivoEvento_Almacen FOREIGN KEY(SucursalNuevaId,AlmacenNuevoId) REFERENCES Almacenes(SucursalId,Id) ON DELETE RESTRICT,
+          CONSTRAINT FK_ActivoEvento_Ubicacion FOREIGN KEY(AlmacenNuevoId,UbicacionNuevaId) REFERENCES UbicacionesAlmacen(AlmacenId,Id) ON DELETE RESTRICT,
+          CONSTRAINT FK_ActivoEvento_Custodio FOREIGN KEY(CustodioNuevoId,EmpresaId) REFERENCES UsuarioEmpresas(UsuarioId,EmpresaId) ON DELETE RESTRICT,
           CONSTRAINT CK_ActivoEvento_Basico CHECK(Tipo BETWEEN 1 AND 10 AND VersionOrigen>0 AND VersionResultado=VersionOrigen+1 AND TRIM(Motivo)<>'' AND TRIM(Responsable)<>'' AND (Costo IS NULL OR Costo>=0)),
+          CONSTRAINT CK_ActivoEvento_Proyeccion CHECK(CondicionNueva BETWEEN 1 AND 5 AND EstadoNuevo BETWEEN 1 AND 4 AND ((AlmacenNuevoId IS NULL AND UbicacionNuevaId IS NULL) OR (AlmacenNuevoId IS NOT NULL AND UbicacionNuevaId IS NOT NULL)) AND ((EstadoNuevo=4 AND ActivoNuevo=0) OR (EstadoNuevo<>4 AND ActivoNuevo=1)) AND (KilometrosNuevos IS NULL OR KilometrosNuevos>=0) AND (HorasNuevas IS NULL OR HorasNuevas>=0) AND (ProximosKilometrosNuevos IS NULL OR ProximosKilometrosNuevos>=0) AND (ProximasHorasNuevas IS NULL OR ProximasHorasNuevas>=0)),
           CONSTRAINT CK_ActivoEvento_Evidencia CHECK((DocumentoId IS NULL AND DocumentoNombre IS NULL AND DocumentoSha256 IS NULL AND Tipo NOT IN(3,4,6,9,10)) OR (DocumentoId IS NOT NULL AND DocumentoNombre IS NOT NULL AND DocumentoSha256 IS NOT NULL)),
           CONSTRAINT CK_ActivoEvento_Snapshots CHECK(JSON_TYPE(CicloAnterior)='OBJECT' AND JSON_TYPE(CicloNuevo)='OBJECT' AND JSON_TYPE(FichaAnterior)='OBJECT' AND JSON_TYPE(FichaNueva)='OBJECT')
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -64,9 +73,9 @@ WHERE NOT EXISTS (SELECT 1 FROM Permisos p WHERE p.Modulo=38 AND p.Accion=s.Acci
           END IF;
           SELECT COALESCE(MAX(c.Estado),1),MAX(c.UltimaFecha) INTO estadoPrevio,fechaPrevia FROM ActivosFijosCiclos c WHERE c.EmpresaId=NEW.EmpresaId AND c.ActivoFijoId=NEW.ActivoFijoId;
           SELECT COUNT(*) INTO actorVigente FROM UsuarioEmpresas m JOIN Usuarios u ON u.Id=m.UsuarioId WHERE m.EmpresaId=NEW.EmpresaId AND m.UsuarioId=NEW.UsuarioId AND m.Activa=1 AND u.Activo=1 AND u.Eliminado=0 AND u.Bloqueado=0;
-          SET estadoNuevo=CAST(JSON_UNQUOTE(JSON_EXTRACT(NEW.CicloNuevo,'$.Estado')) AS UNSIGNED);
+          SET estadoNuevo=NEW.EstadoNuevo;
           IF actorVigente<>1 OR estadoPrevio=4 OR (fechaPrevia IS NOT NULL AND NEW.Fecha<fechaPrevia) OR estadoNuevo IS NULL OR
-             NOT(CAST(JSON_UNQUOTE(JSON_EXTRACT(NEW.CicloAnterior,'$.Estado')) AS UNSIGNED)<=>estadoPrevio) OR
+             NOT(CAST(JSON_UNQUOTE(JSON_EXTRACT(NEW.CicloAnterior,'$.Estado')) AS UNSIGNED)<=>estadoPrevio) OR NOT(CAST(JSON_UNQUOTE(JSON_EXTRACT(NEW.CicloNuevo,'$.Estado')) AS UNSIGNED)<=>estadoNuevo) OR
              NOT((NEW.Tipo IN(1,2,7) AND estadoPrevio=1 AND estadoNuevo=1) OR (NEW.Tipo IN(3,4) AND estadoNuevo=estadoPrevio) OR
                 (NEW.Tipo=5 AND estadoPrevio=1 AND estadoNuevo=2) OR (NEW.Tipo=6 AND estadoPrevio=2 AND estadoNuevo=1) OR
                 (NEW.Tipo=8 AND estadoPrevio=1 AND estadoNuevo=3) OR (NEW.Tipo=9 AND estadoPrevio=3 AND estadoNuevo=1) OR
@@ -101,12 +110,12 @@ WHERE NOT EXISTS (SELECT 1 FROM Permisos p WHERE p.Modulo=38 AND p.Accion=s.Acci
           IF NOT EXISTS (SELECT 1 FROM ActivosFijosEventos ev JOIN ActivosFijos a ON a.EmpresaId=ev.EmpresaId AND a.Id=ev.ActivoFijoId
                WHERE ev.EmpresaId=NEW.EmpresaId AND ev.ActivoFijoId=NEW.ActivoFijoId AND ev.Id=NEW.UltimoEventoId
                  AND ev.VersionResultado=a.Version AND ev.Fecha=NEW.UltimaFecha
-                 AND CAST(JSON_UNQUOTE(JSON_EXTRACT(ev.CicloNuevo,'$.Estado')) AS UNSIGNED)=NEW.Estado
-                 AND (CAST(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(ev.CicloNuevo,'$.Kilometros')),'null') AS DECIMAL(14,2))<=>NEW.Kilometros)
-                 AND (CAST(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(ev.CicloNuevo,'$.Horas')),'null') AS DECIMAL(14,2))<=>NEW.Horas)
-                 AND (CAST(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(ev.CicloNuevo,'$.ProximaFecha')),'null') AS DATE)<=>NEW.ProximaFecha)
-                 AND (CAST(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(ev.CicloNuevo,'$.ProximosKilometros')),'null') AS DECIMAL(14,2))<=>NEW.ProximosKilometros)
-                 AND (CAST(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(ev.CicloNuevo,'$.ProximasHoras')),'null') AS DECIMAL(14,2))<=>NEW.ProximasHoras)) THEN
+                 AND ev.EstadoNuevo=NEW.Estado
+                 AND (ev.KilometrosNuevos<=>NEW.Kilometros)
+                 AND (ev.HorasNuevas<=>NEW.Horas)
+                 AND (ev.ProximaFechaNueva<=>NEW.ProximaFecha)
+                 AND (ev.ProximosKilometrosNuevos<=>NEW.ProximosKilometros)
+                 AND (ev.ProximasHorasNuevas<=>NEW.ProximasHoras)) THEN
             SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Ciclo activo: proyección no coincide con evento';
           END IF;
         END
@@ -120,12 +129,12 @@ WHERE NOT EXISTS (SELECT 1 FROM Permisos p WHERE p.Modulo=38 AND p.Accion=s.Acci
           IF NOT EXISTS (SELECT 1 FROM ActivosFijosEventos ev JOIN ActivosFijos a ON a.EmpresaId=ev.EmpresaId AND a.Id=ev.ActivoFijoId
                WHERE ev.EmpresaId=NEW.EmpresaId AND ev.ActivoFijoId=NEW.ActivoFijoId AND ev.Id=NEW.UltimoEventoId
                  AND ev.VersionResultado=a.Version AND ev.Fecha=NEW.UltimaFecha
-                 AND CAST(JSON_UNQUOTE(JSON_EXTRACT(ev.CicloNuevo,'$.Estado')) AS UNSIGNED)=NEW.Estado
-                 AND (CAST(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(ev.CicloNuevo,'$.Kilometros')),'null') AS DECIMAL(14,2))<=>NEW.Kilometros)
-                 AND (CAST(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(ev.CicloNuevo,'$.Horas')),'null') AS DECIMAL(14,2))<=>NEW.Horas)
-                 AND (CAST(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(ev.CicloNuevo,'$.ProximaFecha')),'null') AS DATE)<=>NEW.ProximaFecha)
-                 AND (CAST(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(ev.CicloNuevo,'$.ProximosKilometros')),'null') AS DECIMAL(14,2))<=>NEW.ProximosKilometros)
-                 AND (CAST(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(ev.CicloNuevo,'$.ProximasHoras')),'null') AS DECIMAL(14,2))<=>NEW.ProximasHoras)) THEN
+                 AND ev.EstadoNuevo=NEW.Estado
+                 AND (ev.KilometrosNuevos<=>NEW.Kilometros)
+                 AND (ev.HorasNuevas<=>NEW.Horas)
+                 AND (ev.ProximaFechaNueva<=>NEW.ProximaFecha)
+                 AND (ev.ProximosKilometrosNuevos<=>NEW.ProximosKilometros)
+                 AND (ev.ProximasHorasNuevas<=>NEW.ProximasHoras)) THEN
             SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Ciclo activo: proyección no coincide con evento';
           END IF;
         END
@@ -144,12 +153,9 @@ WHERE NOT EXISTS (SELECT 1 FROM Permisos p WHERE p.Modulo=38 AND p.Accion=s.Acci
           IF estadoActual IN (2,3) AND NEW.Activo=0 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Activo: intervención abierta'; END IF;
           IF (NEW.SucursalId<>OLD.SucursalId OR NOT(NEW.AlmacenId<=>OLD.AlmacenId) OR NOT(NEW.UbicacionAlmacenId<=>OLD.UbicacionAlmacenId) OR NEW.CustodioUsuarioId<>OLD.CustodioUsuarioId OR NEW.Condicion<>OLD.Condicion OR NOT(NEW.GarantiaHasta<=>OLD.GarantiaHasta)) THEN
              SELECT COUNT(*) INTO eventos FROM ActivosFijosEventos ev WHERE ev.EmpresaId=OLD.EmpresaId AND ev.ActivoFijoId=OLD.Id AND ev.VersionOrigen=OLD.Version AND ev.VersionResultado=NEW.Version
-               AND CAST(JSON_UNQUOTE(JSON_EXTRACT(ev.FichaNueva,'$.SucursalId')) AS UNSIGNED)=NEW.SucursalId
-               AND (CAST(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(ev.FichaNueva,'$.AlmacenId')),'null') AS UNSIGNED)<=>NEW.AlmacenId)
-               AND (CAST(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(ev.FichaNueva,'$.UbicacionAlmacenId')),'null') AS UNSIGNED)<=>NEW.UbicacionAlmacenId)
-               AND CAST(JSON_UNQUOTE(JSON_EXTRACT(ev.FichaNueva,'$.CustodioUsuarioId')) AS UNSIGNED)=NEW.CustodioUsuarioId
-               AND CAST(JSON_UNQUOTE(JSON_EXTRACT(ev.FichaNueva,'$.Condicion')) AS UNSIGNED)=NEW.Condicion
-               AND (CAST(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(ev.FichaNueva,'$.GarantiaHasta')),'null') AS DATE)<=>NEW.GarantiaHasta);
+               AND ev.SucursalNuevaId=NEW.SucursalId AND (ev.AlmacenNuevoId<=>NEW.AlmacenId)
+               AND (ev.UbicacionNuevaId<=>NEW.UbicacionAlmacenId) AND ev.CustodioNuevoId=NEW.CustodioUsuarioId
+               AND ev.CondicionNueva=NEW.Condicion AND (ev.GarantiaNuevaHasta<=>NEW.GarantiaHasta) AND ev.ActivoNuevo=NEW.Activo;
              IF eventos<>1 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Activo: cambio físico exige evento propietario'; END IF;
           END IF;
           IF EXISTS (SELECT 1 FROM ActivosFijosCiclos c WHERE c.EmpresaId=OLD.EmpresaId AND c.ActivoFijoId=OLD.Id)
@@ -169,9 +175,9 @@ WHERE NOT EXISTS (SELECT 1 FROM Permisos p WHERE p.Modulo=38 AND p.Accion=s.Acci
         var triggers=await db.Database.SqlQueryRaw<string>("SELECT TRIGGER_NAME AS Value FROM information_schema.triggers WHERE TRIGGER_SCHEMA=DATABASE() AND EVENT_OBJECT_TABLE IN ('ActivosFijosCiclos','ActivosFijosEventos')").ToListAsync(ct);
         if(!triggers.ToHashSet(StringComparer.Ordinal).SetEquals(["TR_ActivoEvento_Owner_BI","TR_ActivoEvento_Inmutable_BU","TR_ActivoEvento_Inmutable_BD","TR_ActivoCiclo_Owner_BI","TR_ActivoCiclo_Owner_BU","TR_ActivoCiclo_Inmutable_BD"]))throw new InvalidOperationException("PHY06: triggers incompletos.");
         var fks=await db.Database.SqlQueryRaw<string>("SELECT CONSTRAINT_NAME AS Value FROM information_schema.referential_constraints WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME IN ('ActivosFijosCiclos','ActivosFijosEventos')").ToListAsync(ct);
-        if(!fks.ToHashSet(StringComparer.Ordinal).SetEquals(["FK_ActivoEvento_Owner","FK_ActivoEvento_Actor","FK_ActivoEvento_Documento","FK_ActivoCiclo_Owner","FK_ActivoCiclo_Evento"]))throw new InvalidOperationException("PHY06: propiedad física incompatible.");
+        if(!fks.ToHashSet(StringComparer.Ordinal).SetEquals(["FK_ActivoEvento_Owner","FK_ActivoEvento_Actor","FK_ActivoEvento_Documento","FK_ActivoEvento_Sucursal","FK_ActivoEvento_Almacen","FK_ActivoEvento_Ubicacion","FK_ActivoEvento_Custodio","FK_ActivoCiclo_Owner","FK_ActivoCiclo_Evento"]))throw new InvalidOperationException("PHY06: propiedad física incompatible.");
         var checks=await db.Database.SqlQueryRaw<string>("SELECT CONSTRAINT_NAME AS Value FROM information_schema.table_constraints WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('ActivosFijosCiclos','ActivosFijosEventos') AND CONSTRAINT_TYPE='CHECK' AND ENFORCED='YES'").ToListAsync(ct);
-        if(!checks.ToHashSet(StringComparer.Ordinal).SetEquals(["CK_ActivoEvento_Basico","CK_ActivoEvento_Evidencia","CK_ActivoEvento_Snapshots","CK_ActivoCiclo_Estado"]))throw new InvalidOperationException("PHY06: checks incompatibles.");
+        if(!checks.ToHashSet(StringComparer.Ordinal).SetEquals(["CK_ActivoEvento_Basico","CK_ActivoEvento_Proyeccion","CK_ActivoEvento_Evidencia","CK_ActivoEvento_Snapshots","CK_ActivoCiclo_Estado"]))throw new InvalidOperationException("PHY06: checks incompatibles.");
     }
     public static async Task AdoptarFreshAsync(AppDbContext db,CancellationToken ct=default)
     {

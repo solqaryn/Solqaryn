@@ -101,6 +101,10 @@ public sealed class QaPhy06ActivoCicloMySqlTests
             var hoy=DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-6));
             RegistrarActivoEventoDto E(int tipo,long v)=>new(Guid.NewGuid().ToString("N"),v,tipo,hoy,"Evento QA",null,null,null,null,null,null,null,null,null,null,null,null,null);
             int auditCiclo=0;Task Audit(ActivoEventoDto n){Assert.Equal(a.Empresa,n.EmpresaId);auditCiclo++;return Task.CompletedTask;}
+            await using(var directo=new AppDbContext(opt)){
+                await Assert.ThrowsAnyAsync<Exception>(()=>directo.Database.ExecuteSqlRawAsync("UPDATE ActivosFijos SET CustodioUsuarioId={0},Version=Version+1 WHERE Id={1} AND EmpresaId={2}",nuevoCustodio,ra.Id,a.Empresa));
+                Assert.Equal(0,await directo.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM ActivosFijosEventos").SingleAsync());
+            }
             var asignacion=E(1,ra.Version) with{CustodioUsuarioId=nuevoCustodio};
             var asignado=await ar.RegistrarEventoAsync(a.Empresa,ra.Id,a.Usuario,asignacion,Auth,Audit,ct);
             Assert.Equal(nuevoCustodio,asignado.FichaNueva.CustodioUsuarioId);
@@ -144,6 +148,7 @@ public sealed class QaPhy06ActivoCicloMySqlTests
             Assert.Equal(0,await verificar.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM RolPermisos rp JOIN Permisos p ON p.Id=rp.PermisoId WHERE p.Modulo=38").SingleAsync());
             await Assert.ThrowsAnyAsync<Exception>(()=>verificar.Database.ExecuteSqlRawAsync("UPDATE ActivosFijosEventos SET Motivo='alterado' WHERE EmpresaId={0}",a.Empresa));
             await Assert.ThrowsAnyAsync<Exception>(()=>verificar.Database.ExecuteSqlRawAsync("DELETE FROM ActivosFijosEventos WHERE EmpresaId={0}",a.Empresa));
+            await Assert.ThrowsAnyAsync<Exception>(()=>verificar.Database.ExecuteSqlRawAsync("UPDATE ActivosFijosCiclos SET Estado=1,Version=Version+1 WHERE EmpresaId={0}",a.Empresa));
         }finally{await using var clean=new AppDbContext(opt);await clean.Database.EnsureDeletedAsync();}
     }
 }

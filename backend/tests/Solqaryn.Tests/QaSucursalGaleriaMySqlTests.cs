@@ -45,6 +45,10 @@ public sealed class QaSucursalGaleriaMySqlTests
                 Assert.Equal(0L, await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM CentrosCosto").SingleAsync());
                 Assert.Equal(0L, await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM Cajas").SingleAsync());
                 // PHY01 reusa el mismo índice V8. Desmontar sólo su FK en el banco descartable.
+                Assert.Equal(0L, await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM ActivosFijos").SingleAsync());
+                Assert.Equal(0L, await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM ActivosFijosEventos").SingleAsync());
+                await setup.Database.ExecuteSqlRawAsync("ALTER TABLE ActivosFijosEventos DROP FOREIGN KEY FK_ActivoEvento_Sucursal");
+                await setup.Database.ExecuteSqlRawAsync("ALTER TABLE ActivosFijos DROP FOREIGN KEY FK_Activos_Sucursal");
                 await setup.Database.ExecuteSqlRawAsync("ALTER TABLE Cajas DROP FOREIGN KEY FK_Cajas_Fisica_EmpresaSucursal");
                 await setup.Database.ExecuteSqlRawAsync("ALTER TABLE CentrosCosto DROP FOREIGN KEY FK_CentrosCosto_SucursalOwner");
                 await setup.Database.ExecuteSqlRawAsync("DROP TABLE SucursalesGalerias");
@@ -66,6 +70,10 @@ public sealed class QaSucursalGaleriaMySqlTests
                 await setup.Database.MigrateAsync();
                 await setup.Database.ExecuteSqlRawAsync(QaCentroCostoOwnershipV10.CompositeForeignKeyDdl);
                 await setup.Database.ExecuteSqlRawAsync(QaCajaFisicaPhysicalContract.ForeignKeys.Single(x=>x.Contains("FK_Cajas_Fisica_EmpresaSucursal",StringComparison.Ordinal)));
+                await setup.Database.ExecuteSqlRawAsync("ALTER TABLE ActivosFijos ADD CONSTRAINT FK_Activos_Sucursal FOREIGN KEY(EmpresaId,SucursalId) REFERENCES Sucursales(EmpresaId,Id) ON DELETE RESTRICT");
+                await setup.Database.ExecuteSqlRawAsync("ALTER TABLE ActivosFijosEventos ADD CONSTRAINT FK_ActivoEvento_Sucursal FOREIGN KEY(EmpresaId,SucursalNuevaId) REFERENCES Sucursales(EmpresaId,Id) ON DELETE RESTRICT");
+                await QaActivoFijoPhysicalContract.VerificarAsync(setup);
+                await QaActivoCicloPhysicalContract.VerificarAsync(setup);
                 await QaCajaFisicaPhysicalContract.VerificarAsync(setup);
                 Assert.Empty(await setup.Database.GetPendingMigrationsAsync());
                 Assert.False(setup.Database.HasPendingModelChanges());

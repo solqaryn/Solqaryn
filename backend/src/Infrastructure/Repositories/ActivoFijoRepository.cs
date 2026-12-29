@@ -306,9 +306,13 @@ public sealed class ActivoFijoRepository(AppDbContext db,IMonedaBaseService mone
                 ficha=ficha with{CustodioUsuarioId=d.CustodioUsuarioId.Value,Custodio=u.Single()};
             }
             Uno(await Exec("""
-              INSERT INTO ActivosFijosEventos(EmpresaId,ActivoFijoId,Tipo,Fecha,Motivo,UsuarioId,Responsable,OperacionId,PayloadSha256,VersionOrigen,VersionResultado,DocumentoId,DocumentoNombre,DocumentoSha256,Costo,Moneda,FechaRegistroUtc,CicloAnterior,CicloNuevo,FichaAnterior,FichaNueva)
-              VALUES(@e,@a,@t,@f,@m,@u,@r,@op,@h,@vo,@vn,@doc,@dn,@dh,@c,@mo,UTC_TIMESTAMP(6),@ca,@cn,@fa,@fn)
-              """,ct,("@e",e),("@a",a),("@t",d.Tipo),("@f",d.Fecha),("@m",d.Motivo),("@u",actor),("@r",responsable.Single()),("@op",d.OperacionId),("@h",hash),("@vo",anterior.Version),("@vn",ficha.Version),("@doc",d.DocumentoId),("@dn",docNombre),("@dh",docHash),("@c",d.Costo),("@mo",anterior.Moneda),("@ca",Json(previo)),("@cn",Json(nuevo)),("@fa",Json(anterior)),("@fn",Json(ficha))));
+              INSERT INTO ActivosFijosEventos(EmpresaId,ActivoFijoId,Tipo,Fecha,Motivo,UsuarioId,Responsable,OperacionId,PayloadSha256,VersionOrigen,VersionResultado,DocumentoId,DocumentoNombre,DocumentoSha256,Costo,Moneda,FechaRegistroUtc,CicloAnterior,CicloNuevo,FichaAnterior,FichaNueva,
+                SucursalNuevaId,AlmacenNuevoId,UbicacionNuevaId,CustodioNuevoId,CondicionNueva,GarantiaNuevaHasta,ActivoNuevo,EstadoNuevo,KilometrosNuevos,HorasNuevas,ProximaFechaNueva,ProximosKilometrosNuevos,ProximasHorasNuevas)
+              VALUES(@e,@a,@t,@f,@m,@u,@r,@op,@h,@vo,@vn,@doc,@dn,@dh,@c,@mo,UTC_TIMESTAMP(6),@ca,@cn,@fa,@fn,
+                @sucN,@almN,@ubiN,@cusN,@condN,@garN,@activoN,@estadoN,@kmN,@horasN,@fechaN,@pkN,@phN)
+              """,ct,("@e",e),("@a",a),("@t",d.Tipo),("@f",d.Fecha),("@m",d.Motivo),("@u",actor),("@r",responsable.Single()),("@op",d.OperacionId),("@h",hash),("@vo",anterior.Version),("@vn",ficha.Version),("@doc",d.DocumentoId),("@dn",docNombre),("@dh",docHash),("@c",d.Costo),("@mo",anterior.Moneda),("@ca",Json(previo)),("@cn",Json(nuevo)),("@fa",Json(anterior)),("@fn",Json(ficha)),
+                ("@sucN",ficha.SucursalId),("@almN",ficha.AlmacenId),("@ubiN",ficha.UbicacionAlmacenId),("@cusN",ficha.CustodioUsuarioId),("@condN",ficha.Condicion),("@garN",ficha.GarantiaHasta),("@activoN",ficha.Activo),
+                ("@estadoN",nuevo.Estado),("@kmN",nuevo.Kilometros),("@horasN",nuevo.Horas),("@fechaN",nuevo.ProximaFecha),("@pkN",nuevo.ProximosKilometros),("@phN",nuevo.ProximasHoras)));
             var eventId=await Scalar("SELECT LAST_INSERT_ID()",r=>L(r,0),ct);
             Uno(await Exec("""
               UPDATE ActivosFijos SET SucursalId=@s,AlmacenId=@al,UbicacionAlmacenId=@ub,CustodioUsuarioId=@cus,Condicion=@co,GarantiaHasta=@g,Activo=@act,Version=Version+1,FechaActualizacion=UTC_TIMESTAMP(6)
