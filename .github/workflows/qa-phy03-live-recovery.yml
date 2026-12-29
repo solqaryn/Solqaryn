@@ -1,0 +1,95 @@
+name: QA - PHY03 recuperación autenticada de expediente privado
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy03-live-recovery.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-phy03-live
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance exacto QA y evidencia dirigida
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 786e43fb29b42b48d294f4a3345953d2ae39816b
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-phy03/qa-phy03-live-recovery.cjs .github/workflows/qa-phy03-live-recovery.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git hash-object .github/qa/qa-phy03/qa-phy03-live-recovery.cjs)" = 5705be1ec575fb5111290a269c4ee73b3397ddba
+          node --check .github/qa/qa-phy03/qa-phy03-live-recovery.cjs
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162186879128 | jq -e '.run_id==52430025815 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162186879227 | jq -e '.run_id==52430025815 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52430584235 | jq -e '.head_sha=="89b61516949e658e8841bf0d4a078b9678d634a7" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162188744983 | jq -e '.run_id==52430584235 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18106507221/zip > "$RUNNER_TEMP/phy03-original.zip"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18106392504/zip > "$RUNNER_TEMP/phy03-recovery.zip"
+          printf '%s  %s\n' 2b2781dbe5750c78f6bcc5404f80babcad9d54bd08e4cf0205e98685c2c3ac99 "$RUNNER_TEMP/phy03-original.zip" a512bb4be019d95c9467a49fcf3deb55272f67f103a0063fc288fdfce4bd080c "$RUNNER_TEMP/phy03-recovery.zip" | sha256sum -c
+          python3 - <<'PY'
+          import os,pathlib,zipfile,xml.etree.ElementTree as E
+          def trx(name):
+            with zipfile.ZipFile(pathlib.Path(os.environ['RUNNER_TEMP'])/name) as z:
+              assert z.testzip() is None
+              r=[E.fromstring(z.read(n)) for n in z.namelist() if n.endswith('.trx')]
+              assert len(r)==1
+              return r[0]
+          a=trx('phy03-original.zip'); b=trx('phy03-recovery.zip')
+          for r,total,passed,failed in [(a,32,29,3),(b,3,3,0)]:
+            c=r.find('.//{*}Counters').attrib
+            assert (c['total'], c['passed'], c['failed'], c['notExecuted'])==tuple(map(str,(total,passed,failed,0))),c
+          fail={x.attrib['testName'] for x in a.findall('.//{*}UnitTestResult') if x.attrib['outcome']=='Failed'}
+          passed={x.attrib['testName'] for x in b.findall('.//{*}UnitTestResult') if x.attrib['outcome']=='Passed'}
+          assert fail==passed and len(fail)==3
+          PY
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162211570824 | jq -e '.run_id==52437334986 and .conclusion=="failure" and any(.steps[]; .name=="Expediente, recepciones reales A/B, seguridad y conservación" and .conclusion=="failure")' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18109851095/zip > "$RUNNER_TEMP/phy03-live-first.zip"
+          printf '%s  %s\n' 519fe45a35d3af50ac19776db211068c619ff3c803f28b796c91e3dc7965daf4 "$RUNNER_TEMP/phy03-live-first.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/phy03-live-first.zip" result.json | jq -e '.preflight and .auth==0 and .receipts==0 and .events==0 and (.objects|length)==0'
+          gh api repos/solqaryn/Solqaryn/actions/runs/52438135478 | jq -e '.head_sha=="786e43fb29b42b48d294f4a3345953d2ae39816b" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162214193369 | jq -e '.run_id==52438135478 and .conclusion=="success"' >/dev/null
+          echo QA_PHY03_PRIOR_EVIDENCE=PASS
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium sin recompilar
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.19.0
+          hash -r
+          npm ci
+          bash ../.github/qa/install-chromium.sh
+      - name: Expediente, recepciones reales A/B, seguridad y conservación
+        working-directory: frontend
+        env:
+          QA_PHY03_EPHEMERAL: ${{ secrets.SOLQARYN_QA_PHY03_LIVE_M_EPHEMERAL }}
+          PHY03_BACKEND_SHA: 786e43fb29b42b48d294f4a3345953d2ae39816b
+          PHY03_FRONTEND_SHA: 786e43fb29b42b48d294f4a3345953d2ae39816b
+          PHY03_EVIDENCE: ${{ runner.temp }}/phy03-live
+        run: |
+          set -euo pipefail
+          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 17m node ../.github/qa/qa-phy03/qa-phy03-live-recovery.cjs
+          jq -e '.preflight and .postflight and .auth==3 and .receipts==2 and .events==3 and .negative>=10 and .unchanged and .retired and .reversed and .visual==3 and (.objects|length)==2' "$PHY03_EVIDENCE/result.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-phy03-live-recovery-sin-pii
+          path: ${{ runner.temp }}/phy03-live/
+          if-no-files-found: warn
+          retention-days: 14
