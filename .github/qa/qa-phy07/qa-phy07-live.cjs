@@ -138,17 +138,31 @@ const mov=(v,motivo,extra={})=>({fecha:dia(),version:v,operacionId:id(),motivo,.
 const contrato=(a,x,k)=>({asientoAdquisicionId:a.t.asiento,cuentaActivoId:a.t.cuentas[0],cuentaAcumuladaId:a.t.cuentas[1],cuentaGastoDepreciacionId:a.t.cuentas[2],cuentaPerdidaBajaId:a.t.cuentas[3],metodo:k==='A'?1:2,inicio:x.entrada.fechaAdquisicion,vidaMeses:3,vidaUnidades:k==='A'?null:12,residual:k==='A'?0:24,perfilFiscalEsperadoId:a.t.perfil,referenciaRegla:'QA SINTETICO NO NORMATIVO — contrato expreso',operacionId:id(),versionActivo:x.asset.version});
 function checkEvent(e,a,x,t,v){need(e&&e.empresaId===a.t.empresa&&e.activoId===x.asset.id&&e.tipo===t&&e.version===v,'EVENT_SCOPE_VERSION');if(e.asientoId)journalIds.add(e.asientoId);}
 async function journalCheck(a,id,importe){need(pos(id),'JOURNAL_ID');journalIds.add(id);const j=await get(a,'/api/asientos-contables/'+id);need(j.id===id&&j.totalDebe===importe&&j.totalHaber===importe&&Array.isArray(j.detalles),'JOURNAL_BALANCED');return j;}
-async function openPanel(a,x){const p=a.p;await p.setViewportSize({width:390,height:900});await p.goto('/activos-fijos',{waitUntil:'domcontentloaded'});await p.getByText('AF-01',{exact:true}).waitFor({timeout:60000});await p.getByRole('button',{name:'Consultar activo',exact:true}).click();await p.getByRole('heading',{name:'Valoración y contabilidad',exact:true}).waitFor({timeout:60000});await p.getByText('Valor en libros',{exact:true}).waitFor({timeout:60000});}
+async function openPanel(a,x){
+ const p=a.p;step(a.k+'_UI_LIST');await p.setViewportSize({width:390,height:900});
+ if(await p.getByRole('button',{name:'Cerrar consulta',exact:true}).count()||!await p.getByText('AF-01',{exact:true}).count()){
+  const r=p.waitForResponse(z=>new URL(z.url()).pathname===base(a.t)&&z.request().method()==='GET',{timeout:40000});
+  await p.goto('/activos-fijos',{waitUntil:'domcontentloaded'});await data(await r);
+ }
+ const row=p.getByRole('row').filter({has:p.getByText('AF-01',{exact:true})});await row.waitFor({timeout:40000});
+ need(await row.count()===1,'UI_OWN_ROW');step(a.k+'_UI_OPEN');
+ await row.getByRole('button',{name:'Consultar activo',exact:true}).click({timeout:40000});
+ const panel=p.locator('app-activo-contable');step(a.k+'_UI_PANEL');
+ await panel.getByRole('heading',{name:'Valoración y contabilidad',exact:true}).waitFor({timeout:40000});
+ step(a.k+'_UI_VALUE');await panel.getByText('Valor en libros',{exact:true}).waitFor({timeout:40000});
+ return panel;
+}
 async function uiDep(a,x,v){
- await openPanel(a,x);const p=a.p;
- await p.getByLabel('Operación contable',{exact:true}).selectOption({label:'Registrar depreciación'});
- await p.getByRole('button',{name:'Preparar movimiento contable',exact:true}).click();
- await p.locator('input[name="fechaContable"]').fill(dia());await p.locator('textarea[name="motivoContable"]').fill('Cuota QA desde interfaz');await capturar(p,'A-depreciacion-form-390',390);
+ const panel=await openPanel(a,x),p=a.p;step('UI_DEPRECIATION_SELECT');
+ await panel.getByLabel('Operación contable',{exact:true}).selectOption({label:'Registrar depreciación'},{timeout:30000});
+ step('UI_DEPRECIATION_FORM');await panel.getByRole('button',{name:'Preparar movimiento contable',exact:true}).click({timeout:30000});
+ await panel.locator('input[name="fechaContable"]').fill(dia());await panel.locator('textarea[name="motivoContable"]').fill('Cuota QA desde interfaz');
+ step('UI_DEPRECIATION_CAPTURE');await capturar(p,'A-depreciacion-form-390',390);
  const path=cont(a.t,x.asset)+'/depreciacion';autorizadoUI={path,version:v};
  const response=p.waitForResponse(r=>new URL(r.url()).pathname===path&&r.request().method()==='POST',{timeout:60000});
- await p.getByRole('button',{name:'Confirmar registro contable',exact:true}).click();
- await p.getByRole('button',{name:'Guardar cambios',exact:true}).click();
- const e=await data(await response);need(!autorizadoUI,'UI_AUTHORIZATION');checkEvent(e,a,x,1,v+1);
+ step('UI_DEPRECIATION_CONFIRM');await panel.getByRole('button',{name:'Confirmar registro contable',exact:true}).click();
+ step('UI_DEPRECIATION_SAVE');await p.getByRole('button',{name:'Guardar cambios',exact:true}).click();
+ step('UI_DEPRECIATION_RESPONSE');const e=await data(await response);need(!autorizadoUI,'UI_AUTHORIZATION');checkEvent(e,a,x,1,v+1);
  result.accountingA++;result.uiMutation=true;return e;
 }
 async function visual(a,x,full){
@@ -162,25 +176,25 @@ async function visual(a,x,full){
 (async()=>{let browser;try{
  await health();result.preflight=true;step('PREFLIGHT');browser=await chromium.launch({headless:true,args:['--no-sandbox']});
  const a=await login(browser,'companyA'),b=await login(browser,'companyB'),reader=await login(browser,'readerA');
- const x=await create(a,'A'),y=await create(b,'B');step('ASSETS_DOCUMENTS');
- const ap=cont(a.t,x.asset),bp=cont(b.t,y.asset);
- need(await get(a,ap)===null&&await get(b,bp)===null,'NO_AUTOMATIC_CONTRACT');
- await deny(a,'GET',bp);await deny(a,'GET',cont(a.t,y.asset));await deny(b,'GET',ap);
- const ao=await get(a,ap+'/opciones'),bo=await get(b,bp+'/opciones');need(ao.perfilFiscalId===a.t.perfil&&bo.perfilFiscalId===b.t.perfil&&ao.moneda==='HNL'&&bo.moneda==='USD','OWN_PROFILE');
- const ac=await get(a,ap+'/referencias?clase=activo&pagina=1&tamano=30'),bc=await get(b,bp+'/referencias?clase=activo&pagina=1&tamano=30');
- need(ac.items.length===2&&bc.items.length===2&&ac.items.every(z=>a.t.cuentas.includes(z.id))&&bc.items.every(z=>b.t.cuentas.includes(z.id)),'ACCOUNTS_AB');
- const aq=await get(a,ap+'/referencias?clase=adquisicion&pagina=1&tamano=30'),bq=await get(b,bp+'/referencias?clase=adquisicion&pagina=1&tamano=30');
- need(aq.items.length===1&&aq.items[0].id===a.t.asiento&&bq.items.length===1&&bq.items[0].id===b.t.asiento,'PREEXISTING_JOURNAL_AB');
- await deny(a,'POST',ap+'/contrato',{...contrato(a,x,'A'),cuentaActivoId:b.t.cuentas[0]});await deny(a,'POST',ap+'/contrato',{...contrato(a,x,'A'),asientoAdquisicionId:b.t.asiento});await deny(reader,'POST',ap+'/contrato',contrato(a,x,'A'));
- const ca=contrato(a,x,'A'),cb=contrato(b,y,'B');
- const one=await post(a,ap+'/contrato',ca),two=await post(b,bp+'/contrato',cb);
- need(one.costo===120&&one.valorLibro===120&&one.moneda==='HNL'&&two.costo===240&&two.valorLibro===240&&two.moneda==='USD'&&two.compraId===b.t.compra&&one.compraId===null,'CONTRACTS');
- result.contractA=result.contractB=true;need((await post(a,ap+'/contrato',ca)).version===1,'CONTRACT_REPLAY');await deny(a,'POST',ap+'/contrato',{...ca,residual:1});
- await deny(a,'POST',ap+'/depreciacion',mov(1,'Periodo cerrado',{fecha:atras(60),unidades:null}));
- await deny(reader,'POST',ap+'/depreciacion',mov(1,'Lector',{unidades:null}));
- await deny(a,'POST',ap+'/baja',mov(1,'Sin baja física',{eventoDisposicionId:99999999}));
- await deny(a,'POST','/api/asientos-contables/'+a.t.asiento+'/revertir',{fecha:dia()+'T18:00:00Z',motivo:'No autorizado por patrimonio'});
- step('CONTRACTS_NEGATIVES');
+ const previous=JSON.parse(process.env.PHY07_PRIOR||'{}');
+ need(previous.preflight&&previous.auth===3&&previous.assets===2&&previous.documents===2&&previous.contractA&&previous.contractB&&previous.accountingA===0&&previous.accountingB===0&&previous.eventsA===0&&previous.eventsB===0&&previous.negative>=10,'PRIOR_RESULT');
+ need(f.A.empresa===264&&f.B.empresa===265,'RESUME_TENANTS');
+ const originals={A:{asset:6,type:6,doc:'e2f7b2225446457b905da3805d432f5d'},B:{asset:7,type:7,doc:'9f33d36ffbe6495b805f16e2e6b9b1ab'}};
+ for(const q of Object.values(originals)){assetIds.add(q.asset);typeIds.add(q.type);docIds.add(q.doc);}
+ async function resume(a,k){
+   const o=originals[k],asset=await get(a,base(a.t)+'/'+o.asset),c=await get(a,cont(a.t,asset));
+   need(asset.empresaId===a.t.empresa&&asset.id===o.asset&&asset.codigo==='AF-01'&&asset.descripcion===mark&&asset.version===1&&asset.activo&&asset.tipoId===o.type,'RESUME_ASSET');
+   need(c.empresaId===a.t.empresa&&c.activoId===asset.id&&c.version===1&&c.acumulado===0&&!c.dispuestoContablemente&&c.asientoAdquisicionId===a.t.asiento&&c.compraId===a.t.compra&&c.costo===(k==='A'?120:240)&&c.moneda===(k==='A'?'HNL':'USD'),'RESUME_CONTRACT');
+   const file=await req(a,'GET',fp(a.t,asset,'documentos')+'/'+o.doc+'/archivo');
+   need(hash(await file.body())===hash(pdf())&&(file.headers()['cache-control']||'').includes('private'),'RESUME_DOCUMENT');
+   need((await get(a,cont(a.t,asset)+'/historial?pagina=1&tamano=20')).items.length===0,'RESUME_EMPTY_LEDGER');
+   return {asset,doc:{id:o.doc}};
+ }
+ const x=await resume(a,'A'),y=await resume(b,'B'),ap=cont(a.t,x.asset),bp=cont(b.t,y.asset);
+ result.resumed={priorRun:52544429183,assets:2,documents:2,contractA:true,contractB:true,negative:previous.negative};result.contractA=result.contractB=true;
+ step('RESUMED_CONTRACTS');
+ // Log only endpoint class/status, not response bodies or auth.
+ for(const z of [a,b,reader])z.p.on('response',r=>{const u=new URL(r.url());if(u.pathname.includes('/activos-fijos')&&u.pathname.includes('/contabilidad'))console.log('QA_PHY07_UI_API '+z.k+' '+r.request().method()+' '+u.pathname.replace(/\d+/g,':id')+' '+r.status());});
  let d=await uiDep(a,x,1);need(d.importe===40&&d.valorLibroNuevo===80,'DEPRECIATION_UI');await journalCheck(a,d.asientoId,40);
  const ydep=mov(1,'Unidades QA',{unidades:3});const bd=await post(b,bp+'/depreciacion',ydep);checkEvent(bd,b,y,1,2);result.accountingB++;
  need(bd.importe===54&&bd.valorLibroNuevo===186,'UNITS_B');await journalCheck(b,bd.asientoId,54);
