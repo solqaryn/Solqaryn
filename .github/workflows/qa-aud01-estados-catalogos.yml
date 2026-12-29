@@ -1,0 +1,71 @@
+name: QA - AUD01 estados de catálogos regionales
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud01-estados-catalogos.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  catalogos:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identidad QA y evidencia exacta anterior
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD^)" = c9e50282aee83f2f57de40c4c22dbac87911dd4d
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-aud01-estados-catalogos.yml CHANGELOG_AI.md frontend/src/app/features/configuracion/catalogo-documentos-dialog.component.ts frontend/src/app/features/configuracion/catalogo-fiscal-regional-dialog.component.ts frontend/src/app/features/configuracion/catalogo-monedas-dialog.component.ts frontend/src/app/features/configuracion/catalogo-telefonia-dialog.component.ts frontend/src/app/features/configuracion/catalogo-tipo-cambio-dialog.component.ts frontend/src/app/testing/qa-aud01-estados-catalogos.spec.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162870204871 | jq -e '.run_id==52631340343 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18190159183 | jq -e '.digest=="sha256:cbf1f223c7d2b895122bd5a16fd52fa5853286feaaba5635cb5bcde76bf3558f" and .expired==false' >/dev/null
+          git diff --exit-code HEAD^ HEAD -- backend frontend/src/app/app.routes.ts
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Instalar y validar controles de frontend
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run lint
+      - name: Reproducir estados erróneos anteriores
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/aud01-catalogos"
+          trap 'git restore --source=HEAD -- frontend/src/app/features/configuracion/catalogo-documentos-dialog.component.ts frontend/src/app/features/configuracion/catalogo-telefonia-dialog.component.ts frontend/src/app/features/configuracion/catalogo-fiscal-regional-dialog.component.ts frontend/src/app/features/configuracion/catalogo-monedas-dialog.component.ts frontend/src/app/features/configuracion/catalogo-tipo-cambio-dialog.component.ts' EXIT
+          git restore --source=HEAD^ -- frontend/src/app/features/configuracion/catalogo-documentos-dialog.component.ts frontend/src/app/features/configuracion/catalogo-telefonia-dialog.component.ts frontend/src/app/features/configuracion/catalogo-fiscal-regional-dialog.component.ts frontend/src/app/features/configuracion/catalogo-monedas-dialog.component.ts frontend/src/app/features/configuracion/catalogo-tipo-cambio-dialog.component.ts
+          set +e
+          (cd frontend && npm run test:unit -- --include=src/app/testing/qa-aud01-estados-catalogos.spec.ts) > "$RUNNER_TEMP/aud01-catalogos/before.log" 2>&1
+          rc=$?
+          set -e
+          cat "$RUNNER_TEMP/aud01-catalogos/before.log"
+          test "$rc" -ne 0
+          grep -F '6 failed' "$RUNNER_TEMP/aud01-catalogos/before.log"
+          echo QA_AUD01_CATALOG_BEFORE=PASS
+      - name: Recuperación exacta, confirmación telefónica y build
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          git diff --exit-code
+          npm run test:unit -- --include=src/app/testing/qa-aud01-estados-catalogos.spec.ts --include=src/app/features/configuracion/catalogo-telefonia-dialog.component.spec.ts | tee "$RUNNER_TEMP/aud01-catalogos/after.log"
+          npm run build:prod | tee "$RUNNER_TEMP/aud01-catalogos/build.log"
+          echo QA_AUD01_CATALOG_FIX=PASS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud01-estados-catalogos
+          path: ${{ runner.temp }}/aud01-catalogos
+          if-no-files-found: warn
+          retention-days: 14

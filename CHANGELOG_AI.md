@@ -1,3 +1,7 @@
+## QA AUD-01 — estados fiables de catálogos regionales
+
+- Expedientes y activos: 5/5 fallos reproducidos y 5/5 recuperados, build 649,59 kB en 52631340343. Se corrige la falsa presentación de vacío durante carga y error de catálogos documental, telefónico, monetario, fiscal y tipo de cambio; la ausencia requiere lectura confirmada y se invalidan resultados previos durante consulta. Cotización no habilita destino obsoleto. Se agregan seis casos DOM y regresión causal de confirmación telefónica. Pendiente CI; sin cambio de datos ni servidor.
+
 ## QA AUD-01 — recuperación dirigida de estados residuales
 
 - Delta histórico: 150 rutas originales conservadas, registro/guardias 11/11 (52630754228), 35 componentes agregados y 132 modificados. Se corrige presentación falsa de vacío tras error de consulta en expedientes de lote/serie y activos patrimoniales; se invalida página anterior de expediente y se oculta identidad serializada sin lectura autorizada. Los registros y contratos de datos no cambian. Cinco pruebas DOM reproducibles, candidato pendiente CI y verificación QA; no certificado.
