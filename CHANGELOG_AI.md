@@ -1,3 +1,7 @@
+## QA AUD-02 — distinguir Escape del tooltip y del catálogo
+
+- Run 52641251133: 7 focos visibles, no cubiertos y contenidos, incluida cancelación y cierre; editor cancelado por teclado y lectura recuperada, pero Escape no cerró el diálogo. Se instrumenta tooltip Material enfocado y su cierre: sólo se permite un Escape adicional si se observa la desaparición del tooltip; sin ello falla. Se preserva ZIP y todos los resultados verdes, sin tocar producto. Certificación pendiente.
+
 ## QA AUD-02 — adecuar secuencia Escape al contrato del catálogo
 
 - Run 52640444746: zoom 200% y foco asentado sin cobertura de disparador, Crear, Buscar y Shift+Tab a Buscar aprobados; recuperación vacía confirmada. Cancelación pendiente por Escape aplicado antes de Cancelar: el componente registra keydown Escape → cerrar() y cierra la sesión de diálogo limpia. Se prueba Cancelar primero, luego foco de Cerrar y Escape para el retorno; acotar evaluación si el control desaparece. Sin alterar producto, tolerancias o pruebas ya verdes. Preservar ZIP de foco previo y 480 geometrías/roles.

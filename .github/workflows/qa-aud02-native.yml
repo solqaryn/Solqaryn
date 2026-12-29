@@ -25,7 +25,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/qa
-          test "$(git rev-parse HEAD^)" = 3434946d7e9ede18d5226c035590504025ff2edf
+          test "$(git rev-parse HEAD^)" = 7010ed262ebdd6e624b34d6b1b1a36581b21c083
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           diff -u <(printf '%s\n' .github/workflows/qa-aud02-native.yml CHANGELOG_AI.md frontend/e2e/qa-aud02-residual.qa.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
@@ -78,6 +78,9 @@ jobs:
           gh api repos/solqaryn/Solqaryn/actions/jobs/162900634117 | jq -e '.run_id==52640444746 and .conclusion=="failure"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/artifacts/18194629858/zip > "$RUNNER_TEMP/aud02-geo-focus-proof.zip"
           echo "9690782d2911c6ee07f3c4bb47b7eddbc992f60639fe59eab6540ab77519e728  $RUNNER_TEMP/aud02-geo-focus-proof.zip" | sha256sum -c -
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162903338042 | jq -e '.run_id==52641251133 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18195541155/zip > "$RUNNER_TEMP/aud02-geo-cancel-proof.zip"
+          echo "2811fc79e510c921588d82857533d666f665cbd96585342bad9cc141c8ffded7  $RUNNER_TEMP/aud02-geo-cancel-proof.zip" | sha256sum -c -
           git diff --exit-code HEAD^ HEAD -- backend frontend/src
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -115,7 +118,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: qa-aud02-native-geo-cancel
+          name: qa-aud02-native-geo-escape
           path: |
             frontend/test-results/aud02-native
             frontend/test-results/aud02-native-junit.xml

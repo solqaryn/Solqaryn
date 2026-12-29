@@ -317,6 +317,21 @@ test('AUD02 native zoom 200: editor geográfico largo, búsqueda y cancelación'
  await page.keyboard.press('Enter');await expect(editor).toBeHidden();
  const cerrar=d.getByRole('button',{name:'Cerrar catálogo geográfico',exact:true});await tabTo(page,cerrar);
  await d.screenshot({path:info.outputPath('geografico-focus-cerrar.png')});
- await page.keyboard.press('Escape');await expect(d).toBeHidden();await expect(trigger).toBeFocused();finish();
+ // A keyboard-focused Material tooltip owns its own Escape dismissal.
+ // Allow only that observed overlay to consume the first Escape, otherwise
+ // the component's clean catalog must close directly.
+ const tips=page.locator('mat-tooltip-component');
+ const tooltipCount=async()=>tips.evaluateAll(xs=>xs.filter(x=>{const r=x.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(x).visibility!=='hidden'}).length);
+ const hadTooltip=await tooltipCount();
+ console.log('AUD02_ESCAPE_BEFORE',JSON.stringify({tooltip:hadTooltip,focus:await cerrar.evaluate(x=>document.activeElement===x),overlays:await page.locator('.cdk-overlay-pane').count()}));
+ await page.keyboard.press('Escape');
+ await expect.poll(async()=>!await d.isVisible()||hadTooltip>0&&await tooltipCount()===0,{timeout:2500}).toBe(true);
+ if(await d.isVisible()){
+   expect(hadTooltip,'Escape sólo puede ser consumido por tooltip visible').toBeGreaterThan(0);
+   await expect.poll(tooltipCount,{timeout:2500}).toBe(0);
+   await expect(cerrar).toBeFocused();
+   await page.keyboard.press('Escape');
+ }
+ await expect(d).toBeHidden();await expect(trigger).toBeFocused();finish();
 });
 }
