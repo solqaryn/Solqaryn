@@ -1,0 +1,87 @@
+name: QA - PHY07 conciliación documental y evidencias
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy07-cierre.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  conciliacion:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Acreditar equivalencia exacta y resultados exitosos
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = c472a96ecfe5f628e42d04288d97bb2a31287fff
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-phy07-cierre.yml docs/evidencias/QA_PHY_07_ACTA_CIERRE_2026-12-29.md docs/evidencias/QA_PHY_07_AUDITORIA_FINAL_2026-12-29.json | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git hash-object docs/evidencias/QA_PHY_07_ACTA_CIERRE_2026-12-29.md)" = 08a4e7e0941fc0457b3e382c9dac0dc334ab3804
+          test "$(git hash-object docs/evidencias/QA_PHY_07_AUDITORIA_FINAL_2026-12-29.json)" = f53d0adeaf3b1c1a307dca9632fc6849fd7a5025
+          git diff --exit-code c0a7fd966302f7f5e91641d57a19158d991275f8 HEAD -- backend/src backend/ops
+          git diff --exit-code c0a7fd966302f7f5e91641d57a19158d991275f8 HEAD -- frontend/ ':!frontend/e2e/tenant-bootstrap.ts'
+          test "$(git hash-object frontend/e2e/tenant-bootstrap.ts)" = 686f77bbe0ecba036f5c7e02dfe1a983974d05f8
+          for item in 162535248084:52534236781:success 162541644029:52536085151:failure 162547161654:52537712534:success 162547163750:52537712506:success 162564135103:52537713065:success 162564135180:52537713065:success 162564135195:52537713065:success 162565105174:52542928059:success 162565105611:52542928059:success 162565105662:52542928059:success 162565105901:52542928059:success 162560724072:52541643357:failure 162570327323:52544429183:failure 162577209210:52546423494:failure 162582798546:52548047050:failure 162589027177:52549848859:failure 162593647646:52551182112:failure 162602712015:52553786004:failure 162604089517:52554180754:success; do
+            IFS=: read -r job run status <<< "$item"
+            gh api "repos/solqaryn/Solqaryn/actions/jobs/$job" | jq -e --argjson run "$run" --arg status "$status" '.run_id==$run and .conclusion==$status' >/dev/null
+          done
+          download(){
+            gh api "repos/solqaryn/Solqaryn/actions/artifacts/$1/zip" > "$RUNNER_TEMP/$2.zip"
+            printf '%s  %s\n' "$3" "$RUNNER_TEMP/$2.zip" | sha256sum -c
+          }
+          download 18150371442 domain e7db4d9051a82f381fb9104c384666e7d7870b835fb15ebe74a3bbee94a53e8e
+          download 18150687429 initial b58c28ab65f26198012ebacab7efd78d2bc2d6698d66ba13427418be62810bd6
+          download 18151638361 mysql 92ac3f0b4182017570783044d38fe24e465187d40fef14db8f7ce19f700bd820
+          download 18154476341 general f37ecf039e8a16741479c09a01f8c7389dd5539c9c4229eaf665068e492335e0
+          download 18154985430 menu1 6757c9df4f19918ce385d4d5918d3414448da86520493b5eec7513e7f0ff3834
+          download 18154960568 menu2 2e0fc3e40b997a6016fd0130e6390faf97cdb9929655bf65792ffb7cfbcc815e
+          download 18154630718 menu0 8f34a050d9667a1c7bc91fee33c787ae2df05313b804dc62996c867a9c4069ab
+          download 18154032989 menu3 8d8c6ba04cf702f6f4e1ade8b782f392d7864e66f23ebae2b99d459b367d388d
+          download 18155990494 prior 9f01213da346e72b28c1264ba1e2914eb4f726b3ac2ac6b42e57b2726979e2a1
+          download 18155647167 selector cc86172f658a626091efd5e08407e0dbe9f5f63df66460d75ba81d6c5af50801
+          download 18155624181 ui a35b2205cec5459f6223df0f35d2562ba9de5bbeda7124ee69cd9527d945d0ca
+          download 18157720203 r2 4e1667b0c325a06f8251a4e1592ec2bafdb7c8c7ff79d1b6d6b8f070c9318b07
+          download 18157766504 live 2e851d875b8c62fc9b8305d5a281ce6c65088f14f09262bdf3d5419f69cfc5a5
+          download 18157578376 concurrent f678e032e4766684a00dea4080c28906de92b7f560858d2720eca8e49590fc20
+          python3 - <<'PY'
+          import os,zipfile,xml.etree.ElementTree as E
+          for name,passed,failed in [('domain',8,0),('initial',14,1),('mysql',1,0),('general',3435,0),('concurrent',1,0)]:
+              with zipfile.ZipFile(os.path.join(os.environ['RUNNER_TEMP'],name+'.zip')) as z:
+                  names=[x for x in z.namelist() if x.endswith('.trx')]
+                  assert len(names)==1,names
+                  c=E.fromstring(z.read(names[0])).find('.//{*}Counters').attrib
+                  assert int(c['passed'])==passed and int(c['failed'])==failed and int(c['total'])==passed+failed,c
+          for name in ['menu0','menu1','menu2','menu3']:
+              with zipfile.ZipFile(os.path.join(os.environ['RUNNER_TEMP'],name+'.zip')) as z:
+                  names=[x for x in z.namelist() if x.endswith('.xml')]
+                  assert len(names)==1,names
+                  cases=list(E.fromstring(z.read(names[0])).iter('testcase'))
+                  assert len(cases)==1 and cases[0].attrib['name']=='QA-UI-01 navegación: acordeón y todos los módulos de Patrimonio' and all(cases[0].find(k) is None for k in ('failure','error','skipped'))
+          PY
+          unzip -p "$RUNNER_TEMP/prior.zip" result.json | jq -e '.preflight and .auth==3 and .assets==2 and .documents==2 and .contractA and .contractB and .accountingA==0 and .accountingB==0 and .eventsA==0 and .eventsB==0 and .negative>=10 and (.postflight|not)'
+          unzip -p "$RUNNER_TEMP/selector.zip" result.json | jq -e '.preflight and .auth==3 and .resumed.assets==2 and .resumed.documents==2 and .contractA and .contractB and .accountingA==0 and .accountingB==0 and (.postflight|not)'
+          unzip -p "$RUNNER_TEMP/ui.zip" result.json | jq -e '.auth==3 and .uiMutation and .visual==1 and .accountingA>=1 and .accountingB==1 and .resumed.assets==2 and (.postflight|not)'
+          test "$(unzip -Z1 "$RUNNER_TEMP/ui.zip" | grep -c '\.png$')" = 1
+          unzip -p "$RUNNER_TEMP/r2.zip" result.json | jq -e '.auth==3 and .resumed.accountingA==2 and .resumed.accountingB==1 and .accountingA==0 and .negative>=1 and (.postflight|not)'
+          unzip -p "$RUNNER_TEMP/live.zip" result.json | jq -e '.backend=="c0a7fd966302f7f5e91641d57a19158d991275f8" and .frontend=="c0a7fd966302f7f5e91641d57a19158d991275f8" and .preflight and (.postflight|not) and .auth==3 and .assets==0 and .eventsA==1 and .eventsB==0 and .accountingA==2 and .accountingB==0 and .contractA and .contractB and .negative==2 and .documents==0 and .resumed.priorRun==52544429183 and .resumed.assets==2 and .resumed.documents==2 and .resumed.negative==11 and .resumed.uiNegative==1 and .resumed.r2Negative==1 and .resumed.accountingA==3 and .resumed.accountingB==1 and .resumed.uiMutation and .resumed.visual==1 and .visual==18 and (.historyPreserved|not) and (.dependencyBlocked|not) and .readerReadOnly and (.uiMutation|not)'
+          test "$(unzip -Z1 "$RUNNER_TEMP/live.zip" | grep -c '\.png$')" = 18
+          # No se altera ni se presenta como verde el último job LIVE: expiró el plazo
+          # tras completar las visuales. Retiro, historial y postflight se acreditan aparte.
+          jq -e '.finalDb.A.eventosContables==5 and .finalDb.B.eventosContables==1 and .finalDb.A.eventosFisicos==1 and .finalDb.A.asientos==6 and .finalDb.B.asientos==2 and .finalDb.asientosDescuadrados==0 and .finalDb.A.acumulado==40 and .finalDb.B.acumulado==54 and (.finalDb.A.activoFisico|not) and (.finalDb.A.dispuestoContablemente|not) and .finalDb.asientoBaja.debeAcumulada==40 and .finalDb.asientoBaja.debePerdida==80 and .finalDb.asientoBaja.haberCosto==120 and .finalDb.documentoBajaPreservado and .finalDb.documentosRetirados==2 and .finalDb.nuevasCompras==0 and .finalDb.kardex==0 and .finalDb.pagosOnline==0 and .finalDb.existencia==0 and .finalDb.movimientosFinancieros==0 and .limpieza.objetosR2Residuales==0 and .limpieza.actoresRevocados==3 and .limpieza.empresasArchivadas==2 and .limpieza.historiaInmutablePreservada and .limpieza.leaseEliminada and .limpieza.timerInactivo and .limpieza.secretoQAEliminado and .finalDb.usuariosActivos==0 and .finalDb.empresasActivas==0 and .finalDb.perfilesSinteticosActivos==0 and .evidencia.final.motivo=="LEASE_WRITE_DEADLINE" and .evidencia.final.resultadoCi=="failure"' docs/evidencias/QA_PHY_07_AUDITORIA_FINAL_2026-12-29.json >/dev/null
+          curl -fsS --max-time 50 https://solqaryn.onrender.com/health/ready | jq -e '.status=="ready" and .database=="connected"' >/dev/null
+          curl -fsS --max-time 50 -D "$RUNNER_TEMP/qa-headers" https://solqarynqa-nu.vercel.app/api/health -o /dev/null
+          tr -d '\r' < "$RUNNER_TEMP/qa-headers" | grep -iFx 'x-solqaryn-environment: QA'
+          tr -d '\r' < "$RUNNER_TEMP/qa-headers" | grep -iFx 'x-solqaryn-backend-commit: c0a7fd966302f7f5e91641d57a19158d991275f8'
+          tr -d '\r' < "$RUNNER_TEMP/qa-headers" | grep -iFx 'x-solqaryn-frontend-commit: c0a7fd966302f7f5e91641d57a19158d991275f8'
+          test "$(curl -sS --max-time 50 -o /dev/null -w '%{http_code}' https://solqarynqapublica.vercel.app/activos-fijos)" = 404
+          echo QA_PHY07_CONCILIACION=PASS

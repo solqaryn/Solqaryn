@@ -1,0 +1,35 @@
+{
+  "alcance": "solqaryn/Solqaryn:qa; Render/Vercel con MySQL QA privado",
+  "naturaleza": "Lectura directa QA por terminal Hostinger y diario del temporizador; registro de resultados observados; no es una corrida CI ni una respuesta API fabricada",
+  "fechaUtc": "2026-12-29T15:28:00Z",
+  "runtime": {
+    "backend": "c0a7fd966302f7f5e91641d57a19158d991275f8",
+    "frontend": "c0a7fd966302f7f5e91641d57a19158d991275f8",
+    "renderReady": true, "databaseConnected": true,
+    "adminAliasStatus": 200, "environment": "QA", "publicAdminDenial": 404
+  },
+  "finalDb": {
+    "schema": {"tables": 207, "migrations": 159, "triggers": 143},
+    "A": {"empresa":264,"activo":6,"contratos":1,"eventosContables":5,"eventosFisicos":1,"asientos":6,"compras":0,"versionContable":6,"acumulado":40,"valorLibro":80,"moneda":"HNL","activoFisico":false,"dispuestoContablemente":false,"versionFisica":2},
+    "B": {"empresa":265,"activo":7,"contratos":1,"eventosContables":1,"eventosFisicos":0,"asientos":2,"compras":1,"compraPreexistenteSintetica":42,"versionContable":2,"acumulado":54,"valorLibro":186,"moneda":"USD","activoFisico":true,"dispuestoContablemente":false,"versionFisica":1},
+    "asientosDescuadrados":0,
+    "asientoBaja":{"id":18,"debeAcumulada":40,"debePerdida":80,"haberCosto":120,"debeTotal":120,"haberTotal":120},
+    "reversionCuota":{"idEvento":4,"revierteId":3,"asiento":17,"debe":40,"haber":40,"cantidadReversiones":1},
+    "reversionBaja":{"idEvento":6,"revierteId":5,"asiento":19,"importe":120,"acumulado":40},
+    "nuevasCompras":0,"productos":0,"variantes":0,"existencia":0,"kardex":0,"pagosOnline":0,"movimientosFinancieros":0,
+    "documentoBajaPreservado":true,"documentosRetirados":2,"usuariosActivos":0,"empresasActivas":0,"perfilesSinteticosActivos":0
+  },
+  "limpieza": {
+    "servicio": "qa-phy07-live-cleanup-20261229d-r1.service",
+    "inicioRealUtc":"2026-12-29T15:27:33Z",
+    "resultado": "Deactivated successfully",
+    "actoresRevocados":3,"empresasArchivadas":2,"objetosR2Retirados":2,"objetosR2Residuales":0,
+    "metadatosRetirados":true,"historiaInmutablePreservada":true,"leaseEliminada":true,"timerInactivo":true,
+    "secretoQAEliminado":true,"otrosSecretosModificados":false
+  },
+  "evidencia": {
+    "ui":{"run":52548047050,"artifact":18155624181,"sha256":"a35b2205cec5459f6223df0f35d2562ba9de5bbeda7124ee69cd9527d945d0ca","capturas":1},
+    "final":{"run":52551182112,"artifact":18157766504,"sha256":"2e851d875b8c62fc9b8305d5a281ce6c65088f14f09262bdf3d5419f69cfc5a5","capturas":18,"resultadoCi":"failure","ultimoPaso":"DOCUMENT_RETIRE","motivo":"LEASE_WRITE_DEADLINE","capturasComprobadas":true},
+    "restriccion":"El retiro por API y postflight del script no se ejecutaron tras la hora límite. El temporizador, lectura posterior del expediente y postflight manual son evidencias separadas. La prueba de repositorio aislada acredita el contrato de retiro vinculado; no se afirma que el último job LIVE haya quedado verde."
+  }
+}
