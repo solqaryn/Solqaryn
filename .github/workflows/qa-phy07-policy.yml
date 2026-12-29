@@ -1,0 +1,50 @@
+name: QA - PHY07 valoración contable patrimonial (dominio)
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy07-policy.yml']
+permissions:
+  contents: read
+jobs:
+  dominio:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Identidad y alcance
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 26d06523e38c1656c80247603695daf8e2652525
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-phy07-policy.yml CHANGELOG_AI.md backend/src/Domain/Common/ActivoContablePolicy.cs backend/tests/Solqaryn.Tests/ActivoContablePolicyTests.cs docs/adr/QA_PHY07_VINCULACION_CONTABLE.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilar y acreditar los métodos de valoración
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/phy07-policy"
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~ActivoContablePolicyTests' --logger 'trx;LogFileName=phy07-policy.trx' --results-directory "$RUNNER_TEMP/phy07-policy"
+          python3 - <<'PY'
+          import os,pathlib,xml.etree.ElementTree as E
+          t=E.parse(pathlib.Path(os.environ['RUNNER_TEMP'],'phy07-policy','phy07-policy.trx'))
+          c=t.find('.//{*}Counters').attrib
+          assert c['total']==c['executed']==c['passed']=='8' and c['failed']=='0' and c['notExecuted']=='0',c
+          print('QA_PHY07_DOMAIN=PASS_8')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-phy07-policy
+          path: ${{ runner.temp }}/phy07-policy
+          retention-days: 14

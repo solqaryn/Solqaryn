@@ -1,3 +1,6 @@
+## 2026-12-29 HN — QA PHY07 inicio de vinculación contable
+- PHY06 certificado 55/83 y matriz V82. Política pura candidata de depreciación por línea recta mensual o unidades de producción, residual y baja, con ocho pruebas dirigidas; no se conecta todavía a rutas, asientos, ni base de datos. Diseño de integración [ADR](docs/adr/QA_PHY07_VINCULACION_CONTABLE.md). No certifica PHY07, no despliega ni toca otra rama/entorno.
+
 ## 2026-12-29 — QA PHY06 candidato
 - PHY05 certificado 54/83 (gate 52516648286, matriz V81). Inicio ordenado PHY06: historial patrimonial inmutable, estados de mantenimiento, lecturas y garantía, responsable/evidencia, alerta interna, aislamiento, RBAC explícito, respaldo. No operaciones comerciales/contables ni producción. CI y esquema por validar.
 
