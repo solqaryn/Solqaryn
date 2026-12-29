@@ -1,0 +1,73 @@
+name: QA - PHY01 caja física real A/B
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy01-live.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-phy01-live
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance QA y evidencia técnica previa
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 2b00e31729c32f782984b5d26e1b3ae412afe5c0
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-phy01/qa-phy01-live.cjs .github/workflows/qa-phy01-live.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code 3331d01fe94b7f7df7a211cf32d93d5428f4c3a9 HEAD -- backend/src scripts .agents AGENTS.md render.yaml
+          git diff --exit-code 7e614df2fc65b39cdb856ea876da6a9b380b5db3 HEAD -- frontend/src ':!frontend/src/**/*.spec.ts'
+          test "$(git hash-object .github/qa/qa-phy01/qa-phy01-live.cjs)" = c30d28c463408b7cfe1fe556f22095bfffdbe135
+          node --check .github/qa/qa-phy01/qa-phy01-live.cjs
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162124690802 | jq -e '.run_id==52411585280 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52412041297 | jq -e '.head_sha=="085825957d73c1a568cc8d40c7714ac2d62d3d4c" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52412659185 | jq -e '.head_sha=="bfee42e66207caaee21e148b876293d62da3bc84" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52414110040 | jq -e '.head_sha=="7e614df2fc65b39cdb856ea876da6a9b380b5db3" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52414552641 | jq -e '.head_sha=="2b00e31729c32f782984b5d26e1b3ae412afe5c0" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          echo QA_PHY01_PRIOR_EVIDENCE=PASS
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium sin recompilar
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.19.0
+          hash -r
+          npm ci
+          bash ../.github/qa/install-chromium.sh
+      - name: Verificación de Caja física A/B y permisos reales
+        working-directory: frontend
+        env:
+          QA_PHY01_EPHEMERAL: ${{ secrets.SOLQARYN_QA_PHY01_LIVE_EPHEMERAL }}
+          PHY01_BACKEND_SHA: 2b00e31729c32f782984b5d26e1b3ae412afe5c0
+          PHY01_FRONTEND_SHA: 2b00e31729c32f782984b5d26e1b3ae412afe5c0
+          PHY01_EVIDENCE: ${{ runner.temp }}/phy01-live
+        run: |
+          set -euo pipefail
+          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 14m node ../.github/qa/qa-phy01/qa-phy01-live.cjs
+          jq -e '.preflight==true and .postflight==true and .authenticated==3 and .negative>=13 and .registered==2 and .closed==2 and .historical==true and .transferred==true and .replay==true' "$PHY01_EVIDENCE/result.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-phy01-live-sin-pii
+          path: ${{ runner.temp }}/phy01-live/
+          if-no-files-found: warn
+          retention-days: 14
