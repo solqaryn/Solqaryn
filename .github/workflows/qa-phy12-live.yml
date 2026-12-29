@@ -22,17 +22,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 89783ac31acf46b632a5a265794b2d4677a66af2
+          test "$(git rev-parse HEAD^)" = 42960dc77a2bee69bd7f98c5573008232571f2d9
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           diff -u <(printf '%s\n' .github/workflows/qa-phy12-live.yml .github/qa/qa-phy12/qa-phy12-live.cjs | sort) <(git diff --name-only HEAD^ HEAD | sort)
-          test "$(git hash-object .github/qa/qa-phy12/qa-phy12-live.cjs)" = 37aa48946e198f1b8e64cc230fa2345f8ff6e573
+          test "$(git hash-object .github/qa/qa-phy12/qa-phy12-live.cjs)" = ab3021819ced357db3a5f076a5f6656eb79a0c80
           node --check .github/qa/qa-phy12/qa-phy12-live.cjs
           git diff --exit-code cd1d33a42f837ac87b6b99d496f880c636ef91d5 HEAD -- backend/src backend/ops
           git diff --exit-code cd1d33a42f837ac87b6b99d496f880c636ef91d5 HEAD -- frontend
           gh api repos/solqaryn/Solqaryn/actions/runs/52591475888 | jq -e '.head_sha=="89783ac31acf46b632a5a265794b2d4677a66af2" and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/162733880454 | jq -e '.run_id==52591475888 and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/162729967310 | jq -e '.run_id==52590361034 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162740686677 | jq -e '.run_id==52593473268 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18174887816/zip > "$RUNNER_TEMP/phy12-first.zip"
+          printf '%s  %s\n' d3fff877ae62a29972e4a4f2698f77f9f8982aa6242fbc348df27d901fa14744 "$RUNNER_TEMP/phy12-first.zip" | sha256sum -c -
+          unzip -p "$RUNNER_TEMP/phy12-first.zip" result.json | jq -e '.preflight==false and .auth==0 and .receipts==0 and .assets==0 and .documents==0 and .accountingA==0 and .accountingB==0' >/dev/null
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.21.0'

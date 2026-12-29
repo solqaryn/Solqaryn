@@ -41,7 +41,7 @@ async function health(){
  const get=async(url,label,recover=false)=>{
   step(label);
   for(let attempt=0;attempt<=(recover?1:0);attempt++){
-   let r;try{r=await fetch(url,{redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(55000)});}catch(e){throw Error(label+'_NETWORK');}
+   let r;try{r=await fetch(url,{redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(recover?85000:55000)});}catch(e){if(recover&&attempt===0){console.log('QA_PHY12_PROBE '+label+' NETWORK_RETRY_GET_ONLY');await pause(5000);continue;}throw Error(label+'_NETWORK');}
    const ct=(r.headers.get('content-type')||'').split(';')[0];
    console.log('QA_PHY12_PROBE '+label+' HTTP_'+r.status+' CONTENT_'+(ct==='application/json'?'JSON':ct==='text/html'?'HTML':'OTHER'));
    if(recover&&attempt===0&&[502,503,504].includes(r.status)){await r.body?.cancel();await pause(5000);continue}
