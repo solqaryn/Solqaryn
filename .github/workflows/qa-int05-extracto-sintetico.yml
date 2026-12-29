@@ -1,0 +1,70 @@
+name: QA - INT05 identidad de extracto y conciliación sintética
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-int05-extracto-sintetico.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  extracto:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance exacto QA y preservación INT04
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD^)" = 09028ef11c349808fdb842f600e3aa767d4dd270
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' backend/src/Application/DTOs/Bancos/ConciliacionBancariaDtos.cs backend/src/Application/Services/ConciliacionBancariaService.cs backend/src/Infrastructure/Repositories/ConciliacionBancariaRepository.cs backend/tests/Solqaryn.Tests/QaInt05ExtractoSinteticoMySqlTests.cs docs/adr/QA_INT05_IDENTIDAD_EXTRACTO_BANCARIO.md ARCHITECTURE.md PROJECT_INDEX.md PROJECT_CONTEXT.md CHANGELOG_AI.md .github/workflows/qa-int05-extracto-sintetico.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code HEAD^ HEAD -- frontend backend/ops backend/src/Infrastructure.Migrations backend/src/Domain
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162820879021 | jq -e '.run_id==52616821135 and .conclusion=="success"' >/dev/null
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Extractos descartables A/B y regresión de conciliación
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/int05"
+          dotnet tool restore
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~Conciliacion|FullyQualifiedName~QaInt05ExtractoSinteticoMySqlTests' --logger 'trx;LogFileName=int05.trx' --results-directory "$RUNNER_TEMP/int05"
+          python3 - <<'PY'
+          import pathlib,os,xml.etree.ElementTree as E
+          root=E.parse(pathlib.Path(os.environ['RUNNER_TEMP'],'int05','int05.trx'))
+          c=root.find('.//{*}Counters').attrib
+          assert int(c['passed'])>=1 and c['failed']=='0' and c['notExecuted']=='0' and c['total']==c['passed']==c['executed'],c
+          n=[x.attrib['testName'] for x in root.findall('.//{*}UnitTestResult')]
+          assert any('ExtractoSintetico_AB_Replay_Conflicto_Moneda_Conciliacion_Sin_Operacion' in x for x in n)
+          print('QA_INT05_EXTRACTO_SEGURO=PASS',c)
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-int05-extracto-sintetico
+          path: ${{ runner.temp }}/int05
+          if-no-files-found: warn
+          retention-days: 14

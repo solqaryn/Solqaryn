@@ -1,3 +1,7 @@
+## QA INT-05 — importación de extracto sin confundir referencias (candidato)
+
+- [ADR INT05](docs/adr/QA_INT05_IDENTIDAD_EXTRACTO_BANCARIO.md): identidad externa estable por cuenta/empresa; replay exacto, conflicto con distinto contenido visible sin sobrescribir datos, grupo ambiguo rechazado. Validar fecha, importe, precisión, moneda declarada y límites; account lock sobre período activo en transacción y contadores por intento. Errores no exponen identificadores. Prueba MySQL descartable A/B, concurrencia, conciliación y saldo sin crear operaciones bancarias. Sin DDL/frontend. BAC API Center requiere habilitación y contrato; extracto sintético no acredita proveedor externo. Pendiente CI, no certificado.
+
 ## QA INT-04 — tarifa interna acreditada; diferimiento externo
 
 - [Acta INT04](docs/evidencias/QA_INT_04_ACTA_DIFERIDO_2026-12-29.md) y [auditoría](docs/evidencias/QA_INT_04_AUDITORIA_2026-12-29.json): snapshot aditivo de tarifa interna y guard de identidad, MySQL A/B 2/2, regresión automática 2/2 sin sumar solapadas; Render QA live 489ffa08. No DDL/frontend. DHL exige cliente UAT, alternativas HCC/FedEx sin credenciales autorizadas; sin tracking real, despacho ni compra. Diferido autorizado, no certificado; matriz 61/83, siete diferidos; siguiente INT-05 tras gate y readback.

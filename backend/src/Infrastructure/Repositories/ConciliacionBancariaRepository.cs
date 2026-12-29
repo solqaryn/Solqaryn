@@ -20,6 +20,7 @@ public class ConciliacionBancariaRepository : IConciliacionBancariaRepository
     // Mantener los filtros empresariales de EF en cabecera, movimientos y matches.
     private IQueryable<ConciliacionBancaria> ConMovimientos() =>
         _context.Set<ConciliacionBancaria>()
+            .Include(c => c.CuentaBancaria)
             .Include(c => c.Movimientos)
             .ThenInclude(m => m.Matches);
 
@@ -66,6 +67,20 @@ public class ConciliacionBancariaRepository : IConciliacionBancariaRepository
 
     public async Task<ConciliacionBancaria?> GetActivaByCuentaAsync(int cuentaBancariaId, CancellationToken cancellationToken = default)
     {
+        // Las importaciones, matches y demás mutaciones del período activo
+        // arbitran primero sobre la misma cuenta que apertura/reapertura/cierre.
+        // No consultar datos ajenos antes del candado tenant-bound.
+        if (_context.Database.CurrentTransaction is not null &&
+            _context.Database.ProviderName?.Contains("MySql", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            var tenant = _context.AuthorizedEmpresaId;
+            if (_context.CommercialRequestRequiresTenant && tenant is not > 0)
+                throw new ForbiddenAccessException("No hay autoridad empresarial de escritura.");
+            var ids = _context.CommercialRequestRequiresTenant
+                ? await _context.Database.SqlQuery<int>($"SELECT Id AS Value FROM CuentasBancarias WHERE Id = {cuentaBancariaId} AND EmpresaId = {tenant} FOR UPDATE").ToListAsync(cancellationToken)
+                : await _context.Database.SqlQuery<int>($"SELECT Id AS Value FROM CuentasBancarias WHERE Id = {cuentaBancariaId} FOR UPDATE").ToListAsync(cancellationToken);
+            if (ids.Count != 1) return null;
+        }
         var activas = await ConMovimientos()
             .Where(c => c.CuentaBancariaId == cuentaBancariaId &&
                 (c.Estado == EstadoConciliacionBancaria.Borrador ||

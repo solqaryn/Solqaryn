@@ -4,6 +4,9 @@ public sealed record ImportarEstadoCuentaRequestDto
 {
     public int CuentaBancariaId { get; init; }
     public string IdempotencyKey { get; init; } = string.Empty;
+    // Las fuentes externas deben aportar la moneda; el importador legacy
+    // conserva compatibilidad cuando se omite el campo.
+    public string? MonedaExtracto { get; init; }
     public IEnumerable<MovimientoEstadoCuentaDto> Movimientos { get; init; } = Array.Empty<MovimientoEstadoCuentaDto>();
 }
 

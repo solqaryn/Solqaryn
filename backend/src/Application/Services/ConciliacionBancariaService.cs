@@ -78,12 +78,25 @@ public class ConciliacionBancariaService : IConciliacionBancariaService
 
     public async Task<ImportarEstadoCuentaResponseDto> ImportarEstadoCuentaAsync(ImportarEstadoCuentaRequestDto request, int usuarioId, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.CuentaBancariaId <= 0 || usuarioId <= 0 || request.Movimientos is null)
+            throw new BusinessRuleException("Indique una cuenta autorizada y un extracto válido.");
+        // Límite explícito del lote; los extractos mayores se procesan en lotes
+        // conservando la idempotencia por movimiento externo.
+        var filas = request.Movimientos.Take(5001).ToList();
+        if (filas.Count is <1 or >5000)
+            throw new BusinessRuleException("El extracto debe contener de 1 a 5000 movimientos.");
+
         var errores = new List<string>();
         int importados = 0;
         int ignorados = 0;
 
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
+            // UnitOfWork puede repetir la transacción completa por deadlock.
+            // El resultado cuenta únicamente el intento confirmado.
+            errores.Clear();
+            importados = ignorados = 0;
             var conciliacion = await _conciliacionRepo.GetActivaByCuentaAsync(request.CuentaBancariaId, cancellationToken);
             if (conciliacion == null)
             {
@@ -97,39 +110,83 @@ public class ConciliacionBancariaService : IConciliacionBancariaService
                 return;
             }
 
-            foreach (var dto in request.Movimientos)
+            // El importador legacy puede omitir la moneda; una fuente externa
+            // debe declararla y el servidor nunca realiza conversiones implícitas.
+            if (request.MonedaExtracto is not null)
             {
-                if (conciliacion.Movimientos.Any(m => m.IdempotencyKey == dto.IdentificadorExternoTransaccion))
+                var moneda = request.MonedaExtracto.Trim().ToUpperInvariant();
+                if (moneda.Length != 3 || moneda.Any(c => c is < 'A' or > 'Z') ||
+                    conciliacion.CuentaBancaria is null ||
+                    !string.Equals(conciliacion.CuentaBancaria.Moneda, moneda, StringComparison.Ordinal))
                 {
-                    ignorados++;
-                    continue;
-                }
-
-                var tipo = dto.Monto >= 0 ? TipoMovimientoEstadoCuenta.Credito : TipoMovimientoEstadoCuenta.Debito;
-                var montoAbsoluto = Math.Abs(dto.Monto);
-
-                var movimiento = new MovimientoEstadoCuenta(
-                    dto.IdentificadorExternoTransaccion,
-                    dto.FechaOperacion,
-                    dto.Descripcion,
-                    dto.ReferenciaExterna,
-                    tipo,
-                    montoAbsoluto
-                );
-
-                try
-                {
-                    conciliacion.AgregarMovimiento(movimiento);
-                    importados++;
-                }
-                catch (InvalidOperationException ex)
-                {
-                    errores.Add($"Error al agregar movimiento {dto.IdentificadorExternoTransaccion}: {ex.Message}");
+                    errores.Add("La moneda del extracto no coincide con la cuenta autorizada.");
+                    return;
                 }
             }
 
-            _conciliacionRepo.Update(conciliacion);
-            await _conciliacionRepo.SaveChangesAsync(cancellationToken);
+            var validos = new List<(int Fila, MovimientoEstadoCuenta Movimiento)>();
+            for (int i = 0; i < filas.Count; i++)
+            {
+                var dto = filas[i];
+                if (dto is null || string.IsNullOrWhiteSpace(dto.IdentificadorExternoTransaccion) ||
+                    dto.IdentificadorExternoTransaccion.Trim().Length > 100 ||
+                    dto.IdentificadorExternoTransaccion.Any(char.IsControl) ||
+                    string.IsNullOrWhiteSpace(dto.Descripcion) || dto.Descripcion.Trim().Length > 250 ||
+                    (dto.ReferenciaExterna?.Trim().Length ?? 0) > 100 ||
+                    dto.Monto == 0m || dto.Monto < -9999999999999999.99m ||
+                    dto.Monto > 9999999999999999.99m || decimal.Round(dto.Monto, 2) != dto.Monto ||
+                    dto.FechaOperacion.Date < conciliacion.FechaInicio.Date ||
+                    dto.FechaOperacion.Date > conciliacion.FechaFin.Date)
+                {
+                    errores.Add($"Fila {i + 1}: identificador, fecha, descripción, referencia o importe no válidos para el período.");
+                    continue;
+                }
+                var tipo = dto.Monto > 0 ? TipoMovimientoEstadoCuenta.Credito : TipoMovimientoEstadoCuenta.Debito;
+                var fecha = new DateTime(TicksPersistibles(dto.FechaOperacion), dto.FechaOperacion.Kind);
+                validos.Add((i+1, new MovimientoEstadoCuenta(dto.IdentificadorExternoTransaccion.Trim(),
+                    fecha, dto.Descripcion, dto.ReferenciaExterna ?? string.Empty, tipo, Math.Abs(dto.Monto))));
+            }
+
+            // La comparación insensible a mayúsculas detecta colisiones comunes
+            // del índice MySQL; solo coincidencia de contenido exacto es replay.
+            // Si un lote contiene la misma identidad con datos diferentes, no
+            // elegir arbitrariamente la primera fila ni modificar históricos.
+            var previos = conciliacion.Movimientos.ToLookup(m => m.IdempotencyKey.Trim(), StringComparer.OrdinalIgnoreCase);
+            foreach (var grupo in validos.GroupBy(x => x.Movimiento.IdempotencyKey, StringComparer.OrdinalIgnoreCase))
+            {
+                var primero = grupo.First();
+                if (grupo.Any(x => !MismoMovimientoExterno(primero.Movimiento, x.Movimiento)))
+                {
+                    errores.Add($"Fila {primero.Fila}: identidad repetida con contenido distinto dentro del extracto.");
+                    continue;
+                }
+                var existentes = previos[grupo.Key].ToList();
+                if (existentes.Count > 0)
+                {
+                    if (existentes.Count == 1 && MismoMovimientoExterno(existentes[0], primero.Movimiento))
+                        ignorados += grupo.Count();
+                    else
+                        errores.Add($"Fila {primero.Fila}: conflicto con el movimiento previamente importado; requiere conciliación.");
+                    continue;
+                }
+                try
+                {
+                    conciliacion.AgregarMovimiento(primero.Movimiento);
+                    importados++;
+                    ignorados += grupo.Count() - 1;
+                }
+                catch (InvalidOperationException)
+                {
+                    // No publicar referencias privadas ni texto del proveedor.
+                    errores.Add($"Fila {primero.Fila}: no se pudo agregar el movimiento al período.");
+                }
+            }
+
+            if (importados > 0)
+            {
+                _conciliacionRepo.Update(conciliacion);
+                await _conciliacionRepo.SaveChangesAsync(cancellationToken);
+            }
         });
 
         await RegistrarAuditoriaAsync(
@@ -140,7 +197,7 @@ public class ConciliacionBancariaService : IConciliacionBancariaService
             {
                 request.CuentaBancariaId,
                 UsuarioId = usuarioId,
-                TotalMovimientos = request.Movimientos.Count(),
+                TotalMovimientos = filas.Count,
                 MovimientosImportados = importados,
                 MovimientosDuplicadosIgnorados = ignorados
             },
@@ -155,6 +212,16 @@ public class ConciliacionBancariaService : IConciliacionBancariaService
             Errores = errores
         };
     }
+
+    // MySQL datetime(6) conserva microsegundos, no ticks submicrosegundo.
+    private static long TicksPersistibles(DateTime fecha) => fecha.Ticks - fecha.Ticks % 10;
+
+    private static bool MismoMovimientoExterno(MovimientoEstadoCuenta a, MovimientoEstadoCuenta b) =>
+        string.Equals(a.IdempotencyKey.Trim(), b.IdempotencyKey.Trim(), StringComparison.Ordinal) &&
+        TicksPersistibles(a.FechaMovimiento) == TicksPersistibles(b.FechaMovimiento) &&
+        string.Equals(a.Concepto, b.Concepto, StringComparison.Ordinal) &&
+        string.Equals(a.Referencia, b.Referencia, StringComparison.Ordinal) &&
+        a.Tipo == b.Tipo && a.Monto == b.Monto;
 
     public async Task<ConciliarMovimientosResponseDto> ConciliarMovimientosAsync(ConciliarMovimientosRequestDto request, int usuarioId, CancellationToken cancellationToken = default)
     {
