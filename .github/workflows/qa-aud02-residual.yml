@@ -1,0 +1,73 @@
+name: QA - AUD02 geometría residual de estados internos
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud02-residual.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  responsive:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PLAYWRIGHT_TEST_BASE_URL: http://127.0.0.1:4200
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock y continuidad exacta de AUD01
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD^)" = ece9b55f103345f5368c6afba3a6207babef0e76
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-aud02-residual.yml CHANGELOG_AI.md frontend/e2e/qa-aud02-residual.qa.ts frontend/playwright.qa-aud02.config.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162883489725 | jq -e '.run_id==52635307551 and .conclusion=="success"' >/dev/null
+          git diff --exit-code HEAD^ HEAD -- backend frontend/src
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Dependencias y Chromium local
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          if command -v google-chrome >/dev/null 2>&1; then
+            google-chrome --version
+            echo "QA_AUD02_CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          else
+            npx playwright install chromium
+          fi
+      - name: Ejecutar estados residuales en 16 resoluciones sin servidor de negocio
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm start -- --host 127.0.0.1 --port 4200 > "$RUNNER_TEMP/aud02-server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 120); do
+            if curl -fsS --max-time 2 "$PLAYWRIGHT_TEST_BASE_URL/login" >/dev/null 2>&1; then break; fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then cat "$RUNNER_TEMP/aud02-server.log"; exit 1; fi
+            sleep 1
+          done
+          curl -fsS --max-time 5 "$PLAYWRIGHT_TEST_BASE_URL/login" >/dev/null
+          npx playwright test --config playwright.qa-aud02.config.ts --retries=0 --fail-on-flaky-tests
+          echo QA_AUD02_RESIDUAL_GEOMETRY=PASS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud02-residual
+          path: |
+            frontend/test-results/aud02
+            frontend/test-results/aud02-junit.xml
+            ${{ runner.temp }}/aud02-server.log
+          if-no-files-found: warn
+          retention-days: 14

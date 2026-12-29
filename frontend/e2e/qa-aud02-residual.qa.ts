@@ -1,0 +1,201 @@
+import { test, expect, type Page, type Locator, type TestInfo } from '@playwright/test';
+import { writeFileSync } from 'node:fs';
+import { CAMPOS_TEMA } from '../src/app/core/models/tema-visual.model';
+import { RESPONSIVE_VIEWPORTS } from '../src/app/testing/qa-responsive-catalog';
+
+const front='http://127.0.0.1:4200',api='http://localhost:5005';
+if(process.env.CI!=='true'||process.env.GITHUB_REPOSITORY!=='solqaryn/Solqaryn'||process.env.GITHUB_REF!=='refs/heads/qa'||process.env.PLAYWRIGHT_TEST_BASE_URL!==front)throw Error('QA aislado exclusivamente');
+const ok=(data:unknown)=>({success:true,data,message:'OK',errors:[]});
+const pag=(items:unknown[])=>({items,total:items.length,pagina:1,tamano:25});
+const p100=(items:unknown[])=>({items,page:1,pageSize:100,totalCount:items.length,totalPages:items.length?1:0});
+const colores=Object.fromEntries(CAMPOS_TEMA.map(c=>[c.clave,'#0369a1']));
+const publica={id:1,revision:'qa',nombreVisibleSistema:'SOLQARYN QA',nombreComercial:'SOLQARYN QA',razonSocial:'QA',descripcionSistema:'QA',mensajeLogin:'QA',copyright:'QA',moneda:'HNL',zonaHoraria:'America/Tegucigalpa',formatoFecha:'dd/MM/yyyy',mostrarCopyright:true,usarAnioAutomaticoCopyright:true,encabezadoActivo:true,piePaginaActivo:true};
+const caps=['ConfiguracionPlataforma:Ver','ConfiguracionPlataforma:Crear','ConfiguracionPlataforma:Editar','ConfiguracionPlataforma:Activar','ConfiguracionPlataforma:Desactivar','RolesPlataforma:Ver'];
+const empresa=9;
+type Respuesta={status?:number,json:unknown};
+const fail:Respuesta={status:503,json:{success:false,message:'Consulta sintética no disponible',errors:[]}};
+const success=(data:unknown):Respuesta=>({json:ok(data)});
+const espera=()=>{let release:()=>void=()=>{};const pending=new Promise<void>(r=>{release=r;});return{pending,release}};
+type Fixture=(path:string,method:string)=>Promise<Respuesta|null>;
+
+async function entorno(page:Page,global:boolean,fixture:Fixture){
+ let forbidden=0;
+ await page.addInitScript(({global,empresa})=>{
+  if(location.origin!=='http://127.0.0.1:4200')return;
+  const claims=global?{id:1,sesionPlataforma:'true'}:{id:2,empresaEntrada:empresa};
+  localStorage.setItem('solqaryn_token','fixture.'+btoa(JSON.stringify(claims))+'.fixture');
+  localStorage.setItem('solqaryn_user',global?'qa_global':'qa_empresa');
+  localStorage.setItem('solqaryn_nombre_completo','Usuario QA sintético');
+  localStorage.setItem('solqaryn_rol','Administrador');
+  localStorage.setItem('solqaryn_expira_en','2099-12-31T23:59:59Z');
+  if(!global)localStorage.setItem('solqaryn_empresa_solicitada_id',String(empresa));
+ },{global,empresa});
+ await page.route('**/*',async route=>{
+  const req=route.request(),url=new URL(req.url()),path=url.pathname,m=req.method();
+  if(url.origin===front)return route.continue();
+  if(url.origin!==api)return route.abort();
+  if(!['GET','HEAD','OPTIONS'].includes(m)){
+    if(['/auth/actividad','/auth/renovar','/auth/seleccionar-empresa'].includes(path))return route.fulfill({json:ok({})});
+    forbidden++;return route.abort();
+  }
+  const custom=await fixture(path,m);if(custom)return route.fulfill(custom);
+  if(path==='/auth/plataforma/capacidades')return route.fulfill({json:ok(caps)});
+  if(path==='/empresa-configuracion/plataforma/capacidades')return route.fulfill({json:ok({ver:true,editar:true,crear:true,activar:true,desactivar:true})});
+  if(path==='/empresa-configuracion/publica'||path==='/empresa-configuracion')return route.fulfill({json:ok(publica)});
+  if(path==='/tema-visual'||path===`/tenant-context/${empresa}/tema`)return route.fulfill({json:ok(colores)});
+  if(path==='/automatizaciones/configuracion')return route.fulfill({json:ok({diasBorradorVentaAlerta:2,diasBorradorCompraAlerta:7,diasCargaPendienteAlerta:7,diasMovimientoFinancieroPendienteAlerta:7,limiteSugerencias:20,limiteAutocompletado:10,mostrarRecordatoriosDashboard:true,versionReglas:'M12.1',revision:'a1'})});
+  if(path===`/tenant-context/${empresa}`)return route.fulfill({json:ok({usuarioId:2,empresaId:empresa,rolId:1,rolNombre:'Administrador',esAdministrador:true,esRevisionPlataforma:false})});
+  if(path===`/tenant-context/${empresa}/identidad`)return route.fulfill({json:ok({empresaId:empresa,nombre:'Empresa QA'})});
+  if(path===`/permisos/mis-permisos/empresa/${empresa}`)return route.fulfill({json:ok({rol:'Administrador',esAdministrador:true,permisos:['Configuracion:Ver','ActivosFijos:Ver','MovimientosInventario:Ver','Compras:Ver','Ventas:Ver']})});
+  if(path===`/empresa-configuracion/tenant/${empresa}`)return route.fulfill({json:ok({empresaId:empresa,version:1,nombre:'Empresa QA',moneda:'HNL',zonaHoraria:'America/Tegucigalpa',impuestosJson:'{}',emisionJson:'{}',correoConfigurado:false,plantillasCorreo:[],identidadVisual:{tema:colores}})});
+  return route.fulfill({json:ok({})});
+ });
+ return ()=>expect(forbidden,'ninguna escritura real o simulada de negocio').toBe(0);
+}
+type Metric={case:string,width:number,result:unknown};
+async function geometry(page:Page,scope:Locator,name:string,metrics:Metric[],info:TestInfo){
+ for(const {width,height} of RESPONSIVE_VIEWPORTS){
+  await page.setViewportSize({width,height});
+  await expect(scope).toBeVisible();
+  const result=await scope.evaluate((el,w)=>{
+   const vp=document.documentElement.clientWidth,r=el.getBoundingClientRect();
+   const visible=(x:HTMLElement)=>{const b=x.getBoundingClientRect(),s=getComputedStyle(x);return b.width>0&&b.height>0&&s.display!=='none'&&s.visibility!=='hidden';};
+   const scrollParent=(x:HTMLElement)=>{let p=x.parentElement;while(p&&p!==el.parentElement){const s=getComputedStyle(p);if(['auto','scroll'].includes(s.overflowX)&&p.scrollWidth>p.clientWidth+2)return p;p=p.parentElement;}return null;};
+   const controls=Array.from(el.querySelectorAll<HTMLElement>('button,a,input,select,textarea,[role="button"],[role="switch"]')).filter(visible);
+   const outside=controls.flatMap(x=>{
+     const b=x.getBoundingClientRect(),sc=scrollParent(x);if(sc){const sb=sc.getBoundingClientRect();if(sb.left>=-2&&sb.right<=vp+2)return[];}
+     return b.left<-2||b.right>vp+2||b.left<r.left-2||b.right>r.right+2?[{label:x.getAttribute('aria-label')||x.tagName,left:Math.round(b.left),right:Math.round(b.right)}]:[];
+   });
+   const targets=w<=768?controls.flatMap(x=>{
+     if(!['BUTTON','A'].includes(x.tagName)||x.matches(':disabled')||x.getAttribute('aria-disabled')==='true')return[];
+     const bound=(x.querySelector<HTMLElement>('.mat-mdc-button-touch-target')??x).getBoundingClientRect();
+     return bound.width<36||bound.height<36?[{label:x.getAttribute('aria-label')||x.tagName,width:bound.width,height:bound.height}]:[];
+   }):[];
+   const critical=Array.from(el.querySelectorAll<HTMLElement>('[role="alert"],[role="status"],h1,h2,h3,.vacio,.error')).filter(visible);
+   const clipped=critical.flatMap(x=>{const s=getComputedStyle(x);return x.scrollWidth>x.clientWidth+2&&(['hidden','clip'].includes(s.overflowX)||s.textOverflow==='ellipsis')?[{text:(x.textContent||'').slice(0,80),sw:x.scrollWidth,cw:x.clientWidth}]:[];});
+   const body=document.body;const rootOverflow=Math.max(document.documentElement.scrollWidth,body?.scrollWidth??0)-vp;
+   const content=el.querySelector<HTMLElement>('mat-dialog-content');
+   const contentOverflow=content?content.scrollWidth-content.clientWidth:0;
+   return {viewport:vp,bounds:r.left>=-2&&r.right<=vp+2,rootOverflow,contentOverflow,outside,targets,clipped};
+  },width);
+  metrics.push({case:name,width,result});
+  expect.soft(result.bounds,`${name} ${width} bounds`).toBe(true);
+  expect.soft(result.rootOverflow,`${name} ${width} root`).toBeLessThanOrEqual(2);
+  expect.soft(result.contentOverflow,`${name} ${width} content`).toBeLessThanOrEqual(2);
+  expect.soft(result.outside,`${name} ${width} fuera`).toEqual([]);
+  expect.soft(result.targets,`${name} ${width} táctil`).toEqual([]);
+  expect.soft(result.clipped,`${name} ${width} recorte`).toEqual([]);
+  if(width===320||width===1280)await scope.screenshot({path:info.outputPath(name+'-'+width+'.png')});
+ }
+}
+async function notify(page:Page){
+ const alert=page.locator('app-alert-dialog');
+ if(await alert.isVisible().catch(()=>false)){
+   const close=alert.locator('button.app-alert__confirm');if(await close.isVisible().catch(()=>false))await close.click();
+   await expect(alert).toBeHidden();
+ }
+}
+async function afterError(page:Page,target:Locator){
+ await Promise.race([target.waitFor({state:'visible',timeout:15000}),page.locator('app-alert-dialog').waitFor({state:'visible',timeout:15000})]);
+ await notify(page);await expect(target).toBeVisible();
+}
+async function modal(page:Page){const d=page.locator('mat-dialog-container').last();await expect(d).toBeVisible();const id=await d.getAttribute('id');if(!id)throw Error('modal sin identidad');return page.locator('#'+id);}
+async function keyboard(scope:Locator,target:Locator){
+ await expect(target).toBeEnabled();
+ await target.focus();await expect(target).toBeFocused();
+ const visible=await target.evaluate(x=>x.matches(':focus-visible')||x.classList.contains('cdk-keyboard-focused'));
+ expect(visible,'foco accesible de teclado').toBe(true);
+ await target.press('Enter');
+}
+function save(info:TestInfo,metrics:Metric[]){writeFileSync(info.outputPath('geometry.json'),JSON.stringify(metrics,null,2));}
+
+test('AUD02 plataforma: carga, error, reintento y tabla en 16 anchos',async({page},info)=>{
+ test.setTimeout(180000);let mode:'empty'|'hold'|'data'='empty';const wait=espera(),metrics:Metric[]=[];
+ const finish=await entorno(page,true,async path=>{
+  if(path==='/roles/plataforma'){
+    if(mode==='hold'){await wait.pending;return fail;}
+    return success(mode==='data'?[{id:8,nombre:'Rol sintético con nombre extendido para verificar lectura y acciones',descripcion:'Descripción larga QA sin datos de negocio',cantidadUsuarios:0,cantidadPermisos:1,activo:true,esSistema:false,esAdministrador:false}]:[]);
+  }return null;
+ });
+ try{
+  await page.goto('/plataforma');await expect(page.getByRole('button',{name:'Roles y permisos',exact:true})).toBeEnabled();
+  mode='hold';await page.getByRole('button',{name:'Roles y permisos',exact:true}).click();const d=await modal(page);
+  await expect(d.getByText('Cargando información de plataforma')).toBeVisible();await geometry(page,d,'plataforma-carga',metrics,info);
+  wait.release();await afterError(page,d.getByRole('alert').first());
+  await geometry(page,d,'plataforma-error',metrics,info);
+  mode='data';await keyboard(d,d.getByRole('button',{name:'Reintentar consulta de plataforma',exact:true}));
+  await expect(d.getByText('Rol sintético con nombre extendido para verificar lectura y acciones')).toBeVisible();
+  await geometry(page,d,'plataforma-recuperacion',metrics,info);finish();
+ }finally{wait.release();save(info,metrics)}
+});
+
+const catalogos=[
+ {id:'documentos',button:'Catálogo documental',path:'/geografia/documentos/plataforma',retry:'Buscar reglas',empty:'Sin reglas para estos filtros.'},
+ {id:'telefonia',button:'Reglas telefónicas',path:'/geografia/telefonia/plataforma',retry:'Buscar',empty:'No hay reglas con estos filtros.'},
+ {id:'monedas',button:'Catálogo monetario',path:'/geografia/monedas/plataforma',retry:'Buscar',empty:'Sin especificaciones.'},
+ {id:'fiscal',button:'Perfiles fiscales regionales',path:'/geografia/perfiles-fiscales/plataforma',retry:'Actualizar perfiles',empty:'No hay perfiles registrados.'},
+ {id:'fx',button:'Tipos de cambio',path:'/geografia/tipos-cambio/plataforma',retry:'Actualizar tasas',empty:'Sin tasas registradas.'}
+];
+for(const c of catalogos)test(`AUD02 catálogo ${c.id}: carga, error y vacío en 16 anchos`,async({page},info)=>{
+ test.setTimeout(180000);let mode:'hold'|'empty'='hold';const wait=espera(),metrics:Metric[]=[];
+ const finish=await entorno(page,true,async path=>{if(path===c.path){if(mode==='hold'){await wait.pending;return fail;}return success(pag([]));}return null;});
+ try{
+  await page.goto('/plataforma/configuracion');await page.getByRole('button',{name:c.button,exact:true}).click();const d=await modal(page);
+  await expect(d.getByText('Procesando…',{exact:true})).toBeVisible();await geometry(page,d,c.id+'-carga',metrics,info);
+  wait.release();await afterError(page,d.getByRole('alert').first());
+  await geometry(page,d,c.id+'-error',metrics,info);
+  mode='empty';await keyboard(d,d.getByRole('button',{name:c.retry,exact:true}));
+  await expect(d.getByText(c.empty,{exact:true})).toBeVisible();await geometry(page,d,c.id+'-vacio',metrics,info);finish();
+ }finally{wait.release();save(info,metrics)}
+});
+
+test('AUD02 búsqueda geográfica: carga, error y ausencia confirmada',async({page},info)=>{
+ test.setTimeout(180000);let mode:'hold'|'empty'='hold';const wait=espera(),metrics:Metric[]=[];
+ const finish=await entorno(page,true,async path=>{
+  if(path==='/geografia/plataforma/paises')return success(pag([]));
+  if(path==='/geografia/plataforma/fuentes'){if(mode==='hold'){await wait.pending;return fail;}return success(pag([]));}
+  return null;
+ });
+ try{
+  await page.goto('/plataforma/configuracion');await page.getByRole('button',{name:'Abrir catálogo geográfico',exact:true}).click();const d=await modal(page);
+  await d.getByRole('button',{name:'Crear registro geográfico',exact:true}).click();
+  await expect(d.getByText('Consultando referencias…',{exact:true})).toBeVisible();await geometry(page,d,'geo-carga',metrics,info);
+  wait.release();await afterError(page,d.getByText('No se pudo consultar la referencia. Reintenta la búsqueda.',{exact:true}));
+  await geometry(page,d,'geo-error',metrics,info);
+  mode='empty';await keyboard(d,d.getByRole('button',{name:'Buscar referencias para el formulario',exact:true}));
+  await expect(d.getByText('No hay fuentes para la búsqueda.',{exact:true})).toBeVisible();await geometry(page,d,'geo-vacio',metrics,info);finish();
+ }finally{wait.release();save(info,metrics)}
+});
+
+test('AUD02 activos: carga, error y recuperación de listado patrimonial',async({page},info)=>{
+ test.setTimeout(180000);let mode:'hold'|'empty'='hold';const wait=espera(),metrics:Metric[]=[];
+ const finish=await entorno(page,false,async path=>{if(path===`/empresas/${empresa}/activos-fijos`){if(mode==='hold'){await wait.pending;return fail;}return success(p100([]));}return null});
+ try{
+  await page.goto('/activos-fijos');const d=page.locator('main.patrimonio');await expect(d.getByText('Cargando registros…',{exact:true})).toBeVisible();
+  await geometry(page,d,'activo-carga',metrics,info);wait.release();await expect(d.getByRole('alert')).toBeVisible();await geometry(page,d,'activo-error',metrics,info);
+  mode='empty';await keyboard(d,d.getByRole('button',{name:'Actualizar listado',exact:true}));
+  await expect(d.getByText('No hay activos registrados para esta consulta.',{exact:true})).toBeVisible();await geometry(page,d,'activo-vacio',metrics,info);finish();
+ }finally{wait.release();save(info,metrics)}
+});
+
+for(const serie of [false,true])test(`AUD02 expediente ${serie?'serie':'lote'}: carga, error y vacío confirmado`,async({page},info)=>{
+ test.setTimeout(180000);let mode:'hold'|'empty'='hold';const wait=espera(),metrics:Metric[]=[];
+ const finish=await entorno(page,false,async path=>{
+  if(path==='/trazabilidad-inventario/variantes/7/configuracion')return success({productoVarianteId:7,controlaLote:true,controlaNumeroSerie:true,controlaFechaVencimiento:false,diasAlertaVencimiento:null});
+  if(path==='/trazabilidad-inventario/lotes')return success(p100([{id:11,productoVarianteId:7,codigo:'QA-Lote-Interno-Largo-Prueba-Sintetica',activo:true,fechaFabricacion:null,fechaVencimiento:null}]));
+  if(path==='/trazabilidad-inventario/series')return success(p100([{id:12,productoVarianteId:7,loteInventarioId:11,numeroSerie:'QA-Serie-Larga-Sintetica',estado:1}]));
+  const exp=`/trazabilidad-inventario/variantes/7/${serie?'series/12':'lotes/11'}/expediente/empresas/${empresa}`;
+  if(path===exp){if(mode==='hold'){await wait.pending;return fail;}return success({...(serie?{serieId:12,loteId:11,serieVisible:'•••• 1234',estado:1}:{}),eventos:[],evidencias:[],puedeAnexar:false,puedeRetirar:false,siguienteDesdeEvento:null});}
+  return null;
+ });
+ const key=serie?'serie':'lote';
+ try{
+  await page.goto('/inventario/trazabilidad/7');
+  await page.getByRole('button',{name:serie?'Abrir expediente privado de unidad':'Abrir expediente privado de lote',exact:true}).click();
+  const d=page.locator(serie?'app-serie-expediente section.expediente':'app-lote-expediente section.expediente');
+  await expect(d.getByText('Consultando eventos acreditados…',{exact:true})).toBeVisible();await geometry(page,d,key+'-carga',metrics,info);
+  wait.release();await expect(d.getByRole('alert')).toBeVisible();await geometry(page,d,key+'-error',metrics,info);
+  mode='empty';await keyboard(d,d.getByRole('button',{name:'Actualizar expediente',exact:true}));
+  await expect(d.getByText(/No hay eventos de custodia acreditados/)).toBeVisible();await geometry(page,d,key+'-vacio',metrics,info);finish();
+ }finally{wait.release();save(info,metrics)}
+});

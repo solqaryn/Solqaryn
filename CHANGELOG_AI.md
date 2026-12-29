@@ -1,3 +1,7 @@
+## QA AUD-02 — inicio de responsive residual
+
+- V96 63/83, AUD01 gate técnico exacto 52635307551 verde. Se incorporan diez recorridos Chromium con respuestas sintéticas en localhost (modal plataforma, cinco catálogos, búsqueda geográfica, activos y expedientes lote/serie), estados carga, error, recuperación y ausencia, 16 viewport oficiales, clipping, límites, objetivos táctiles y teclado. No se repiten las 150 rutas acreditadas ni se cambia aplicación o DB; pendiente comprobar geometría, remediar fallos causales y acreditar zoom.
+
 ## QA AUD-01 — cierre técnico de estados residuales
 
 - [Acta AUD01](docs/evidencias/QA_AUD_01_ACTA_CIERRE_2026-12-29.md), [conciliación](docs/evidencias/QA_AUD_01_CONCILIACION_RESIDUAL_2026-12-29.json) y [auditoría](docs/evidencias/QA_AUD_01_AUDITORIA_FINAL_2026-12-29.json). 150 rutas históricas preservadas; 35 componentes agregados, 132 modificados, uno huérfano retirado; 50 fuentes y cinco ZIP exactos. Trece casos causales corregidos, registro 11/11 y panel 36/36. Vercel administrativo QA 482738f5 READY, sin cambio backend/portal público/DB/producción. Corrida LIVE adicional 52634546022 FAILURE por 401 de cuenta histórica, preflight y negativa anónima PASS; acceso autenticado pendiente AUD-11 explícito, no se declara verde. Cierre sólo de alcance técnico AUD-01; al aprobar gate, 63/83, nueve diferidos, siguiente AUD-02.
