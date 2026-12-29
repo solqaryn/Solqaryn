@@ -1,3 +1,6 @@
+## 2026-12-29 HN — QA PHY08 recuperación estricta de pruebas
+- MySQL dirigido 52557627375 aprobado 17/17. Frontend 52557627493/job162616169325 aprobado. Backend estricto falló por EF1002 en DROP TRIGGER de fixture aislado; sustituir con identificador literal acreditado, añadir test de SHA exacto DDL del ensayo. No cambia runtime ni se repite frontend. Recuperación causal pendiente.
+
 ## 2026-12-29 HN — QA PHY08 clasificación original de categoría (candidato)
 - Conserva historial comercial P14. Nuevo dato nullable de origen por línea, sin backfill, captura física y validación de propietario, 18 fuentes, tres modos de consulta, UI y respaldo tenant. CI, restauración exacta y verificación viva pendientes. PHY07 certificado, V83 56/83. Sin producción ni otros entornos.
 

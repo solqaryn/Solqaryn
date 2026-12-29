@@ -192,7 +192,8 @@ public sealed class HistorialComercialMySqlTests
                     await db.SaveChangesAsync();return compra.Id;
                 }
                 // DDL only in this disposable database to simulate insertion before PHY08.
-                await db.Database.ExecuteSqlRawAsync($"DROP TRIGGER TR_QAHC_{numero:00}_BI");
+                Assert.Equal(7,numero);
+                await db.Database.ExecuteSqlRawAsync("DROP TRIGGER TR_QAHC_07_BI");
                 var legado=await NuevaCompra("HC-LEGADO");
                 await db.Database.ExecuteSqlRawAsync(QaHistorialCategoriaPhysicalContract.Sentencias().Single(x=>x.StartsWith($"CREATE TRIGGER `TR_QAHC_{numero:00}_BI`")));
                 prod.CategoriaId=nuevaCategoria.Id;await db.SaveChangesAsync();

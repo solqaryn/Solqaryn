@@ -57,6 +57,16 @@ public sealed class HistorialComercialTests
         Assert.All(resultado.Fuentes, f => Assert.Equal(ModuloSistema.Compras, f.Modulo));
     }
 
+    [Fact]
+    public void SqlFisicoExactoDelEnsayo()
+    {
+        var ddl = Solqaryn.Infrastructure.Persistence.QaHistorialCategoriaPhysicalContract.Sentencias();
+        Assert.Equal(54,ddl.Count);
+        var sql = string.Join(";\n",ddl)+";\nINSERT INTO __EFMigrationsHistory (MigrationId,ProductVersion) VALUES ('20261229155000_QaHistorialCategoria','10.0.12');\n";
+        var sha=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(sql))).ToLowerInvariant();
+        Assert.Equal("9616aafa5b03caeb20ccaf5ea4587a5088127af1789151b90865d5feb63346b2",sha);
+    }
+
     [Theory]
     [InlineData("categorias","compras","origen",true)]
     [InlineData("categorias","compras","no-determinable",true)]
