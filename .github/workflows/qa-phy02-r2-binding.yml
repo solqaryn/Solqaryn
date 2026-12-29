@@ -14,14 +14,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - name: Alcance y diagnóstico exacto del 503
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 3e75aaf2bccc6ed6447090999f72d6ac0ab63cb7
+          test "$(git rev-parse HEAD^)" = 249c14fe2ea0436fb6513b3c80a168bf04dc4b3e
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-phy02-r2-binding.yml
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
           gh api repos/solqaryn/Solqaryn/actions/jobs/162162074595 | jq -e '.run_id==52422621354 and .conclusion=="failure"' >/dev/null
