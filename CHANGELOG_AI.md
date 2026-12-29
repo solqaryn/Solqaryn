@@ -1,3 +1,7 @@
+## QA AUD-01 — inventario residual de estados y modales
+
+- Se inicia inventario exacto de rutas, componentes, templates externos y pruebas existentes para separar brechas reales de cobertura previa. Se localiza referencia fuente ProductoVarianteTrazabilidadComponent y posible template ausente; no se retira hasta demostrar orfandad. Sin cambio runtime, no certificado.
+
 ## QA INT-06 — consolidación exacta de nueve canales externos
 
 - [Acta INT06](docs/evidencias/QA_INT_06_ACTA_CIERRE_2026-12-29.md), [auditoría](docs/evidencias/QA_INT_06_AUDITORIA_2026-12-29.json), inventario 52628468155: 14 fuentes por hash y revisión GitHub QA de nombres de secretos, no valores. Nueve canales con decisión explícita; se certifica consolidación, no proveedor diferido. AUTH09/QA LIVE y passphrase conservados por dependencias QA; sin credenciales temporales de integraciones nuevas. Al cierre 62/83, nueve diferidos, siguiente AUD-01 tras gate/readback. Sin cambio de runtime ni producción.

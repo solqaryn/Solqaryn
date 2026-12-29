@@ -1,0 +1,79 @@
+name: QA - AUD01 inventario residual de estados y modales
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud01-inventario-residual.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inventario:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identidad y alcance exacto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD^)" = 157db10c4004ddf226a4c9e766c6102d0a2e19e0
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- frontend backend
+          diff -u <(printf '%s\n' CHANGELOG_AI.md .github/workflows/qa-aud01-inventario-residual.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162862078255 | jq -e '.run_id==52628939764 and .conclusion=="success"' >/dev/null
+      - name: Identificar fuentes, templates y pruebas por ruta/feature sin declarar cobertura
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/aud01"
+          python3 - <<'PY'
+          import json,os,pathlib,re,subprocess
+          root=pathlib.Path.cwd()
+          files=subprocess.check_output(['git','ls-files'],text=True).splitlines(); fs=set(files)
+          def read(p):return pathlib.Path(p).read_text(encoding='utf-8')
+          routes=[p for p in files if p.startswith('frontend/src/') and (p.endswith('.routes.ts') or p.endswith('-route.ts'))]
+          registry=[p for p in files if (p.startswith('frontend/') or p.startswith('.github/qa/')) and re.search(r'route|ruta',pathlib.Path(p).name,re.I) and re.search(r'qa|manifest|matrix|matriz|registry|ui01|inventario',p,re.I)]
+          evidence=[p for p in files if p.startswith('docs/') and re.search(r'UX[_-]01|QA[_-]UI[_-]?01|QA[_-]UI01|MATRIZ.*RUTA|RUTA.*MATRIZ',p,re.I)]
+          evidence_final=[p for p in evidence if re.search(r'cierre|final|global|matriz|residual|completo|150|acta',p,re.I)]
+          specs=[p for p in files if p.startswith(('frontend/','.github/qa/')) and (re.search(r'\.(spec|test)\.[cm]?[jt]sx?$',p) or re.search(r'playwright|e2e|qa-ui01|qa-phy|qa-auth|qa-vis|qa-com|qa-geo',p,re.I))]
+          components=[p for p in files if p.startswith('frontend/src/') and p.endswith('.component.ts')]
+          missing=[]; templates=[]; residual=[]
+          targets=re.compile(r'auth|login|recuperacion|identidad|storefront|publicacion|empresa|configuracion|geo|moneda|fiscal|vitrina|campana|catalogo|producto|lote|serie|caja|activo.fijo|historial|ubicacion|respaldo|galeria',re.I)
+          for p in components:
+              content=read(p)
+              for t in re.findall(r'templateUrl\s*:\s*[\'\"]([^\'\"]+)[\'\"]',content):
+                  rel=(root/p).parent.joinpath(t).resolve().relative_to(root).as_posix()
+                  templates.append((p,rel))
+                  if rel not in fs:missing.append({'component':p,'template':rel})
+              if targets.search(p):
+                  stem=pathlib.Path(p).stem.replace('.component','')
+                  direct=[s for s in specs if stem in pathlib.Path(s).name]
+                  residual.append({'component':p,'specs_por_nombre':direct,'tiene_modal':bool(re.search(r'MatDialog|dialog\.open|DialogRef|dialogRef',content)),'tiene_template_externo': 'templateUrl' in content})
+          orphan='frontend/src/app/features/productos/producto-variante-trazabilidad.component.ts'
+          hits={}
+          for key in ['ProductoVarianteTrazabilidadComponent','app-producto-variante-trazabilidad','producto-variante-trazabilidad.component']:
+              proc=subprocess.run(['git','grep','-l','-F',key,'--','frontend/src','frontend/e2e','frontend/tests','frontend/scripts','.github/qa'],text=True,capture_output=True)
+              assert proc.returncode in (0,1)
+              hits[key]=proc.stdout.splitlines()
+          result={'routes_sources':routes,'route_registry_files':registry,'evidence_candidates':evidence_final,'component_count':len(components),'templates_count':len(templates),'missing_templates':missing,'orphan_source':orphan,'orphan_found':orphan in fs,'orphan_references':hits,'target_components':residual,'qa_spec_paths':specs,'qualification':'Presencia de archivo o spec no acredita estado; cruzar con ejecución y prueba causal.'}
+          path=pathlib.Path(os.environ['RUNNER_TEMP'],'aud01','inventario.json');path.write_text(json.dumps(result,indent=2,ensure_ascii=False))
+          print('QA_AUD01_ROUTES_SOURCE_FILES',routes)
+          print('QA_AUD01_REGISTRY_CANDIDATES',registry[:70])
+          print('QA_AUD01_EVIDENCE_CANDIDATES',evidence_final[:100])
+          print('QA_AUD01_COMPONENTS',len(components),'templates',len(templates),'missing',missing,'specs',len(specs),'targets',len(residual))
+          print('QA_AUD01_ORPHAN_REFERENCES',hits)
+          print('QA_AUD01_INVENTARIO_DESCUBRIMIENTO=PASS no_certifica_estados=YES')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud01-inventario-residual
+          path: ${{ runner.temp }}/aud01/inventario.json
+          if-no-files-found: warn
+          retention-days: 14
