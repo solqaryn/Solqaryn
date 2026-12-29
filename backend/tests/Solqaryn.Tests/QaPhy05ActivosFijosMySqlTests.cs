@@ -7,10 +7,12 @@ using MySql.EntityFrameworkCore.Extensions;
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.Interfaces;
+using Solqaryn.Application.Services;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Domain.Enums;
 using Solqaryn.Infrastructure.Persistence;
 using Solqaryn.Infrastructure.Repositories;
+using Solqaryn.Infrastructure.Services;
 using Xunit;
 
 namespace Solqaryn.Tests;
@@ -63,13 +65,20 @@ public sealed class QaPhy05ActivosFijosMySqlTests
             await using var adb=new AppDbContext(opt,httpContextAccessor:Http(a.Empresa));
             await using var bdb=new AppDbContext(opt,httpContextAccessor:Http(b.Empresa));
             Assert.Equal(a.Empresa,adb.AuthorizedEmpresaId);Assert.Equal(b.Empresa,bdb.AuthorizedEmpresaId);
-            var dinero=new Mock<IMonedaBaseService>();
-            dinero.Setup(x=>x.ResolverEmpresaAsync(a.Empresa,It.IsAny<CancellationToken>())).ReturnsAsync(new MonedaBaseResumenDto(null,null,"HNL","L",2,true));
-            dinero.Setup(x=>x.ResolverEmpresaAsync(b.Empresa,It.IsAny<CancellationToken>())).ReturnsAsync(new MonedaBaseResumenDto(null,null,"USD","$",2,true));
-            var ar=new ActivoFijoRepository(adb,dinero.Object,TimeProvider.System);var br=new ActivoFijoRepository(bdb,dinero.Object,TimeProvider.System);
+            // Cualquier acceso a permisos o configuración interactiva falla en este entorno.
+            // La resolución patrimonial debe usar exclusivamente la referencia del tenant autorizado.
+            static IMonedaBaseService Dinero(AppDbContext db)=>new MonedaBaseService(db,
+                new Mock<ICurrentUserService>(MockBehavior.Strict).Object,
+                new Mock<IUsuarioScopeService>(MockBehavior.Strict).Object,
+                new Mock<IPermisoService>(MockBehavior.Strict).Object);
+            var ar=new ActivoFijoRepository(adb,Dinero(adb),TimeProvider.System);
+            var br=new ActivoFijoRepository(bdb,Dinero(bdb),TimeProvider.System);
             int audit=0;Task AT(TipoActivoFijoDto? _,TipoActivoFijoDto n){Assert.True(n.Id>0);audit++;return Task.CompletedTask;}
             Task AA(ActivoFijoDto? _,ActivoFijoDto n){Assert.True(n.Id>0);audit++;return Task.CompletedTask;}
             var ct=CancellationToken.None;
+            Assert.Equal("HNL",(await ar.OpcionesAsync(a.Empresa,ct)).Moneda);
+            Assert.Equal("USD",(await br.OpcionesAsync(b.Empresa,ct)).Moneda);
+            await Assert.ThrowsAsync<ForbiddenAccessException>(()=>ar.OpcionesAsync(b.Empresa,ct));
             await QaActivoFijoPhysicalContract.VerificarAsync(adb);
             var ta=await ar.GuardarTipoAsync(a.Empresa,null,new("VEH","Flota propia",1,true,true,0),Auth,AT,ct);
             var tb=await br.GuardarTipoAsync(b.Empresa,null,new("VEH","Flota propia",1,true,true,0),Auth,AT,ct);

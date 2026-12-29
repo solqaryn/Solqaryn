@@ -115,7 +115,17 @@ public sealed class ActivoFijoRepository(AppDbContext db,IMonedaBaseService mone
         var alm=await Query("SELECT a.Id,a.Nombre,a.SucursalId FROM Almacenes a JOIN Sucursales s ON s.Id=a.SucursalId WHERE s.EmpresaId=@e AND s.Activa=1 AND s.Eliminado=0 AND a.Activo=1 AND a.Eliminado=0 ORDER BY a.Nombre,a.Id LIMIT 50",r=>new OpcionActivoFijoDto(I(r,0),S(r,1),I(r,2)),ct,("@e",e));
         var ubi=await Query("SELECT u.Id,u.Nombre,u.AlmacenId FROM UbicacionesAlmacen u JOIN Almacenes a ON a.Id=u.AlmacenId JOIN Sucursales s ON s.Id=a.SucursalId WHERE s.EmpresaId=@e AND s.Activa=1 AND s.Eliminado=0 AND a.Activo=1 AND a.Eliminado=0 AND u.Activa=1 AND u.Eliminado=0 ORDER BY u.Nombre,u.Id LIMIT 50",r=>new OpcionActivoFijoDto(I(r,0),S(r,1),I(r,2)),ct,("@e",e));
         var cus=await Query("SELECT u.Id,u.NombreCompleto FROM Usuarios u JOIN UsuarioEmpresas m ON m.UsuarioId=u.Id WHERE m.EmpresaId=@e AND m.Activa=1 AND u.Activo=1 AND u.Eliminado=0 AND u.Bloqueado=0 ORDER BY u.NombreCompleto,u.Id LIMIT 50",r=>new OpcionActivoFijoDto(I(r,0),S(r,1)),ct,("@e",e));
-        return new(suc,alm,ubi,cus,(await monedas.ResolverEmpresaAsync(e,ct)).Codigo);
+        return new(suc,alm,ubi,cus,await MonedaPatrimonialAsync(e,ct));
+    }
+    // La moneda es un dato operacional de la empresa ya autorizada por patrimonio;
+    // no concede lectura del módulo Configuración ni permite resolver otra empresa.
+    private async Task<string> MonedaPatrimonialAsync(int e,CancellationToken ct)
+    {
+        Scope(e);
+        var filas=await Query("SELECT PaisMonedaBaseId,MonedaEspecificacionId,Moneda FROM ConfigEmpresas WHERE EmpresaId=@e",r=>(Pais:NI(r,0),Especificacion:NI(r,1),Codigo:S(r,2)),ct,("@e",e));
+        if(filas.Count!=1)throw new ResourceNotFoundException("La empresa no tiene configuración monetaria.");
+        var f=filas.Single();
+        return (await monedas.ResumenReferenciaAsync(f.Pais,f.Especificacion,f.Codigo,ct)).Codigo;
     }
     private async Task<T> Mutar<T>(int e,Func<CancellationToken,Task> autorizar,Func<Task<T>> f,CancellationToken ct)
     {
@@ -190,7 +200,7 @@ public sealed class ActivoFijoRepository(AppDbContext db,IMonedaBaseService mone
                     throw new BusinessRuleException("La identidad y adquisición del activo con historial son inmutables.");
             }
             var t=await Tipo(e,d.TipoId,ct)??throw new BusinessRuleException("Categoría no disponible.");
-            var moneda=previo?.Moneda??(await monedas.ResolverEmpresaAsync(e,ct)).Codigo;
+            var moneda=previo?.Moneda??(await MonedaPatrimonialAsync(e,ct));
             await ValidarRelaciones(e,d,t,moneda,ct);
             if(id is null){Uno(await Exec("""
                 INSERT INTO ActivosFijos(EmpresaId,TipoId,Codigo,Nombre,Serie,Placa,FechaAdquisicion,ValorAdquisicion,Moneda,Condicion,SucursalId,AlmacenId,UbicacionAlmacenId,CustodioUsuarioId,GarantiaHasta,CompraId,ReferenciaOrigen,Descripcion,Activo,Version,FechaCreacion,FechaActualizacion)

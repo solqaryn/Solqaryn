@@ -11,3 +11,7 @@ Dominio, autoridad, concurrencia/replay/negativas A/B, integridad DDL MySQL, mat
 
 ## Corrección de integridad en CI aislada
 La primera prueba MySQL rechazó la asignación legítima por la comparación física de valores serializados. La vinculación tipada del evento a nueva sucursal/almacén/ubicación/custodio y proyección física reemplaza la extracción de campos de JSON; preserva ambos snapshots y añade FKs propietarias y checks. La ficha y proyección deben coincidir exactamente con el evento inmutable, sin relajar seguridad. Nueva prueba dirigida de la causa, respaldo y la reconstrucción histórica del índice V8 sólo en MySQL descartable.
+
+## Recuperación de autorización monetaria en QA
+
+El alta y las opciones patrimoniales resuelven únicamente la referencia monetaria ya autorizada del tenant, mediante consulta parametrizada a ConfigEmpresas y resolución canónica del catálogo, sin requerir autorización de lectura del módulo Configuración ni exponer sus otros datos. No se modifica el permiso de Configuración ni se asignan nuevos permisos. Se conserva el rechazo de otra empresa y de una referencia monetaria incompleta o inexistente. Las pruebas de MySQL de PHY05/PHY06 usan la implementación real con dependencias de autorización estrictas; validan HNL, USD y rechazo cruzado.
