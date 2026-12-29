@@ -25,11 +25,13 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/qa
-          test "$(git rev-parse HEAD^)" = 86e14d080f50b3b61a0869ef2b77f436fd2f692b
+          test "$(git rev-parse HEAD^)" = b459dd7d6e0cee6d35a7da7eb2d7b09641aedf99
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          diff -u <(printf '%s\n' .github/workflows/qa-aud02-native.yml .github/qa/aud02-native-zoom.py CHANGELOG_AI.md frontend/e2e/qa-aud02-residual.qa.ts frontend/playwright.qa-aud02-native.config.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          diff -u <(printf '%s\n' .github/workflows/qa-aud02-native.yml .github/workflows/qa-aud02-residual.yml CHANGELOG_AI.md frontend/e2e/qa-aud02-residual.qa.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
           gh api repos/solqaryn/Solqaryn/actions/jobs/162883489725 | jq -e '.run_id==52635307551 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162889304539 | jq -e '.run_id==52637045953 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162891895928 | jq -e '.run_id==52637843172 and .conclusion=="failure"' >/dev/null
           git diff --exit-code HEAD^ HEAD -- backend frontend/src
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -67,7 +69,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: qa-aud02-native
+          name: qa-aud02-native-recovery
           path: |
             frontend/test-results/aud02-native
             frontend/test-results/aud02-native-junit.xml

@@ -24,11 +24,32 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/qa
-          test "$(git rev-parse HEAD^)" = ece9b55f103345f5368c6afba3a6207babef0e76
+          test "$(git rev-parse HEAD^)" = b459dd7d6e0cee6d35a7da7eb2d7b09641aedf99
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          diff -u <(printf '%s\n' .github/workflows/qa-aud02-residual.yml CHANGELOG_AI.md frontend/e2e/qa-aud02-residual.qa.ts frontend/playwright.qa-aud02.config.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          diff -u <(printf '%s\n' .github/workflows/qa-aud02-native.yml .github/workflows/qa-aud02-residual.yml CHANGELOG_AI.md frontend/e2e/qa-aud02-residual.qa.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
           gh api repos/solqaryn/Solqaryn/actions/jobs/162883489725 | jq -e '.run_id==52635307551 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162889304539 | jq -e '.run_id==52637045953 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162891895928 | jq -e '.run_id==52637843172 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18192184944/zip > "$RUNNER_TEMP/aud02-residual-original.zip"
+          echo "6dfb4c65f18b1bc361a5cd97d8078a55434269237a0a661c7550651a4f96524e  $RUNNER_TEMP/aud02-residual-original.zip" | sha256sum -c -
+          python3 - "$RUNNER_TEMP/aud02-residual-original.zip" <<'PY'
+          import json,sys,zipfile,xml.etree.ElementTree as ET
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              junit=[p for p in z.namelist() if p.endswith('/aud02-junit.xml')]
+              assert len(junit)==1
+              root=ET.fromstring(z.read(junit[0]))
+              cases=[c for c in root.iter('testcase') if 'AUD02 activos:' in c.attrib.get('name','')]
+              assert len(cases)==1 and not list(cases[0].iter('failure')) and not list(cases[0].iter('error')) and not list(cases[0].iter('skipped'))
+              all_metrics=[]
+              for p in z.namelist():
+                  if p.endswith('/geometry.json'): all_metrics.extend(json.loads(z.read(p)))
+              activos=[m for m in all_metrics if m['case'].startswith('activo-')]
+              assert len(activos)==48 and len({(m['case'],m['width']) for m in activos})==48
+              for m in activos:
+                  r=m['result'];assert r['bounds'] and r['rootOverflow']<=2 and r['contentOverflow']<=2 and not r['outside'] and not r['targets'] and not r['clipped']
+              print('AUD02_ACTIVOS_PRESERVED=48')
+          PY
           git diff --exit-code HEAD^ HEAD -- backend frontend/src
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -59,12 +80,12 @@ jobs:
             sleep 1
           done
           curl -fsS --max-time 5 "$PLAYWRIGHT_TEST_BASE_URL/login" >/dev/null
-          npx playwright test --config playwright.qa-aud02.config.ts --retries=0 --fail-on-flaky-tests
+          npx playwright test --config playwright.qa-aud02.config.ts --grep-invert 'AUD02 activos:' --retries=0 --fail-on-flaky-tests
           echo QA_AUD02_RESIDUAL_GEOMETRY=PASS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: qa-aud02-residual
+          name: qa-aud02-residual-recovery
           path: |
             frontend/test-results/aud02
             frontend/test-results/aud02-junit.xml

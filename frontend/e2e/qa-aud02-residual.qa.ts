@@ -101,11 +101,25 @@ async function afterError(page:Page,target:Locator){
 }
 async function modal(page:Page){const d=page.locator('mat-dialog-container').last();await expect(d).toBeVisible();const id=await d.getAttribute('id');if(!id)throw Error('modal sin identidad');return page.locator('#'+id);}
 async function keyboard(scope:Locator,target:Locator){
+ // Tab, not programmatic focus: preserve the browser's keyboard input modality.
+ await tabTo(scope.page(),target);
+ await scope.page().keyboard.press('Enter');
+}
+async function abrirCatalogoVisible(page:Page,target:Locator){
  await expect(target).toBeEnabled();
- await target.focus();await expect(target).toBeFocused();
- const visible=await target.evaluate(x=>x.matches(':focus-visible')||x.classList.contains('cdk-keyboard-focused'));
- expect(visible,'foco accesible de teclado').toBe(true);
- await target.press('Enter');
+ // Wait for router focus management before the user's scroll and click.
+ await expect(page.locator('#main-content')).toBeFocused();
+ await target.evaluate(x=>x.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
+ const probe=await target.evaluate(x=>{
+  const r=x.getBoundingClientRect(),scrolls=[];let p=x.parentElement;
+  while(p){const s=getComputedStyle(p);if(p.scrollHeight>p.clientHeight+2)scrolls.push({tag:p.tagName,class:p.className,overflowY:s.overflowY,scrollTop:p.scrollTop,client:p.clientHeight,total:p.scrollHeight});p=p.parentElement;}
+  const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+  return {rect:{left:r.left,right:r.right,top:r.top,bottom:r.bottom},viewport:{w:innerWidth,h:innerHeight},scrolls,inside:r.top>=-1&&r.left>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1,uncovered:!!hit&&(hit===x||x.contains(hit))};
+ });
+ console.log('AUD02_CATALOG_TRIGGER',JSON.stringify(probe));
+ expect(probe.inside,'el botón puede alcanzarse con desplazamiento normal').toBe(true);
+ expect(probe.uncovered,'el botón no está cubierto').toBe(true);
+ await target.click({timeout:10000});
 }
 function save(info:TestInfo,metrics:Metric[]){writeFileSync(info.outputPath('geometry.json'),JSON.stringify(metrics,null,2));}
 
@@ -140,7 +154,7 @@ for(const c of catalogos)test(`AUD02 catálogo ${c.id}: carga, error y vacío en
  test.setTimeout(180000);let mode:'hold'|'empty'='hold';const wait=espera(),metrics:Metric[]=[];
  const finish=await entorno(page,true,async path=>{if(path===c.path){if(mode==='hold'){await wait.pending;return fail;}return success(pag([]));}return null;});
  try{
-  await page.goto('/plataforma/configuracion');await page.getByRole('button',{name:c.button,exact:true}).click();const d=await modal(page);
+  await page.goto('/plataforma/configuracion');await abrirCatalogoVisible(page,page.getByRole('button',{name:c.button,exact:true}));const d=await modal(page);
   await expect(d.getByText('Procesando…',{exact:true})).toBeVisible();await geometry(page,d,c.id+'-carga',metrics,info);
   wait.release();await afterError(page,d.getByRole('alert').first());
   await geometry(page,d,c.id+'-error',metrics,info);
@@ -157,7 +171,7 @@ test('AUD02 búsqueda geográfica: carga, error y ausencia confirmada',async({pa
   return null;
  });
  try{
-  await page.goto('/plataforma/configuracion');await page.getByRole('button',{name:'Abrir catálogo geográfico',exact:true}).click();const d=await modal(page);
+  await page.goto('/plataforma/configuracion');await abrirCatalogoVisible(page,page.getByRole('button',{name:'Abrir catálogo geográfico',exact:true}));const d=await modal(page);
   await d.getByRole('button',{name:'Crear registro geográfico',exact:true}).click();
   await expect(d.getByText('Consultando referencias…',{exact:true})).toBeVisible();await geometry(page,d,'geo-carga',metrics,info);
   wait.release();await afterError(page,d.getByText('No se pudo consultar la referencia. Reintenta la búsqueda.',{exact:true}));
@@ -206,8 +220,9 @@ async function nativeZoom(page:Page,steps:number,info:TestInfo,name:string){
  const before=await page.evaluate(()=>({dpr:devicePixelRatio,w:innerWidth,h:innerHeight,outerW:outerWidth,outerH:outerHeight}));
  const {execFileSync}=await import('node:child_process');
  execFileSync('python3',['../.github/qa/aud02-native-zoom.py',String(steps)],{stdio:'inherit'});
- await expect.poll(()=>page.evaluate(()=>devicePixelRatio/before.dpr),{timeout:12000}).toBeCloseTo(2,2);
+ await expect.poll(()=>page.evaluate(dpr=>devicePixelRatio/dpr,before.dpr),{timeout:12000}).toBeCloseTo(2,2);
  const after=await page.evaluate(()=>({dpr:devicePixelRatio,w:innerWidth,h:innerHeight,outerW:outerWidth,outerH:outerHeight}));
+ console.log('AUD02_NATIVE_ZOOM',JSON.stringify({before,after}));
  expect(after.w).toBeLessThanOrEqual(Math.ceil(before.w/2)+2);
  expect(after.w).toBeGreaterThanOrEqual(Math.floor(before.w/2)-2);
  expect(after.outerW).toBe(before.outerW);

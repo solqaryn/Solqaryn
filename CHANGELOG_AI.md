@@ -1,3 +1,7 @@
+## QA AUD-02 — recuperación de arneses y accesos a catálogos
+
+- Geometría original 52637045953: Activos Fijos 1 caso y 48 combinaciones aprobadas; seis entradas a catálogos quedaron fuera del viewport, tres casos no acreditaron el foco por modalidad programática. El runner de zoom 52637843172 falló al referenciar una variable Node dentro del contexto navegador; no hubo acreditación. Se conserva el resultado verde mediante ZIP exacto, se reintentan sólo nueve casos incompletos más dos de zoom, con desplazamiento normal comprobado, Tab real, límites de espera y diagnóstico de geometría. No se modifican tolerancias ni productos; certificación pendiente.
+
 ## QA AUD-02 — zoom nativo y navegación real de teclado
 
 - Se agregan dos recorridos independientes de roles y catálogo geográfico con Chrome en X11; cinco incrementos por teclado real hasta 200%, comprobación de DPR y ancho lógico, Tab/Shift+Tab, foco sin ocultamiento, Escape conforme al contrato de modal, cierre/cancelación y retorno de foco. Sin escrituras ni cambio de producto, DB o runtime. El barrido original está en ejecución 52637045953; ninguno se declara aprobado todavía.
