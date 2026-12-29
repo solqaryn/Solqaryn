@@ -1,3 +1,7 @@
+## QA INT-06 — inventario de conciliación y credenciales de prueba
+
+- Se inicia auditoría sólo QA de los nueve canales y decisiones, hashes de actas y referencias de secretos por nombre. GitHub Environment QA 5 secretos / 2 variables, protección exclusiva qa; credenciales AUTH09 históricas requieren cotejo de dependencia, no se leen valores ni se retiran credenciales operativas. No certifica aún cierre INT-06; cero proveedor externo, cambios de runtime y compras.
+
 ## QA FUT-01 — candidato sandbox aprobado en CI y diferimiento externo
 
 - [Acta FUT01](docs/evidencias/QA_FUT_01_ACTA_DIFERIDO_2026-12-29.md) y [auditoría](docs/evidencias/QA_FUT_01_AUDITORIA_2026-12-29.json): 47 unitarias + 1 MySQL A/B, 48 únicas, concurrencia, replay, cifrado, firma y consulta autenticada preparada. Candidato inactivo sin integración a rutas/DI ni DDL o despliegue QA activo. Pagadito exige alta legítima; falta acceso sandbox, contrato del proveedor, migración/backup y LIVE. Diferido autorizado, no certificado; matriz 61/83, nueve diferidos, siguiente INT-06 después del gate.

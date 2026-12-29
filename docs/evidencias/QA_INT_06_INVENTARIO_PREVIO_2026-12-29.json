@@ -1,0 +1,89 @@
+{
+  "qa_head_precedente": "431e96e957fcc35b1e52daceaf22da7241e4ba4a",
+  "fecha": "2026-12-29 HN",
+  "scope": "QA",
+  "status": "inventario de verificación, no cierre",
+  "environment": {
+    "id": "23242464089",
+    "rama": "qa",
+    "branch_only": true,
+    "admin_bypass": false,
+    "secrets_count": 5,
+    "vars_count": 2,
+    "secret_names": [
+      "SOLQARYN_QA_AUTH09_TEST_PASSWORD",
+      "SOLQARYN_QA_AUTH09_TEST_USERNAME",
+      "SOLQARYN_QA_BACKUP_PASSPHRASE",
+      "SOLQARYN_QA_LIVE_TEST_PASSWORD",
+      "SOLQARYN_QA_LIVE_TEST_USERNAME"
+    ],
+    "variable_names": [
+      "SOLQARYN_QA_AUTH09_TEST_COMPANY",
+      "SOLQARYN_QA_LIVE_TEST_TENANT_ID"
+    ],
+    "changes": 0,
+    "secret_values_read": false,
+    "variable_values_recorded": false
+  },
+  "authority": "orden del propietario de diferir acceso/proveedor/compra sin certificar",
+  "sources": [
+    {
+      "path": "docs/evidencias/QA_AUTH_04_ACTA_CIERRE_2026-12-26.md",
+      "sha": "3231407ad46ac8802b5f13bd7a556f7eb8d83eaa"
+    },
+    {
+      "path": "docs/adr/QA_AUTH_05_TRANSPORTE_WHATSAPP.md",
+      "sha": "597d5c7fff1179d616cede240eb614244abef567"
+    },
+    {
+      "path": "docs/adr/QA_AUTH_06_TRANSPORTE_SMS.md",
+      "sha": "d89f5df4996e07eb97778b4416a29fa5f515cfab"
+    },
+    {
+      "path": "docs/evidencias/QA_AUTH_09_ACTA_CIERRE_2026-12-27.md",
+      "sha": "9382e5cecc5d6a8e45a9c9b62a383257f2406dec"
+    },
+    {
+      "path": "docs/evidencias/QA_AUTH_10_ACTA_DIFERIDO_2026-12-27.md",
+      "sha": "ea6ff2135c6595c6074636800106737866666329"
+    },
+    {
+      "path": "docs/evidencias/QA_INT_01_ACTA_DIFERIDO_2026-12-29.md",
+      "sha": "b418e80f2f9a77226254e71ac4e3ac5d2b7cc626"
+    },
+    {
+      "path": "docs/evidencias/QA_INT_02_ACTA_DIFERIDO_2026-12-29.md",
+      "sha": "fc0d3e75541a3f78d21ceeba4c17365faa6bbda2"
+    },
+    {
+      "path": "docs/evidencias/QA_INT_03_ACTA_DIFERIDO_2026-12-29.md",
+      "sha": "15b0ea8f1346a06a6735ef289fcee11d497a9448"
+    },
+    {
+      "path": "docs/evidencias/QA_INT_04_ACTA_DIFERIDO_2026-12-29.md",
+      "sha": "d054d0250bd0e9ae5bc9275de5e4bfa73b03bea4"
+    },
+    {
+      "path": "docs/evidencias/QA_INT_05_ACTA_DIFERIDO_2026-12-29.md",
+      "sha": "2f15c88819fa48229c65069d6875de0d2acbe5eb"
+    },
+    {
+      "path": "docs/evidencias/QA_FUT_01_ACTA_DIFERIDO_2026-12-29.md",
+      "sha": "4840c156bc3a182705bf4ef6c5841efec1b06f91"
+    },
+    {
+      "path": "docs/evidencias/QA_PHY_12_ACTA_CIERRE_2026-12-29.md",
+      "sha": "13785d47671cec82eb3a70de1e28f0f746fbe6e5"
+    },
+    {
+      "path": "docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md",
+      "sha": "0cbaac58c3b644fe0532ef1cf0317cc5e101f1c7"
+    },
+    {
+      "path": "backend/src/API/Program.cs",
+      "sha": "1fd8cd39de583f0907db0b280e9cea8117f99576"
+    }
+  ],
+  "channels": 9,
+  "provider_operations_realizadas_int01_fut01": 0
+}

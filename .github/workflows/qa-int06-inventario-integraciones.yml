@@ -1,0 +1,66 @@
+name: QA - INT06 inventario de integraciones y dependencias
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-int06-inventario-integraciones.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inventario:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identidad QA y evidencia exacta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD^)" = 431e96e957fcc35b1e52daceaf22da7241e4ba4a
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- backend frontend
+          diff -u <(printf '%s\n' docs/evidencias/QA_INT_06_INVENTARIO_PREVIO_2026-12-29.json CHANGELOG_AI.md .github/workflows/qa-int06-inventario-integraciones.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162856648146 | jq -e '.run_id==52627323685 and .conclusion=="success"' >/dev/null
+          mkdir -p "$RUNNER_TEMP/int06"
+          python3 - <<'PY'
+          import json,os,pathlib,subprocess
+          a=json.loads(pathlib.Path('docs/evidencias/QA_INT_06_INVENTARIO_PREVIO_2026-12-29.json').read_text())
+          assert a['scope']=='QA' and a['channels']==9 and a['environment']['branch_only'] and not a['environment']['secret_values_read'] and not a['environment']['variable_values_recorded']
+          assert a['environment']['changes']==0 and a['provider_operations_realizadas_int01_fut01']==0
+          for source in a['sources']:
+              observed=subprocess.check_output(['git','hash-object',source['path']],text=True).strip()
+              assert observed==source['sha'],source
+          print('QA_INT06_SOURCE_HASHES=PASS',len(a['sources']))
+          keys=['SOLQARYN_QA_AUTH09_TEST_PASSWORD','SOLQARYN_QA_AUTH09_TEST_USERNAME','SOLQARYN_QA_AUTH09_TEST_COMPANY','SOLQARYN_QA_LIVE_TEST_PASSWORD','SOLQARYN_QA_LIVE_TEST_USERNAME','SOLQARYN_QA_LIVE_TEST_TENANT_ID','SOLQARYN_QA_BACKUP_PASSPHRASE']
+          result={}
+          for key in keys:
+              found=subprocess.run(['git','grep','-l','-F',key,'--','.github/workflows','.github/qa','backend','frontend'],text=True,capture_output=True)
+              assert found.returncode in (0,1),found.returncode
+              items=[]
+              for path in found.stdout.splitlines():
+                  source=pathlib.Path(path).read_text(encoding='utf-8')
+                  # Only names, push/schedule classification and path metadata; never print values or payloads.
+                  lines=source.splitlines()[:36]
+                  triggers=[l.strip() for l in lines if l.strip().startswith(('push:','schedule:','workflow_dispatch:','pull_request:','paths:','- cron:','branches:'))]
+                  items.append({'path':path,'trigger_metadata':triggers})
+              result[key]=items
+          pathlib.Path(os.environ['RUNNER_TEMP'],'int06','dependencias.json').write_text(json.dumps(result,indent=2,ensure_ascii=False))
+          for key,items in result.items():
+              print(key,'references',len(items),[i['path'] for i in items])
+          print('QA_INT06_INVENTARIO_SOLO_NOMBRES=PASS')
+          PY
+          if git grep -n -E 'PagoSandbox(Intencion|Evento)Repository|PagaditoSandbox(ReadGateway|WebhookVerifier)' -- backend/src/API backend/src/Application frontend; then exit 1; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-int06-dependencias
+          path: ${{ runner.temp }}/int06/dependencias.json
+          if-no-files-found: warn
+          retention-days: 14
