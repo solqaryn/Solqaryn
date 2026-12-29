@@ -1,0 +1,18 @@
+name: QA - Recuperación dirigida de menú Patrimonio
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-phy07-patrimonio-menu-recovery.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  directed:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    uses: ./.github/workflows/qa-responsive-audit.yml
+    with:
+      homologacion_retry: true
+      homologacion_matrix: '["320,360,375,390","412,414,430,480","768,1024,1280,1440","1920,2048,2400,2560"]'
+      homologacion_casos: '{"320,360,375,390":["QA-UI-01 navegación: acordeón y todos los módulos de Patrimonio"],"412,414,430,480":["QA-UI-01 navegación: acordeón y todos los módulos de Patrimonio"],"768,1024,1280,1440":["QA-UI-01 navegación: acordeón y todos los módulos de Patrimonio"],"1920,2048,2400,2560":["QA-UI-01 navegación: acordeón y todos los módulos de Patrimonio"]}'

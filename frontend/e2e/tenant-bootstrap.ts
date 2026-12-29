@@ -65,6 +65,13 @@ export function ensureSeedAdminTenantMembershipForCi(tenantId: string): void {
     START TRANSACTION;
     SET @tenant_id = ${requestedTenantId};
     SET @enterprise_role = (SELECT Id FROM Roles WHERE Ambito=1 AND EmpresaId IS NULL AND EsSistema=1 AND EsAdministrador=1 AND Activo=1 AND Eliminado=0);
+    -- Patrimonio no se concede por defecto al administrador de sistema.
+    -- El barrido integral necesita VER explícito en este MySQL desechable.
+    INSERT INTO RolPermisos(PermisoId,RolId)
+    SELECT p.Id,@enterprise_role FROM Permisos p
+    WHERE p.Modulo=38 AND p.Accion=1 AND p.Codigo='ACTIVOSFIJOS.VER'
+      AND p.Ambito=1 AND p.Activo=1 AND p.Eliminado=0 AND p.EsSistema=1
+      AND NOT EXISTS(SELECT 1 FROM RolPermisos rp WHERE rp.RolId=@enterprise_role AND rp.PermisoId=p.Id);
     INSERT INTO Usuarios (NombreUsuario,PasswordHash,NombreCompleto,RolId,Activo,Bloqueado,Eliminado,FechaCreacion)
     SELECT '${safeUsername}',u.PasswordHash,'Administrador API QA',@enterprise_role,1,0,0,UTC_TIMESTAMP(6)
     FROM Usuarios u JOIN UsuarioRolesPlataforma a ON a.UsuarioId=u.Id AND a.Activa=1
@@ -154,6 +161,16 @@ export function ensureSeedAdminTenantMembershipForCi(tenantId: string): void {
     { encoding: 'utf8', env: mysqlEnv }
   ).trim();
 
+  const patrimonioSql = `
+    SELECT COUNT(*) FROM RolPermisos rp
+    JOIN Roles r ON r.Id=rp.RolId AND r.Ambito=1 AND r.EmpresaId IS NULL AND r.EsSistema=1 AND r.EsAdministrador=1 AND r.Activo=1 AND r.Eliminado=0
+    JOIN Permisos pe ON pe.Id=rp.PermisoId AND pe.Modulo=38 AND pe.Accion=1 AND pe.Codigo='ACTIVOSFIJOS.VER' AND pe.Ambito=1 AND pe.Activo=1 AND pe.Eliminado=0
+    JOIN PlanModulos pm ON pm.ModuloClave='ACTIVOSFIJOS' AND pm.Activo=1
+    JOIN Planes pl ON pl.Id=pm.PlanId AND pl.Codigo='QA_ROUTE_AUDIT' AND pl.Activo=1;
+  `;
+  const patrimonio=execFileSync('mysql',[...mysqlArgs,'-e',patrimonioSql],{encoding:'utf8',env:mysqlEnv}).trim();
+  if(patrimonio!=='1')throw new Error('Fixture Patrimonio: falta VER explícito y plan autorizado.');
+  console.log('QA_PATRIMONIO_FIXTURE=PASS');
   const identitySql = `
     SELECT CONCAT(
       (SELECT COUNT(*) FROM UsuarioEmpresas m JOIN Usuarios u ON u.Id=m.UsuarioId WHERE u.NombreUsuario='${safeSeed}' AND m.Activa=1), ':',
