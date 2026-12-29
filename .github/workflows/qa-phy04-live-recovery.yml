@@ -1,0 +1,75 @@
+name: QA - PHY04 recuperación del borrador exacto A y expediente serial
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy04-live-recovery.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-phy04-live
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance exacto QA y evidencia dirigida
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = c21ed6c0e86538cf892b8d64e8f2a316c6068546
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-phy04/qa-phy04-live-recovery.cjs .github/workflows/qa-phy04-live-recovery.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git hash-object .github/qa/qa-phy04/qa-phy04-live-recovery.cjs)" = 5514fd8ed3f3dbab4aa5dccdb3a2632be86ee5cf
+          node --check .github/qa/qa-phy04/qa-phy04-live-recovery.cjs
+          gh api repos/solqaryn/Solqaryn/actions/runs/52446711348 | jq -e '.head_sha=="dd9bccde2c91b20aa916ca2890955362e4f7acd1" and .head_branch=="qa"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162242597391 | jq -e '.run_id==52446711348 and .name=="frontend" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52446898515 | jq -e '.head_sha=="c438ac4947a6f5eea3d40abc4beb4d0e37504a9e" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52447599284 | jq -e '.head_sha=="a2b345dd60a1f0582e58179eab60dcaf2ca15abe" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          git diff --exit-code dd9bccde2c91b20aa916ca2890955362e4f7acd1 a2b345dd60a1f0582e58179eab60dcaf2ca15abe -- frontend/
+          gh api repos/solqaryn/Solqaryn/actions/runs/52449560947 | jq -e '.head_sha=="c21ed6c0e86538cf892b8d64e8f2a316c6068546" and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18115425720/zip > "$RUNNER_TEMP/phy04-prior.zip"
+          printf '%s  %s\n' 937a0cec8de4bd8529a50d76388d0604555e34f981f50a0579fa0adb7c2fa51c "$RUNNER_TEMP/phy04-prior.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/phy04-prior.zip" result.json | jq -e '.preflight and .auth==3 and .receipts==0 and .events==0 and (.objects|length)==0'
+          echo QA_PHY04_PRIOR_EVIDENCE=PASS
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium sin recompilar
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.19.0
+          hash -r
+          npm ci
+          bash ../.github/qa/install-chromium.sh
+      - name: Expediente, recepciones reales A/B, seguridad y conservación
+        working-directory: frontend
+        env:
+          QA_PHY04_EPHEMERAL: ${{ secrets.QA_PHY04_EPHEMERAL }}
+          PHY04_BACKEND_SHA: a2b345dd60a1f0582e58179eab60dcaf2ca15abe
+          PHY04_FRONTEND_SHA: a2b345dd60a1f0582e58179eab60dcaf2ca15abe
+          PHY04_EVIDENCE: ${{ runner.temp }}/phy04-live
+        run: |
+          set -euo pipefail
+          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 11m node ../.github/qa/qa-phy04/qa-phy04-live-recovery.cjs
+          jq -e '.preflight and .postflight and .auth==3 and .receipts==2 and .events==3 and .negative>=10 and .unchanged and .retired and .transfer and .sale and .return and .cancel and .visual>=4 and (.objects|length)==6' "$PHY04_EVIDENCE/result.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-phy04-live-recovery-sin-pii
+          path: ${{ runner.temp }}/phy04-live/
+          if-no-files-found: warn
+          retention-days: 14
