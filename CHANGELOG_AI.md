@@ -1,3 +1,7 @@
+## QA FUT-01 — contrato sintético 41/41; candidato físico descartable
+
+- Run [52623718689](https://github.com/solqaryn/Solqaryn/actions/runs/52623718689), SHA e4e16529, Scope Lock, build y 41/41; artefacto 18187921785 digest sha256:91cf9a2612fb468f7268c9415ee16f3cf507bc1aaea2dae0e1560422a4042af9. Se agrega DDL candidato aislado de cuenta/capacidad, intención, evento inmutable, unicidad por empresa, FK, bloqueo/transiciones y CAS para el ensayo MySQL descartable. No integra migración, bootstrap, DI ni rutas; no aplica cambios físicos a QA activa ni certifica pasarela. Pendientes respaldo, registro, integración y prueba sandbox real.
+
 ## QA FUT-01 — candidato inactivo de seguridad de pasarela sandbox
 
 - [ADR FUT01](docs/adr/QA_FUT01_PASARELA_SANDBOX_INACTIVA.md): intención desde pedido fiscal existente y USD exacto sin FX implícito; firma RSA, pin de certificado, consulta independiente y decisión sin cobro ERP. Protocolo WSPG sandbox en preparación sin HTTP habilitado. No se incorpora a DI, rutas ni EF; pendientes cuenta sandbox, WSDL/retorno/token reales, persistencia normalizada, pruebas MySQL A/B y respaldo/restauración, LIVE, reembolso oficial y cierre. No certificado, no compras.
