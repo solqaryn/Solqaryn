@@ -50,8 +50,8 @@ public sealed class ActivoContableService(AppDbContext db,IContabilidadTransacci
     private static ActivoContableDto Contrato(DbDataReader r)=>new(I(r,0),I(r,1),NI(r,2),I(r,3),I(r,4),I(r,5),I(r,6),I(r,7),
         I(r,8),S(r,9),S(r,10),I(r,11),D(r,12),I(r,13),r.IsDBNull(14)?null:M(r,14),S(r,15),I(r,16),
         ((MidpointRounding)I(r,17)).ToString(),M(r,18),M(r,19),M(r,20),B(r,23)?0:M(r,18)-M(r,20),I(r,21),M(r,22),B(r,23),L(r,24));
-    private static ActivoContableEventoDto Evento(DbDataReader r,decimal costo)=>new(L(r,0),I(r,1),D(r,2),I(r,3),NI(r,4),NL(r,5),NL(r,6),M(r,7),
-        M(r,8),M(r,9),B(r,14)?0:costo-M(r,8),B(r,15)?0:costo-M(r,9),M(r,10),M(r,11),I(r,12),I(r,13),B(r,14),B(r,15),L(r,16),S(r,17),S(r,18),r.GetDateTime(19));
+    private static ActivoContableEventoDto Evento(DbDataReader r,ActivoContableDto c)=>new(L(r,0),c.EmpresaId,c.ActivoId,I(r,1),D(r,2),I(r,3),NI(r,4),NL(r,5),NL(r,6),M(r,7),
+        M(r,8),M(r,9),B(r,14)?0:c.Costo-M(r,8),B(r,15)?0:c.Costo-M(r,9),M(r,10),M(r,11),I(r,12),I(r,13),B(r,14),B(r,15),L(r,16),S(r,17),S(r,18),r.GetDateTime(19));
 
     private async Task<int> Autorizar(int e,AccionPermiso patrimonio,AccionPermiso finanzas,bool escritura,CancellationToken ct)
     {
@@ -94,12 +94,56 @@ public sealed class ActivoContableService(AppDbContext db,IContabilidadTransacci
             throw new ResourceNotFoundException("Activo no disponible.");
         return await Leer(e,a,ct);
     }
+    public async Task<ActivoContableOpcionesDto> OpcionesAsync(int e,int a,CancellationToken ct)
+    {
+        var contrato=await ObtenerAsync(e,a,ct);
+        var (hoy,zona)=await Calendario(e,ct);
+        var datos=await Scalar("SELECT a.Moneda,c.PerfilFiscalRegionalId,p.Nombre,p.Version FROM ActivosFijos a JOIN ConfigEmpresas c ON c.EmpresaId=a.EmpresaId LEFT JOIN PerfilesFiscalesRegionales p ON p.Id=c.PerfilFiscalRegionalId AND p.Publicado=1 AND p.Retirado=0 AND p.VigenteDesdeUtc<=UTC_TIMESTAMP(6) AND (p.VigenteHastaUtc IS NULL OR p.VigenteHastaUtc>UTC_TIMESTAMP(6)) WHERE a.EmpresaId=@e AND a.Id=@a",
+            r=>(Moneda:S(r,0),Perfil:NI(r,1),Nombre:NS(r,2),Version:NS(r,3)),ct,("@e",e),("@a",a));
+        var periodos=await db.PeriodosContables.AsNoTracking().Where(p=>p.Estado==EstadoPeriodoContable.Abierto&&p.CerradoEnUtc==null)
+            .OrderByDescending(p=>p.FechaInicio).Take(100).ToListAsync(ct);
+        var ids=periodos.Select(p=>new PeriodoActivoContableDto(p.Id,CalendarioEmpresa.FechaCivil(CalendarioEmpresa.InstanteUtc(p.FechaInicio),zona),
+            CalendarioEmpresa.FechaCivil(CalendarioEmpresa.InstanteUtc(p.FechaFin),zona))).ToList();
+        var disposicion=await Scalar("SELECT MAX(f.Id) FROM ActivosFijosEventos f JOIN ActivosFijosCiclos c ON c.EmpresaId=f.EmpresaId AND c.ActivoFijoId=f.ActivoFijoId AND c.UltimoEventoId=f.Id WHERE f.EmpresaId=@e AND f.ActivoFijoId=@a AND f.Tipo=10 AND c.Estado=4",
+            r=>NL(r,0),ct,("@e",e),("@a",a));
+        var reversible=contrato is null?null:(await Query("SELECT f.Id FROM ActivosFijosContabilidadEventos f WHERE f.EmpresaId=@e AND f.ActivoFijoId=@a AND f.Tipo IN(1,2) AND NOT EXISTS(SELECT 1 FROM ActivosFijosContabilidadEventos rev WHERE rev.EmpresaId=f.EmpresaId AND rev.ActivoFijoId=f.ActivoFijoId AND rev.ReversionDeId=f.Id) ORDER BY f.VersionResultado DESC LIMIT 1",
+            r=>(long?)L(r,0),ct,("@e",e),("@a",a))).SingleOrDefault();
+        return new(e,a,datos.Nombre is null?null:datos.Perfil,datos.Nombre,datos.Version,datos.Moneda,hoy,disposicion,reversible,ids);
+    }
+
+    public async Task<PagedResult<ReferenciaActivoContableDto>> ReferenciasAsync(int e,int a,string clase,string? q,int pagina,int tamano,CancellationToken ct)
+    {
+        await ObtenerAsync(e,a,ct);
+        var buscar=(q??"").Trim();if(buscar.Length>80||pagina<1||pagina>10000||tamano<1||tamano>50)
+            throw new BusinessRuleException("Consulta contable inválida.");
+        if(clase is "activo" or "gasto")
+        {
+            var tipo=clase=="activo"?TipoCuentaContable.Activo:TipoCuentaContable.Gasto;
+            var cuentas=db.Set<CuentaContable>().AsNoTracking().Where(c=>c.Tipo==tipo&&c.Activa&&c.AceptaMovimientos);
+            if(buscar.Length>0)cuentas=cuentas.Where(c=>c.Codigo.Contains(buscar)||c.Nombre.Contains(buscar));
+            var total=await cuentas.CountAsync(ct);
+            var items=await cuentas.OrderBy(c=>c.Codigo).ThenBy(c=>c.Id).Skip((pagina-1)*tamano).Take(tamano)
+                .Select(c=>new ReferenciaActivoContableDto(c.Id,c.Codigo+" — "+c.Nombre)).ToListAsync(ct);
+            return new(){Items=items,Page=pagina,PageSize=tamano,TotalCount=total};
+        }
+        if(clase!="adquisicion")throw new BusinessRuleException("Referencia contable inválida.");
+        var f=await Scalar("SELECT CompraId,ReferenciaOrigen FROM ActivosFijos WHERE EmpresaId=@e AND Id=@a",r=>(Compra:NI(r,0),Ref:NS(r,1)),ct,("@e",e),("@a",a));
+        var asientos=db.AsientosContables.AsNoTracking().Where(x=>!db.AsientosContables.Any(y=>y.TipoDocumentoOrigen=="Contraasiento"&&y.DocumentoOrigenId==x.Id));
+        asientos=f.Compra.HasValue?asientos.Where(x=>x.TipoDocumentoOrigen=="Compra"&&x.DocumentoOrigenId==f.Compra):
+            asientos.Where(x=>x.TipoDocumentoOrigen==null&&x.Detalles.Any(d=>d.Debe>0&&d.Referencia==f.Ref));
+        if(buscar.Length>0)asientos=asientos.Where(x=>(x.Numero!=null&&x.Numero.Contains(buscar))||x.Concepto.Contains(buscar));
+        var tot=await asientos.CountAsync(ct);
+        var rows=await asientos.OrderByDescending(x=>x.Fecha).ThenBy(x=>x.Id).Skip((pagina-1)*tamano).Take(tamano)
+            .Select(x=>new{x.Id,x.Numero,x.Concepto,x.Fecha}).ToListAsync(ct);
+        return new(){Items=rows.Select(x=>new ReferenciaActivoContableDto(x.Id,(x.Numero??"Asiento manual")+" — "+x.Concepto+" — "+x.Fecha.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture))).ToList(),Page=pagina,PageSize=tamano,TotalCount=tot};
+    }
+
     public async Task<PagedResult<ActivoContableEventoDto>> HistorialAsync(int e,int a,int pagina,int tamano,CancellationToken ct)
     {
         var c=await ObtenerAsync(e,a,ct);if(pagina<1||pagina>10000||tamano<1||tamano>50)throw new BusinessRuleException("Paginación inválida.");
         if(c is null)return new(){Items=[],Page=pagina,PageSize=tamano,TotalCount=0};
         var total=await Scalar("SELECT COUNT(*) FROM ActivosFijosContabilidadEventos WHERE EmpresaId=@e AND ActivoFijoId=@a",r=>I(r,0),ct,("@e",e),("@a",a));
-        var rows=await Query("SELECT "+EventoCols+" FROM ActivosFijosContabilidadEventos WHERE EmpresaId=@e AND ActivoFijoId=@a ORDER BY VersionResultado DESC LIMIT @n OFFSET @o",r=>Evento(r,c.Costo),ct,("@e",e),("@a",a),("@n",tamano),("@o",(pagina-1)*tamano));
+        var rows=await Query("SELECT "+EventoCols+" FROM ActivosFijosContabilidadEventos WHERE EmpresaId=@e AND ActivoFijoId=@a ORDER BY VersionResultado DESC LIMIT @n OFFSET @o",r=>Evento(r,c),ct,("@e",e),("@a",a),("@n",tamano),("@o",(pagina-1)*tamano));
         return new(){Items=rows,Page=pagina,PageSize=tamano,TotalCount=total};
     }
     private async Task<T> Mutar<T>(int e,AccionPermiso pa,AccionPermiso fa,Func<int,Task<T>> work,CancellationToken ct)
@@ -203,7 +247,7 @@ public sealed class ActivoContableService(AppDbContext db,IContabilidadTransacci
     private async Task<ActivoContableEventoDto?> Replay(int e,int a,string op,string hash,int actor,ActivoContableDto c,CancellationToken ct)
     {
         var row=(await Query("SELECT "+EventoCols+",PayloadSha256,UsuarioId FROM ActivosFijosContabilidadEventos WHERE EmpresaId=@e AND ActivoFijoId=@a AND OperacionId=@op",
-            r=>(Evento:Evento(r,c.Costo),Hash:S(r,20),Actor:I(r,21)),ct,("@e",e),("@a",a),("@op",op))).SingleOrDefault();
+            r=>(Evento:Evento(r,c),Hash:S(r,20),Actor:I(r,21)),ct,("@e",e),("@a",a),("@op",op))).SingleOrDefault();
         if(row.Evento is null)return null;
         if(row.Hash!=hash||row.Actor!=actor)throw new ConflictException("La clave de operación corresponde a otra solicitud.");
         return row.Evento;
@@ -230,6 +274,10 @@ public sealed class ActivoContableService(AppDbContext db,IContabilidadTransacci
         var moneda=await monedas.ResumenReferenciaAsync(monedaCfg.Item1,monedaCfg.Item2,monedaCfg.Item3,ct);
         if(moneda.Legado||moneda.Codigo!=c.Moneda||moneda.Decimales!=c.Decimales)
             throw new ConflictException("La moneda contable cambió; requiere conciliación antes de operar.");
+        // El catálogo de referencia ya se resolvió con la configuración propia
+        // bloqueada en esta transacción; capturar la unidad para SaveChanges
+        // canónico de AsientosContables/AsientoDetalles, sin permiso extra de Configuración.
+        db.CapturarMonedaOperacion(c.EmpresaId,moneda);
         // La versión fiscal queda congelada para historial. No aplicar una
         // versión diferente ni presumir una nueva regla tributaria.
         if(c.CompraId.HasValue&&await Scalar("SELECT COUNT(*) FROM Compras WHERE EmpresaId=@e AND Id=@co AND Estado='Confirmada' AND Eliminado=0",
@@ -270,7 +318,7 @@ public sealed class ActivoContableService(AppDbContext db,IContabilidadTransacci
         await Exec("UPDATE ActivosFijosContabilidad SET Acumulado=@ac,Avance=@av,Mes=@mes,Dispuesto=@dis,Version=Version+1 WHERE EmpresaId=@e AND ActivoFijoId=@a AND Version=@v",
             ct,("@ac",n.Acumulado),("@av",n.Avance),("@mes",n.Mes),("@dis",n.Dispuesto),("@e",c.EmpresaId),("@a",c.ActivoId),("@v",c.Version));
         var result=await Scalar("SELECT "+EventoCols+" FROM ActivosFijosContabilidadEventos WHERE EmpresaId=@e AND ActivoFijoId=@a AND OperacionId=@op",
-            r=>Evento(r,c.Costo),ct,("@e",c.EmpresaId),("@a",c.ActivoId),("@op",op));
+            r=>Evento(r,c),ct,("@e",c.EmpresaId),("@a",c.ActivoId),("@op",op));
         var read=await ExigirContrato(c.EmpresaId,c.ActivoId,ct);
         if(Anterior(read)!=n||read.Version!=result.Version)throw new ConflictException("El historial no coincide con el saldo contable.");
         await auditoria.RegistrarEstrictoAsync(ModuloSistema.ActivosFijos,accion,"Registró valoración patrimonial explícita.",
@@ -344,7 +392,7 @@ public sealed class ActivoContableService(AppDbContext db,IContabilidadTransacci
             var replay=await Replay(e,a,d.OperacionId,hash,actor,c,ct);if(replay is not null)return replay;
             await ExigirVersionFecha(c,d.Version,d.Fecha,ct);
             var candidatos=await Query("SELECT "+EventoCols+" FROM ActivosFijosContabilidadEventos ev WHERE ev.EmpresaId=@e AND ev.ActivoFijoId=@a AND ev.Tipo IN(1,2) AND NOT EXISTS(SELECT 1 FROM ActivosFijosContabilidadEventos rev WHERE rev.EmpresaId=ev.EmpresaId AND rev.ActivoFijoId=ev.ActivoFijoId AND rev.ReversionDeId=ev.Id) ORDER BY ev.VersionResultado DESC LIMIT 1",
-                r=>Evento(r,c.Costo),ct,("@e",e),("@a",a));
+                r=>Evento(r,c),ct,("@e",e),("@a",a));
             var original=candidatos.SingleOrDefault();
             if(original is null||original.Id!=d.EventoId||original.Fecha>d.Fecha||
                 Anterior(c)!=new Saldos(original.AcumuladoNuevo,original.AvanceNuevo,original.MesNuevo,original.DispuestoNuevo))

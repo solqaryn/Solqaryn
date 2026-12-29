@@ -17,6 +17,16 @@ public sealed class ActivoContableController(IActivoContableService service):Con
     public async Task<IActionResult> Obtener(int empresaId,int activoId,CancellationToken ct)=>
         Ok(ApiResponse<ActivoContableDto?>.Ok(await service.ObtenerAsync(empresaId,activoId,ct)));
 
+    [HttpGet("opciones")]
+    [RequierePermiso(ModuloSistema.ActivosFijos,AccionPermiso.ConsultarHistorial,VincularEmpresaRuta=true)]
+    public async Task<IActionResult> Opciones(int empresaId,int activoId,CancellationToken ct)=>
+        Ok(ApiResponse<ActivoContableOpcionesDto>.Ok(await service.OpcionesAsync(empresaId,activoId,ct)));
+
+    [HttpGet("referencias")]
+    [RequierePermiso(ModuloSistema.ActivosFijos,AccionPermiso.ConsultarHistorial,VincularEmpresaRuta=true)]
+    public async Task<IActionResult> Referencias(int empresaId,int activoId,[FromQuery]string clase,[FromQuery]string? q=null,[FromQuery]int pagina=1,[FromQuery]int tamano=30,CancellationToken ct=default)=>
+        Ok(ApiResponse<PagedResult<ReferenciaActivoContableDto>>.Ok(await service.ReferenciasAsync(empresaId,activoId,clase,q,pagina,tamano,ct)));
+
     [HttpGet("historial")]
     [RequierePermiso(ModuloSistema.ActivosFijos,AccionPermiso.ConsultarHistorial,VincularEmpresaRuta=true)]
     public async Task<IActionResult> Historial(int empresaId,int activoId,[FromQuery]int pagina=1,[FromQuery]int tamano=20,CancellationToken ct=default)=>

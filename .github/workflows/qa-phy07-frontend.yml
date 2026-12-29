@@ -1,0 +1,37 @@
+name: QA - PHY07 interfaz contable patrimonial
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy07-frontend.yml']
+permissions:
+  contents: read
+jobs:
+  frontend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Alcance QA
+        working-directory: .
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+      - run: npm install -g npm@11.19.0
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run build:prod
+      - name: Contrato contable e integración patrimonial
+        run: npm run test:unit -- --include='src/app/features/activos-fijos/activo-contable.service.spec.ts' --include='src/app/features/activos-fijos/activo-ciclo.service.spec.ts' --include='src/app/features/activos-fijos/activos-fijos.service.spec.ts'

@@ -1,0 +1,82 @@
+@if(permite('ConsultarHistorial','Ver')){
+<section class="contable" aria-label="Valoración y contabilidad patrimonial">
+  <header><div><h3>Valoración y contabilidad</h3><p>Integrada con el libro mayor de esta empresa.</p></div>
+    <button type="button" mat-icon-button aria-label="Actualizar valoración" matTooltip="Actualizar valoración" [disabled]="ocupado()||cargando()||configuracion()!==null||movimiento()!==null" (click)="cargar()"><mat-icon>refresh</mat-icon></button>
+  </header>
+  @if(cargando()){<p role="status">Consultando contabilidad…</p>}
+  @else if(error()){<p class="error" role="alert">{{error()}}</p>}
+  @else if(opciones();as o){
+    @if(contrato();as c){
+      <dl class="resumen">
+        <div><dt>Costo de adquisición</dt><dd>{{c.moneda}} {{c.costo|number:formato(c)}}</dd></div>
+        <div><dt>Residual</dt><dd>{{c.moneda}} {{c.residual|number:formato(c)}}</dd></div>
+        <div><dt>Depreciación acumulada</dt><dd>{{c.moneda}} {{c.acumulado|number:formato(c)}}</dd></div>
+        <div><dt>Valor en libros</dt><dd>{{c.moneda}} {{c.valorLibro|number:formato(c)}}</dd></div>
+        <div><dt>Método</dt><dd>{{c.metodo===1?'Línea recta mensual':'Unidades de producción'}}</dd></div>
+        <div><dt>Vida útil</dt><dd>{{c.vidaMeses}} meses @if(c.vidaUnidades!==null){· {{c.vidaUnidades}} unidades}</dd></div>
+        <div><dt>Avance reconocido</dt><dd>{{c.metodo===1?c.mes+' meses':c.avance+' unidades'}}</dd></div>
+        <div><dt>Estado contable</dt><dd>{{c.dispuestoContablemente?'Dado de baja':'Vigente'}}</dd></div>
+        <div><dt>Regla documentada</dt><dd>{{c.referenciaRegla}} · Perfil versión {{c.perfilFiscalVersion}}</dd></div>
+      </dl>
+      @if(acciones().length&&!movimiento()){
+        <div class="accion"><label>Operación contable<select [ngModel]="accion()" (ngModelChange)="accion.set($event)" [disabled]="ocupado()">@for(t of acciones();track t){<option [ngValue]="t">{{etiqueta(t)}}</option>}</select></label>
+          <button type="button" mat-icon-button matTooltip="Preparar movimiento contable" aria-label="Preparar movimiento contable" [disabled]="ocupado()" (click)="iniciarMovimiento()"><mat-icon>add</mat-icon></button></div>
+      }
+      @if(movimiento();as m){
+        <form #fm="ngForm" (ngSubmit)="guardarMovimiento()"><fieldset [disabled]="ocupado()"><legend>{{etiqueta(m.accion)}}</legend>
+          @if(m.accion==='baja'){<p>Exclusivamente sin contraprestación. No registra cobros, ventas ni pagos.</p>}
+          @if(m.accion==='reversion'){<p>Reversa el último movimiento vigente. Conserva la disposición física y el histórico.</p>}
+          <div class="grid">
+            <label>Fecha contable<input type="date" required name="fechaContable" [max]="o.fechaCivil" [ngModel]="m.fecha" (ngModelChange)="cambiarMovimiento('fecha',$event)"></label>
+            @if(m.accion==='depreciacion'&&c.metodo===2){<label>Unidades producidas<input type="number" min="0.01" step="0.01" name="unidades" required [ngModel]="m.unidades" (ngModelChange)="cambiarMovimiento('unidades',$event)"></label>}
+            <label class="amplio">Motivo<textarea rows="2" required maxlength="350" name="motivoContable" [ngModel]="m.motivo" (ngModelChange)="cambiarMovimiento('motivo',$event)"></textarea></label>
+          </div>
+          <p class="nota">Períodos abiertos: @if(o.periodos.length){@for(p of o.periodos;track p.id){<span>{{p.desde}} a {{p.hasta}} · </span>}}@else{No hay períodos abiertos.}</p>
+          <div class="acciones"><button type="button" mat-icon-button aria-label="Cancelar movimiento contable" matTooltip="Cancelar" (click)="cancelar()"><mat-icon>close</mat-icon></button>
+            <button type="submit" mat-icon-button aria-label="Confirmar registro contable" matTooltip="Confirmar" [disabled]="fm.invalid||ocupado()||!o.periodos.length"><mat-icon>check</mat-icon></button></div>
+        </fieldset></form>
+      }
+      <h4>Historial contable</h4>
+      @if(eventos().length){
+        <ul class="historial">@for(ev of eventos();track ev.id){<li><div><strong>{{tipoEvento(ev.tipo)}}</strong><span>{{ev.fecha}} · {{ev.responsable}}</span></div>
+          <div>{{c.moneda}} {{ev.importe|number:formato(c)}} · Valor libro {{c.moneda}} {{ev.valorLibroNuevo|number:formato(c)}}</div>
+          <p>{{ev.motivo}}</p><small>{{ev.asientoId!==null?'Asiento vinculado al libro mayor':'Sin asiento: cuota de importe cero'}}</small></li>}</ul>
+        <div class="paginador"><button type="button" mat-icon-button aria-label="Página anterior del historial contable" matTooltip="Anterior" [disabled]="pagina()<=1||ocupado()||movimiento()!==null" (click)="mover(-1)"><mat-icon>chevron_left</mat-icon></button><span> Página {{pagina()}} · {{total()}} movimientos </span><button type="button" mat-icon-button aria-label="Página siguiente del historial contable" matTooltip="Siguiente" [disabled]="pagina()*20>=total()||ocupado()||movimiento()!==null" (click)="mover(1)"><mat-icon>chevron_right</mat-icon></button></div>
+      }@else{<p>Sin movimientos contables todavía.</p>}
+    }@else{
+      <p>Este activo aún no tiene un contrato de valoración. No se contabilizará automáticamente.</p>
+      @if(!o.perfilFiscalId){<p role="status">La empresa debe seleccionar un perfil fiscal vigente antes de vincular la adquisición.</p>}
+      @if(!configuracion()&&o.perfilFiscalId&&activo().activo&&permite('Editar','Crear')){
+        <button mat-icon-button type="button" matTooltip="Preparar contrato de valoración" aria-label="Preparar contrato de valoración" (click)="iniciarContrato()"><mat-icon>add</mat-icon></button>
+      }
+      @if(configuracion();as d){
+        <form #fc="ngForm" (ngSubmit)="guardarContrato()"><fieldset [disabled]="ocupado()"><legend>Contrato de valoración</legend>
+          @if(errorReferencia()){<p role="alert" class="error">{{errorReferencia()}}</p>}
+          <p>Perfil vigente: {{o.perfilNombre}} · {{o.perfilVersion}}. Moneda: {{o.moneda}}. Costo: {{activo().valorAdquisicion|number:'1.2-2'}}</p>
+          <div class="grid">
+            <label class="amplio">Buscar asiento previo de adquisición<input #qa maxlength="80" (change)="buscar('adquisicion',qa.value,1)"></label>
+            <label class="amplio">Asiento de adquisición<select required name="asientoAdquisicion" [ngModel]="d.asientoAdquisicionId" (ngModelChange)="cambiarContrato('asientoAdquisicionId',$event)"><option [ngValue]="null">Seleccionar asiento</option>@for(r of lista('adquisicion');track r.id){<option [ngValue]="r.id">{{r.etiqueta}}</option>}</select></label>
+            <div class="paginador amplio"><button type="button" mat-icon-button matTooltip="Anterior" aria-label="Asientos anteriores" [disabled]="referencias().adquisicion.pagina<=1" (click)="otraPagina('adquisicion',-1)"><mat-icon>chevron_left</mat-icon></button><span>{{referencias().adquisicion.total}} asientos disponibles</span><button type="button" mat-icon-button matTooltip="Siguiente" aria-label="Asientos siguientes" [disabled]="referencias().adquisicion.pagina*30>=referencias().adquisicion.total" (click)="otraPagina('adquisicion',1)"><mat-icon>chevron_right</mat-icon></button></div>
+            <label class="amplio">Buscar cuentas de activo<input #qact maxlength="80" (change)="buscar('activo',qact.value,1)"></label>
+            <label>Cuenta del activo<select required name="cuentaActivo" [ngModel]="d.cuentaActivoId" (ngModelChange)="cambiarContrato('cuentaActivoId',$event)"><option [ngValue]="null">Seleccionar cuenta</option>@for(r of lista('activo');track r.id){<option [ngValue]="r.id">{{r.etiqueta}}</option>}</select></label>
+            <label>Depreciación acumulada<select required name="cuentaAcumulada" [ngModel]="d.cuentaAcumuladaId" (ngModelChange)="cambiarContrato('cuentaAcumuladaId',$event)"><option [ngValue]="null">Seleccionar cuenta</option>@for(r of lista('activo');track r.id){<option [ngValue]="r.id">{{r.etiqueta}}</option>}</select></label>
+            <div class="paginador amplio"><button type="button" mat-icon-button matTooltip="Anterior" aria-label="Cuentas de activo anteriores" [disabled]="referencias().activo.pagina<=1" (click)="otraPagina('activo',-1)"><mat-icon>chevron_left</mat-icon></button><span>{{referencias().activo.total}} cuentas de activo</span><button type="button" mat-icon-button matTooltip="Siguiente" aria-label="Cuentas de activo siguientes" [disabled]="referencias().activo.pagina*30>=referencias().activo.total" (click)="otraPagina('activo',1)"><mat-icon>chevron_right</mat-icon></button></div>
+            <label class="amplio">Buscar cuentas de gasto<input #qgas maxlength="80" (change)="buscar('gasto',qgas.value,1)"></label>
+            <label>Gasto de depreciación<select required name="cuentaGasto" [ngModel]="d.cuentaGastoDepreciacionId" (ngModelChange)="cambiarContrato('cuentaGastoDepreciacionId',$event)"><option [ngValue]="null">Seleccionar cuenta</option>@for(r of lista('gasto');track r.id){<option [ngValue]="r.id">{{r.etiqueta}}</option>}</select></label>
+            <label>Pérdida por baja<select required name="cuentaPerdida" [ngModel]="d.cuentaPerdidaBajaId" (ngModelChange)="cambiarContrato('cuentaPerdidaBajaId',$event)"><option [ngValue]="null">Seleccionar cuenta</option>@for(r of lista('gasto');track r.id){<option [ngValue]="r.id">{{r.etiqueta}}</option>}</select></label>
+            <div class="paginador amplio"><button type="button" mat-icon-button matTooltip="Anterior" aria-label="Cuentas de gasto anteriores" [disabled]="referencias().gasto.pagina<=1" (click)="otraPagina('gasto',-1)"><mat-icon>chevron_left</mat-icon></button><span>{{referencias().gasto.total}} cuentas de gasto</span><button type="button" mat-icon-button matTooltip="Siguiente" aria-label="Cuentas de gasto siguientes" [disabled]="referencias().gasto.pagina*30>=referencias().gasto.total" (click)="otraPagina('gasto',1)"><mat-icon>chevron_right</mat-icon></button></div>
+            <label>Método<select required name="metodo" [ngModel]="d.metodo" (ngModelChange)="cambiarContrato('metodo',$event)"><option [ngValue]="1">Línea recta mensual</option><option [ngValue]="2">Unidades de producción</option></select></label>
+            <label>Inicio de valoración<input type="date" required name="inicio" [min]="activo().fechaAdquisicion" [max]="o.fechaCivil" [ngModel]="d.inicio" (ngModelChange)="cambiarContrato('inicio',$event)"></label>
+            <label>Vida útil (meses)<input type="number" required min="1" max="1200" step="1" name="vidaMeses" [ngModel]="d.vidaMeses" (ngModelChange)="cambiarContrato('vidaMeses',$event)"></label>
+            @if(d.metodo===2){<label>Vida útil (unidades)<input type="number" required min="0.01" step="0.01" name="vidaUnidades" [ngModel]="d.vidaUnidades" (ngModelChange)="cambiarContrato('vidaUnidades',$event)"></label>}
+            <label>Valor residual<input type="number" required min="0" step="0.01" name="residual" [ngModel]="d.residual" (ngModelChange)="cambiarContrato('residual',$event)"></label>
+            <label class="amplio">Referencia de regla contable autorizada<textarea required maxlength="250" rows="2" name="reglaContable" [ngModel]="d.referenciaRegla" (ngModelChange)="cambiarContrato('referenciaRegla',$event)"></textarea></label>
+          </div>
+          <p class="nota">Selecciona explícitamente el método y la referencia aprobados por tu empresa. No se presume una regla fiscal ni se duplica el asiento previo.</p>
+          <div class="acciones"><button type="button" mat-icon-button matTooltip="Cancelar" aria-label="Cancelar contrato contable" (click)="cancelar()"><mat-icon>close</mat-icon></button><button type="submit" mat-icon-button matTooltip="Guardar" aria-label="Guardar contrato de valoración" [disabled]="fc.invalid||!configuracionValida()||ocupado()"><mat-icon>save</mat-icon></button></div>
+        </fieldset></form>
+      }
+    }
+  }
+</section>
+}

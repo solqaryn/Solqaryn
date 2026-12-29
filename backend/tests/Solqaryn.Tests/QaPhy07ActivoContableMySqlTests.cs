@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Http;
+using System.Security.Cryptography;
+using Solqaryn.Application.Services;
 using Microsoft.EntityFrameworkCore;
 using Moq;
 using MySql.Data.MySqlClient;
@@ -118,6 +120,10 @@ public sealed partial class QaGeo01CatalogoMySqlTests
             await using var bdb=new AppDbContext(opts,httpContextAccessor:ContextoMonetario(false,b.Id));
             var sa=Svc(adb,a.Id);var sb=Svc(bdb,b.Id);var x=datos[a.Id];var y=datos[b.Id];
             ConfigurarActivoContableDto C((int Actor,int Asset,int[] Cuentas,int Asiento,int Periodo) t)=>new(t.Asiento,t.Cuentas[0],t.Cuentas[1],t.Cuentas[2],t.Cuentas[3],1,inicio,3,null,0,perfil.Id,"Regla QA autorizada",Guid.NewGuid().ToString("N"),1);
+            var opciones=await sa.OpcionesAsync(a.Id,x.Asset,ct);Assert.Equal(a.Id,opciones.EmpresaId);Assert.Equal(perfil.Id,opciones.PerfilFiscalId);
+            var refCuentas=await sa.ReferenciasAsync(a.Id,x.Asset,"activo",null,1,30,ct);
+            Assert.Equal(2,refCuentas.TotalCount);Assert.DoesNotContain(refCuentas.Items,t=>y.Cuentas.Contains(t.Id));
+            Assert.Equal(x.Asiento,Assert.Single((await sa.ReferenciasAsync(a.Id,x.Asset,"adquisicion",null,1,30,ct)).Items).Id);
             var ca=C(x);await Assert.ThrowsAsync<ForbiddenAccessException>(()=>Svc(adb,a.Id,true).ConfigurarAsync(a.Id,x.Asset,ca,ct));
             await Assert.ThrowsAsync<BusinessRuleException>(()=>sa.ConfigurarAsync(a.Id,x.Asset,ca with{CuentaActivoId=y.Cuentas[0]},ct));
             var contrato=await sa.ConfigurarAsync(a.Id,x.Asset,ca,ct);Assert.Equal(120m,contrato.ValorLibro);
@@ -133,11 +139,42 @@ public sealed partial class QaGeo01CatalogoMySqlTests
             Assert.Equal(revertido,await sa.RevertirAsync(a.Id,x.Asset,rev,ct));
             await Assert.ThrowsAsync<ConflictException>(()=>sa.RevertirAsync(a.Id,x.Asset,rev with{OperacionId=Guid.NewGuid().ToString("N"),Version=3},ct));
             Assert.Equal(2,(await sa.HistorialAsync(a.Id,x.Asset,1,20,ct)).TotalCount);
+            // Nueva cuota tras reversión; disposición física documentada, luego baja
+            // contable explícita con débito de acumulada/pérdida y crédito del costo.
+            var otra=await sa.DepreciarAsync(a.Id,x.Asset,op with{OperacionId=Guid.NewGuid().ToString("N"),Version=3},ct);
+            Assert.Equal(40m,otra.AcumuladoNuevo);
+            var monedaFisica=new MonedaBaseService(adb,Mock.Of<ICurrentUserService>(),Mock.Of<IUsuarioScopeService>(),Mock.Of<IPermisoService>());
+            var repoFisico=new ActivoFijoRepository(adb,monedaFisica,TimeProvider.System);
+            var docs=new ActivoDocumentoRepository(adb,Mock.Of<IAuditoriaService>(),TimeProvider.System);
+            var tenant=StorageTenantContext.Desde(new UsuarioTenantScopeActual(x.Actor,a.Id,1,"QA",true));
+            using var bytes=new MemoryStream("synthetic evidence bytes"u8.ToArray());
+            using var contenido=new EvidenciaLotePreparada(new MemoryStream(bytes.ToArray()),"image/png",Convert.ToHexString(SHA256.HashData(bytes.ToArray())).ToLowerInvariant());
+            var carga=new ActivoDocumentoUpload{Id=Guid.NewGuid().ToString("N"),Nombre="Anexo QA baja",Tipo=1,RetencionDias=0,
+                Archivo=new FormFile(bytes,0,bytes.Length,"Archivo","qa.png"){Headers=new HeaderDictionary(),ContentType="image/png"}};
+            Task Auth(CancellationToken token){token.ThrowIfCancellationRequested();return Task.CompletedTask;}
+            var reserva=await docs.ReservarAsync(tenant,x.Asset,carga,contenido,Auth,ct);
+            var doc=await docs.ConfirmarAsync(tenant,reserva,(_,_)=>Task.CompletedTask,Auth,ct);
+            var fisico=await repoFisico.ObtenerAsync(a.Id,x.Asset,ct);Assert.NotNull(fisico);
+            var eventoFisico=new RegistrarActivoEventoDto(Guid.NewGuid().ToString("N"),fisico!.Version,10,hoy,"Disposición QA",null,null,null,null,null,null,null,null,null,null,null,null,doc.Id);
+            var bajaFisica=await repoFisico.RegistrarEventoAsync(a.Id,x.Asset,x.Actor,eventoFisico,Auth,_=>Task.CompletedTask,ct);
+            var opcionesBaja=await sa.OpcionesAsync(a.Id,x.Asset,ct);Assert.Equal(bajaFisica.Id,opcionesBaja.EventoDisposicionId);
+            var entradaBaja=new RegistrarBajaContableActivoDto(hoy,bajaFisica.Id,Guid.NewGuid().ToString("N"),4,"Baja sin contraprestación");
+            var baja=await sa.DisponerAsync(a.Id,x.Asset,entradaBaja,ct);
+            Assert.Equal(0m,baja.ValorLibroNuevo);Assert.True(baja.DispuestoNuevo);Assert.NotNull(baja.AsientoId);
+            var asientoBaja=await seed.AsientosContables.AsNoTracking().Include(s=>s.Detalles).SingleAsync(s=>s.Id==baja.AsientoId,ct);
+            Assert.Equal(120m,asientoBaja.Detalles.Sum(l=>l.Debe));Assert.Equal(120m,asientoBaja.Detalles.Sum(l=>l.Haber));
+            Assert.Equal(40m,asientoBaja.Detalles.Single(l=>l.CuentaContableId==x.Cuentas[1]).Debe);
+            Assert.Equal(80m,asientoBaja.Detalles.Single(l=>l.CuentaContableId==x.Cuentas[3]).Debe);
+            Assert.Equal(baja,await sa.DisponerAsync(a.Id,x.Asset,entradaBaja,ct));
+            var revBaja=await sa.RevertirAsync(a.Id,x.Asset,new(hoy,baja.Id,Guid.NewGuid().ToString("N"),5,"Reversión baja"),ct);
+            Assert.Equal(80m,revBaja.ValorLibroNuevo);Assert.False(revBaja.DispuestoNuevo);
+            Assert.False((await repoFisico.ObtenerAsync(a.Id,x.Asset,ct))!.Activo);
+            Assert.Equal(5,(await sa.HistorialAsync(a.Id,x.Asset,1,20,ct)).TotalCount);
             await Assert.ThrowsAnyAsync<Exception>(()=>seed.Database.ExecuteSqlRawAsync("UPDATE ActivosFijosContabilidadEventos SET Motivo='alterado' WHERE EmpresaId={0}",a.Id));
             await Assert.ThrowsAnyAsync<Exception>(()=>seed.Database.ExecuteSqlRawAsync("UPDATE ActivosFijos SET ValorAdquisicion=999,Version=Version+1 WHERE Id={0}",x.Asset));
             var periodo=await seed.PeriodosContables.SingleAsync(p=>p.Id==x.Periodo,ct);periodo.Cerrar(DateTime.UtcNow);await seed.SaveChangesAsync(ct);
-            await Assert.ThrowsAsync<ConflictException>(()=>sa.DepreciarAsync(a.Id,x.Asset,op with{OperacionId=Guid.NewGuid().ToString("N"),Version=3},ct));
-            Assert.Equal(4,await seed.AsientosContables.CountAsync(ct));
+            await Assert.ThrowsAsync<ConflictException>(()=>sa.DepreciarAsync(a.Id,x.Asset,op with{OperacionId=Guid.NewGuid().ToString("N"),Version=6},ct));
+            Assert.Equal(7,await seed.AsientosContables.CountAsync(ct));
             Assert.Equal(0,await seed.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM MovimientosInventario").SingleAsync(ct));
         }
         finally{await seed.Database.EnsureDeletedAsync(ct);}

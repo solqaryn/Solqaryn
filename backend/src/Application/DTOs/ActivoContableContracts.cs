@@ -51,10 +51,16 @@ public sealed record ActivoContableDto(
     int Mes, decimal Avance, bool DispuestoContablemente, long Version);
 
 public sealed record ActivoContableEventoDto(
-    long Id, int Tipo, DateOnly Fecha, int PeriodoId, int? AsientoId,
+    long Id, int EmpresaId, int ActivoId, int Tipo, DateOnly Fecha, int PeriodoId, int? AsientoId,
     long? ReversionDeId, long? EventoDisposicionId, decimal Importe,
     decimal AcumuladoAnterior, decimal AcumuladoNuevo,
     decimal ValorLibroAnterior, decimal ValorLibroNuevo,
     decimal AvanceAnterior, decimal AvanceNuevo, int MesAnterior, int MesNuevo,
     bool DispuestoAnterior, bool DispuestoNuevo, long Version,
     string Motivo, string Responsable, DateTime RegistroUtc);
+
+public sealed record ActivoContableOpcionesDto(int EmpresaId,int ActivoId,int? PerfilFiscalId,
+    string? PerfilNombre,string? PerfilVersion,string Moneda,DateOnly FechaCivil,
+    long? EventoDisposicionId,long? EventoReversibleId,IReadOnlyList<PeriodoActivoContableDto> Periodos);
+public sealed record PeriodoActivoContableDto(int Id,DateOnly Desde,DateOnly Hasta);
+public sealed record ReferenciaActivoContableDto(int Id,string Etiqueta);

@@ -12,6 +12,7 @@ import { datosConfirmacionInstitucional } from '../../shared/modal-institucional
 import { RegistroGaleriaComponent } from '../../shared/registro-galeria/registro-galeria.component';
 import { descargarBlobSeguro } from '../../shared/descarga-segura';
 import { ActivoCicloComponent } from './activo-ciclo.component';
+import { ActivoContableComponent } from './activo-contable.component';
 import { ActivosFijosService, Activo, ActivoEntrada, TipoActivo, TipoEntrada, DocumentoActivo, OpcionesActivo, OpcionActivo, ClaseReferenciaActivo } from './activos-fijos.service';
 
 const CLASES=[{id:1,nombre:'Vehículos y flota'},{id:2,nombre:'Maquinaria'},{id:3,nombre:'Informática y equipos'},{id:4,nombre:'Mobiliario'},{id:5,nombre:'Otros'}] as const;
@@ -24,7 +25,7 @@ const copia=(a:Activo):ActivoEntrada=>({tipoId:a.tipoId,codigo:a.codigo,nombre:a
   fechaAdquisicion:a.fechaAdquisicion,valorAdquisicion:a.valorAdquisicion,condicion:a.condicion,sucursalId:a.sucursalId,
   almacenId:a.almacenId,ubicacionAlmacenId:a.ubicacionAlmacenId,custodioUsuarioId:a.custodioUsuarioId,garantiaHasta:a.garantiaHasta,
   compraId:a.compraId,referenciaOrigen:a.referenciaOrigen,descripcion:a.descripcion,version:a.version});
-@Component({selector:'app-activos-fijos',standalone:true,imports:[CommonModule,FormsModule,MatButtonModule,MatIconModule,MatTooltipModule,RegistroGaleriaComponent,ActivoCicloComponent],
+@Component({selector:'app-activos-fijos',standalone:true,imports:[CommonModule,FormsModule,MatButtonModule,MatIconModule,MatTooltipModule,RegistroGaleriaComponent,ActivoCicloComponent,ActivoContableComponent],
   templateUrl:'./activos-fijos.component.html',styleUrl:'./activos-fijos.component.scss'})
 export class ActivosFijosComponent implements OnInit {
   private readonly tenant=inject(TenantContextService); private readonly permisos=inject(PermisosRuntimeService);
