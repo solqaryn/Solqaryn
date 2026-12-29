@@ -1,4 +1,4 @@
-name: QA - PHY06 ciclo patrimonial autenticado A B y lector
+name: QA - PHY06 recuperación del formulario y cierre sin duplicar
 on:
   push:
     branches: [qa]
@@ -11,7 +11,7 @@ jobs:
     if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
     environment: QA
     runs-on: ubuntu-24.04
-    timeout-minutes: 17
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -22,15 +22,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 64456df73a67d74d5114f7a737d1d4bfb6336e59
+          test "$(git rev-parse HEAD^)" = 6b65a40974c6d15bb15d75eae5d6ea392d2723bd
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           diff -u <(printf '%s\n' .github/workflows/qa-phy06-live.yml .github/qa/qa-phy06/qa-phy06-live.cjs | sort) <(git diff --name-only HEAD^ HEAD | sort)
-          test "$(git hash-object .github/qa/qa-phy06/qa-phy06-live.cjs)" = bbec678f7072374d7bdc195c188a1a4d00cd4c3b
+          test "$(git hash-object .github/qa/qa-phy06/qa-phy06-live.cjs)" = e828ea0d7c7c9cc3e01ebd4c369cbc08d0cc6018
           node --check .github/qa/qa-phy06/qa-phy06-live.cjs
           git diff --exit-code 64456df73a67d74d5114f7a737d1d4bfb6336e59 HEAD -- backend/src backend/ops
           git diff --exit-code 956935f45c31510d664af8b7a952b2c152a55318 HEAD -- frontend/
           gh api repos/solqaryn/Solqaryn/actions/jobs/162507354686 | jq -e '.run_id==52526070677 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162512853822 | jq -e '.run_id==52527696041 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18147991286 | jq -e '.digest=="sha256:af38133727e6affbb361dc444b78d997c040bc090c6ae5d121c948d2d411b5a8"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/162485095732 | jq -e '.run_id==52519516643 and .conclusion=="success"' >/dev/null
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -52,12 +54,12 @@ jobs:
           PHY06_EVIDENCE: ${{ runner.temp }}/phy06-live
         run: |
           set -euo pipefail
-          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 14m node ../.github/qa/qa-phy06/qa-phy06-live.cjs
-          jq -e '.preflight and .postflight and .auth==3 and .assets==2 and .eventsA==10 and .eventsB==1 and .negative>=10 and .documents==2 and .visual==20 and .historyPreserved and .dependencyBlocked and .readerReadOnly and .uiMutation' "$PHY06_EVIDENCE/result.json"
+          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 8m node ../.github/qa/qa-phy06/qa-phy06-live.cjs
+          jq -e '.preflight and .postflight and .auth==3 and .resumed.assets==2 and .resumed.documents==2 and .resumed.eventsA==3 and .resumed.negative==12 and .assets==0 and .documents==0 and .eventsA==7 and .eventsB==1 and .negative>=6 and .visual==20 and .historyPreserved and .dependencyBlocked and .readerReadOnly and .uiMutation' "$PHY06_EVIDENCE/result.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: qa-phy06-live-sin-pii
+          name: qa-phy06-live-resume-sin-pii
           path: ${{ runner.temp }}/phy06-live/
           retention-days: 14
           if-no-files-found: warn

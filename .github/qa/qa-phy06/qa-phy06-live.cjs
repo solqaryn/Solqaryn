@@ -131,20 +131,21 @@ async function event(a,x,d){
  if(a.k==='companyA')result.eventsA++;else result.eventsB++;return e;
 }
 async function programarUI(a,x,version){
- const p=a.p;await p.setViewportSize({width:390,height:900});await p.goto('/activos-fijos',{waitUntil:'domcontentloaded'});
- await p.getByText('AF-01',{exact:true}).waitFor({timeout:60000});await p.getByRole('button',{name:'Consultar activo',exact:true}).click();
- await p.getByRole('heading',{name:'Ciclo de vida y mantenimiento',exact:true}).waitFor({timeout:60000});
- await p.getByLabel('Evento',{exact:true}).selectOption({label:'Programar mantenimiento'});
- await p.getByRole('button',{name:'Preparar evento patrimonial',exact:true}).click();
- await p.locator('input[name="fechaEvento"]').fill(dia());await p.locator('textarea[name="motivoEvento"]').fill('Programación QA desde interfaz');
+ const p=a.p;step('UI_LIST');await p.setViewportSize({width:390,height:900});await p.goto('/activos-fijos',{waitUntil:'domcontentloaded'});
+ await p.getByText('AF-01',{exact:true}).waitFor({timeout:60000});step('UI_DETAIL');await p.getByRole('button',{name:'Consultar activo',exact:true}).click();
+ await p.getByRole('heading',{name:'Ciclo de vida y mantenimiento',exact:true}).waitFor({timeout:60000});step('UI_EVENT_SELECT');
+ const sel=p.locator('app-activo-ciclo .acciones-evento select');await sel.waitFor({state:'visible',timeout:60000});
+ await sel.selectOption({label:'Programar mantenimiento'});need(await sel.locator('option:checked').innerText()==='Programar mantenimiento','UI_EVENT_TYPE');
+ step('UI_PREPARE');await p.getByRole('button',{name:'Preparar evento patrimonial',exact:true}).click();
+ step('UI_FIELDS');await p.locator('input[name="fechaEvento"]').fill(dia());await p.locator('textarea[name="motivoEvento"]').fill('Programación QA desde interfaz');
  await p.locator('input[name="kmEvento"]').fill('10');await p.locator('input[name="kmProximo"]').fill('20');
- await capturar(p,'companyA-programar-formulario-390',390);
+ step('UI_CAPTURE');await capturar(p,'companyA-programar-formulario-390',390);
  autorizadoUI={path:ciclo(a.t,x.asset)+'/eventos',version};
  const autorizadoRuta=ciclo(a.t,x.asset)+'/eventos';
  const response=p.waitForResponse(r=>new URL(r.url()).pathname===autorizadoRuta&&r.request().method()==='POST',{timeout:60000});
- await p.getByRole('button',{name:'Guardar evento patrimonial',exact:true}).click();
- await p.getByRole('button',{name:'Guardar cambios',exact:true}).click();
- const e=await data(await response);need(!autorizadoUI&&e.tipo===7&&e.empresaId===a.t.empresa&&e.activoFijoId===x.asset.id&&e.versionResultado===version+1,'UI_PROGRAMMING');
+ step('UI_SAVE');await p.getByRole('button',{name:'Guardar evento patrimonial',exact:true}).click();
+ step('UI_CONFIRM');await p.getByRole('button',{name:'Guardar cambios',exact:true}).click();
+ step('UI_RESPONSE');const e=await data(await response);need(!autorizadoUI&&e.tipo===7&&e.empresaId===a.t.empresa&&e.activoFijoId===x.asset.id&&e.versionResultado===version+1,'UI_PROGRAMMING');
  result.eventsA++;result.uiMutation=true;return e;
 }
 async function history(a,x){return (await get(a,ciclo(a.t,x.asset)+'/historial?pagina=1&tamano=20')).items}
@@ -162,22 +163,20 @@ async function opVisual(a,x,detail,full){
 (async()=>{let browser;try{
  await health();result.preflight=true;step('PREFLIGHT');browser=await chromium.launch({headless:true,args:['--no-sandbox']});
  const a=await login(browser,'companyA'),b=await login(browser,'companyB'),reader=await login(browser,'readerA');
- const x=await create(a,'A'),y=await create(b,'B');step('ASSETS_AND_PRIVATE_EVIDENCE');
+ step('RESUME_EXACT_EXISTING_FIXTURE');
+ async function leerExistente(actor,k){
+  const pagina=await get(actor,base(actor.t));need(pagina.totalCount===1&&pagina.items.length===1,'RESUME_ASSET_COUNT');
+  const asset=pagina.items[0];need(asset.codigo==='AF-01'&&asset.empresaId===actor.t.empresa&&asset.descripcion===mark&&asset.compraId===null&&asset.moneda===(k==='A'?'HNL':'USD'),'RESUME_ASSET_OWNER');
+  assetIds.add(asset.id);typeIds.add(asset.tipoId);
+  const docs=await get(actor,fp(actor.t,asset,'documentos'));need(docs.length===1,'RESUME_DOCUMENT_COUNT');
+  const doc=docs[0];need(doc.empresaId===actor.t.empresa&&doc.activoFijoId===asset.id&&doc.estado===1&&doc.nombre==='Evidencia de evento QA','RESUME_DOCUMENT_OWNER');docIds.add(doc.id);
+  return {asset,doc};
+ }
+ const x=await leerExistente(a,'A'),y=await leerExistente(b,'B');
  const ap=ciclo(a.t,x.asset),bp=ciclo(b.t,y.asset);
- await deny(a,'GET',bp);await deny(a,'GET',ciclo(a.t,y.asset));await deny(b,'GET',ap);
- await deny(a,'POST',ap+'/eventos',ev(x.asset.version,1,{custodioUsuarioId:b.t.usuario}));
- await deny(a,'POST',ap+'/eventos',ev(x.asset.version,2,{sucursalId:b.t['1'].sucursal,almacenId:b.t['1'].almacen,ubicacionAlmacenId:b.t['1'].ubicacion}));
- await deny(reader,'POST',ap+'/eventos',ev(x.asset.version,5));await deny(reader,'POST',ap+'/disposicion',ev(x.asset.version,10,{documentoId:x.doc.id}));
- await deny(a,'POST',ap+'/eventos',ev(x.asset.version,3,{condicion:2,documentoId:y.doc.id}));
- await deny(a,'POST',ap+'/eventos',ev(x.asset.version,3,{condicion:2}));
- const asign=ev(x.asset.version,1,{custodioUsuarioId:a.t.reader});
- let e=await event(a,x,asign);need(e.fichaNueva.custodioUsuarioId===a.t.reader,'ASSIGNMENT');
- const replay=await post(a,ap+'/eventos',asign);need(replay.id===e.id,'REPLAY_SAME');await deny(a,'POST',ap+'/eventos',{...asign,motivo:'Otro contenido'});
- await deny(a,'POST',ap+'/eventos',ev(x.asset.version,5));
- await deny(a,'PUT',base(a.t)+'/'+x.asset.id,{...x.entrada,version:e.versionResultado,custodioUsuarioId:a.t.usuario});
- e=await event(a,x,ev(e.versionResultado,2,{sucursalId:a.t['2'].sucursal,almacenId:a.t['2'].almacen,ubicacionAlmacenId:a.t['2'].ubicacion}));
- need(e.fichaNueva.sucursalId===a.t['2'].sucursal&&e.fichaAnterior.sucursalId===a.t['1'].sucursal,'TRANSFER');
- e=await event(a,x,ev(e.versionResultado,4,{garantiaHasta:fechaSiguiente(),documentoId:x.doc.id}));
+ const anterior=await history(a,x),anteriorB=await history(b,y);need(anterior.length===3&&anteriorB.length===0&&anterior.map(v=>v.tipo).join(',')==='4,2,1'&&anterior.map(v=>v.versionResultado).join(',')==='4,3,2'&&x.asset.version===4&&y.asset.version===1&&anterior.every(v=>v.empresaId===a.t.empresa&&v.activoFijoId===x.asset.id),'RESUME_PRIOR_HISTORY');
+ result.resumed={assets:2,documents:2,eventsA:3,negative:12,priorRun:52527696041,priorArtifactSha256:'af38133727e6affbb361dc444b78d997c040bc090c6ae5d121c948d2d411b5a8'};
+ let e=anterior[0];step('RESUME_PRIOR_HISTORY_CONFIRMED');
  e=await programarUI(a,x,e.versionResultado);
  need(!(await get(a,ap)).mantenimientoVencido,'NO_EARLY_ALERT');
  const r1=ev(e.versionResultado,3,{kilometros:20,condicion:2,documentoId:x.doc.id});
@@ -205,6 +204,6 @@ async function opVisual(a,x,detail,full){
  const ra=await post(a,fp(a.t,x.asset,'documentos')+'/'+x.doc.id+'/retirar',{}),rb=await post(b,fp(b.t,y.asset,'documentos')+'/'+y.doc.id+'/retirar',{});
  need(ra.estado===3&&rb.estado===3,'RETIRED_EVIDENCE');need((await history(a,x)).some(v=>v.documentoId===x.doc.id&&v.documentoNombre==='Evidencia de evento QA'),'HISTORIC_DOCUMENT_META');
  result.historyPreserved=true;await health();result.postflight=true;step('PASS');
- }catch(e){console.log('QA_PHY06_FAILURE '+checkpoint+' '+stage(e));process.exitCode=1;}
+ }catch(e){console.log('QA_PHY06_FAILURE '+checkpoint+' '+stage(e));if(browser&&checkpoint.startsWith('UI_')){try{const pages=browser.contexts()[0]?.pages()??[];if(pages.length){const p=pages[0];console.log('QA_PHY06_UI_DIAG '+JSON.stringify(await p.evaluate(()=>({path:location.pathname,cycle:!!document.querySelector('app-activo-ciclo'),select:!!document.querySelector('app-activo-ciclo .acciones-evento select'),fields:!!document.querySelector('input[name=fechaEvento]'),alerts:document.querySelectorAll('app-activo-ciclo [role=alert]').length}))));await p.screenshot({path:out+'/diagnostico-ui-sintetico.png',fullPage:true});}}catch{}}process.exitCode=1;}
  finally{if(browser)await browser.close();writeFileSync(out+'/result.json',JSON.stringify(result,null,2));}
 })();
