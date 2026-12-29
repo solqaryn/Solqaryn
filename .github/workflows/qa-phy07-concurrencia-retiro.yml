@@ -30,16 +30,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - name: Alcance QA exacto
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/qa
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 27db3e81fd44a3c33b0ad48fd55069760c4c6eb5
+          test "$(git rev-parse HEAD^)" = b2cd48ae2f25a3ed66db24cb6ae88ef033a07097
           git diff --check HEAD^ HEAD
-          diff -u <(printf '%s\n' .github/workflows/qa-phy07-concurrencia-retiro.yml backend/tests/Solqaryn.Tests/QaPhy07ActivoContableMySqlTests.cs | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-phy07-concurrencia-retiro.yml
+          test "$(git hash-object backend/tests/Solqaryn.Tests/QaPhy07ActivoContableMySqlTests.cs)" = f5b71f071040bcf6bd74f2810245894a4ab06320
           git diff --exit-code c0a7fd966302f7f5e91641d57a19158d991275f8 HEAD -- backend/src backend/ops
           git diff --exit-code c0a7fd966302f7f5e91641d57a19158d991275f8 HEAD -- frontend/ ':!frontend/e2e/tenant-bootstrap.ts'
           node scripts/verify-project-scope.mjs
