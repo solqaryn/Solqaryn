@@ -1,0 +1,71 @@
+name: QA - PHY06 recuperar dos expectativas institucionales y cerrar
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy06-cierre-recuperacion.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cierre:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Conciliar las 3425 pruebas aprobadas y dos expectativas obsoletas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 4b57cf655aff0dc9d442df7208df7ede7b00a211
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-phy06-cierre-recuperacion.yml backend/tests/Solqaryn.Tests/PermisoSeedServiceTests.cs backend/tests/Solqaryn.Tests/SeedPermisoServiceTests.cs docs/evidencias/QA_PHY_06_ACTA_CIERRE_2026-12-29.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git hash-object docs/evidencias/QA_PHY_06_ACTA_CIERRE_2026-12-29.md)" = 93a04afa4f85beb059140638a087e142e302a04d
+          git diff --exit-code 64456df73a67d74d5114f7a737d1d4bfb6336e59 HEAD -- backend/src backend/ops
+          git diff --exit-code 956935f45c31510d664af8b7a952b2c152a55318 HEAD -- frontend/
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162526492390 | jq -e '.run_id==52531686821 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162526491504 | jq -e '.run_id==52531686821 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18147518894/zip > "$RUNNER_TEMP/general.zip"
+          printf '%s  %s\n' 8c51f1b16411a169ae79db15a7c2a2801f14b17fa73f8c6f24ee71d73ea915e9 "$RUNNER_TEMP/general.zip" | sha256sum -c
+          python3 - <<'PY'
+          import os,zipfile,xml.etree.ElementTree as E
+          with zipfile.ZipFile(os.path.join(os.environ['RUNNER_TEMP'],'general.zip')) as z:
+              names=[n for n in z.namelist() if n.endswith('qa-tests.trx')]
+              assert len(names)==1,names
+              t=E.fromstring(z.read(names[0]))
+              c=t.find('.//{*}Counters').attrib
+              assert c['total']==c['executed']=='3427' and c['passed']=='3425' and c['failed']=='2' and c['notExecuted']=='0',c
+              fail=[r.attrib.get('testName','') for r in t.findall('.//{*}UnitTestResult') if r.attrib.get('outcome')=='Failed']
+              assert len(fail)==2 and any('PermisoSeedServiceTests.SeedDefaults_CreaGrantsExplicitosAdministrador_SinBypassNiFilasDenegadas' in x for x in fail) and any('SeedPermisoServiceTests.SeedDefaultsAsync_Crea_Roles_Sistema_Y_Grants_Administrador_Explicitos' in x for x in fail),fail
+              print('QA_PHY06_PRIOR_GENERAL=PASS_3425')
+          PY
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Recuperar las dos pruebas sin otorgar permisos
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/phy06-recovery"
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName=Solqaryn.Tests.PermisoSeedServiceTests.SeedDefaults_CreaGrantsExplicitosAdministrador_SinBypassNiFilasDenegadas|FullyQualifiedName=Solqaryn.Tests.SeedPermisoServiceTests.SeedDefaultsAsync_Crea_Roles_Sistema_Y_Grants_Administrador_Explicitos' --logger 'trx;LogFileName=recovery.trx' --results-directory "$RUNNER_TEMP/phy06-recovery"
+          python3 - <<'PY'
+          import os,pathlib,xml.etree.ElementTree as E
+          t=E.parse(pathlib.Path(os.environ['RUNNER_TEMP'],'phy06-recovery','recovery.trx'))
+          c=t.find('.//{*}Counters').attrib
+          assert c['total']==c['executed']==c['passed']=='2' and c['failed']=='0' and c['notExecuted']=='0',c
+          print('QA_PHY06_PERMISOS_8_SIN_GRANTS=PASS')
+          print('QA_PHY06_CIERRE=PASS_GENERAL_3427_DE_3427')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-phy06-regression-recovery
+          path: ${{ runner.temp }}/phy06-recovery
+          retention-days: 14

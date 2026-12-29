@@ -41,9 +41,14 @@ public class SeedPermisoServiceTests
         Assert.Equal(permisosActivos, grantsAdministrador);
         var patrimoniales = await context.Permisos.IgnoreQueryFilters()
             .Where(p => p.Modulo == ModuloSistema.ActivosFijos && p.Ambito == AmbitoAutorizacion.Empresa && p.Activo && !p.Eliminado)
-            .Select(p => p.Id).ToArrayAsync();
-        Assert.Equal(5, patrimoniales.Length);
-        Assert.False(await context.RolPermisos.AnyAsync(rp => patrimoniales.Contains(rp.PermisoId)));
+            .Select(p => new { p.Id, p.Accion }).ToArrayAsync();
+        Assert.Equal(8, patrimoniales.Length);
+        Assert.Equal(new[] { AccionPermiso.Ver, AccionPermiso.Crear, AccionPermiso.Editar, AccionPermiso.Confirmar,
+            AccionPermiso.Activar, AccionPermiso.Desactivar, AccionPermiso.CambiarEstado, AccionPermiso.ConsultarHistorial }
+            .OrderBy(x => x).ToArray(), patrimoniales.Select(x => x.Accion).OrderBy(x => x).ToArray());
+        var patrimonialesIds = patrimoniales.Select(x => x.Id).ToArray();
+        Assert.False(await context.RolPermisos.AnyAsync(rp => patrimonialesIds.Contains(rp.PermisoId)));
+        Assert.False(await context.Set<RolPermisoRevisionPlataforma>().AnyAsync(rp => patrimonialesIds.Contains(rp.PermisoEmpresaId)));
     }
 
     [Fact]
