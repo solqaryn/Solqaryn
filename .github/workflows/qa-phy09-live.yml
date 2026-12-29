@@ -1,0 +1,61 @@
+name: QA - PHY09 alcance de ubicación autenticado
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy09-live.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 17
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Autoridad QA y evidencia causal exacta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = d56eab9678df5347f9142180e42515db615674b2
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-phy09-live.yml .github/qa/qa-phy09/qa-phy09-live.cjs | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code d56eab9678df5347f9142180e42515db615674b2 HEAD -- backend frontend
+          git diff --exit-code 50b0774828eb7740343d38413ea29c7fecea2c34 HEAD -- frontend backend/src
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162647912855 | jq -e '.run_id==52566737994 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162647913300 | jq -e '.run_id==52566737994 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162651680955 | jq -e '.run_id==52567818758 and .conclusion=="success"' >/dev/null
+          node --check .github/qa/qa-phy09/qa-phy09-live.cjs
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium
+        working-directory: frontend
+        run: |
+          npm install -g npm@11.19.0
+          npm ci --no-audit --no-fund
+          bash ../.github/qa/install-chromium.sh
+      - name: QA árbol vigente, A/B, RBAC y pantalla
+        working-directory: frontend
+        env:
+          QA_PHY09_EPHEMERAL: ${{ secrets.QA_PHY09_EPHEMERAL }}
+          PHY09_EVIDENCE: ${{ runner.temp }}/phy09-live
+        run: |
+          set -euo pipefail
+          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 13m node ../.github/qa/qa-phy09/qa-phy09-live.cjs
+          jq -e '.preflight and .postflight and .auth==3 and .reparent and .history and .pagination and .readerDenied and .negative==6 and .visual==17' "$PHY09_EVIDENCE/result.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-phy09-live-sin-pii
+          path: ${{ runner.temp }}/phy09-live/
+          retention-days: 14
+          if-no-files-found: warn
