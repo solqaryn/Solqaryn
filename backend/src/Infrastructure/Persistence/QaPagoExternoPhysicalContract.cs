@@ -9,15 +9,15 @@ public static class QaPagoExternoPhysicalContract
           EmpresaId int NOT NULL, Id char(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
           ProveedorCodigo varchar(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, PaisId int NOT NULL,
           ReferenciaSecreto varchar(180) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-          CertificadoSha256 binary(32) NULL, Habilitada tinyint(1) NOT NULL DEFAULT 0,
+          MerchantUidSha256 binary(32) NULL, CertificadoSha256 binary(32) NULL, Habilitada tinyint(1) NOT NULL DEFAULT 0,
           Version bigint NOT NULL DEFAULT 1, CreadoUtc datetime(6) NOT NULL,
           PRIMARY KEY(EmpresaId,Id), UNIQUE KEY UX_PasarelaCuentaPais(EmpresaId,Id,PaisId),
           UNIQUE KEY UX_PasarelaCuentaProveedor(EmpresaId,ProveedorCodigo,PaisId),
-          UNIQUE KEY UX_PasarelaSecreto(ReferenciaSecreto),
+          UNIQUE KEY UX_PasarelaSecreto(ReferenciaSecreto), UNIQUE KEY UX_PasarelaMerchant(MerchantUidSha256),
           CONSTRAINT FK_PasarelaCuentaEmpresa FOREIGN KEY(EmpresaId) REFERENCES Empresas(Id) ON DELETE RESTRICT,
           CONSTRAINT FK_PasarelaCuentaPais FOREIGN KEY(PaisId) REFERENCES Paises(Id) ON DELETE RESTRICT,
           CONSTRAINT CK_PasarelaCuenta CHECK(ProveedorCodigo='PAGADITO' AND Habilitada IN(0,1)
-            AND (Habilitada=0 OR CertificadoSha256 IS NOT NULL) AND Version>0
+            AND (Habilitada=0 OR (CertificadoSha256 IS NOT NULL AND MerchantUidSha256 IS NOT NULL)) AND Version>0
             AND CHAR_LENGTH(ReferenciaSecreto)>0 AND CHAR_LENGTH(Id)=32)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         """,
@@ -42,7 +42,7 @@ public static class QaPagoExternoPhysicalContract
           MonedaId int NOT NULL, MonedaEspecificacionId int NOT NULL, Moneda char(3) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
           ImportePedido decimal(18,2) NOT NULL, ImporteCobro decimal(18,2) NOT NULL,
           EstadoRegistro int NOT NULL DEFAULT 0, Estado int NOT NULL DEFAULT 0, Version bigint NOT NULL DEFAULT 1,
-          TokenSha256 binary(32) NULL, TokenCifrado varbinary(1024) NULL,
+          TokenSha256 binary(32) NULL, TokenCifrado varbinary(1024) NULL, TokenClaveId varchar(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
           ReferenciaSha256 binary(32) NULL, CreadoUtc datetime(6) NOT NULL, ExpiraUtc datetime(6) NOT NULL,
           PedidoBloqueadoId int GENERATED ALWAYS AS (CASE WHEN Estado IN (0,1,2,6) OR EstadoRegistro<>2 THEN PedidoId ELSE NULL END) STORED,
           PRIMARY KEY(EmpresaId,Id), UNIQUE KEY UX_PasarelaIntencionScope(EmpresaId,CuentaId,Id),
@@ -57,8 +57,8 @@ public static class QaPagoExternoPhysicalContract
           CONSTRAINT FK_PasarelaIntencionCliente FOREIGN KEY(EmpresaId,ClienteId) REFERENCES Clientes(EmpresaId,Id) ON DELETE RESTRICT,
           CONSTRAINT CK_PasarelaIntencion CHECK(Intento>0 AND Version>0 AND EstadoRegistro BETWEEN 0 AND 2 AND Estado BETWEEN 0 AND 6
             AND Moneda='USD' AND ImportePedido>0 AND ImportePedido=ImporteCobro AND ExpiraUtc>CreadoUtc
-            AND ((EstadoRegistro=2 AND TokenSha256 IS NOT NULL AND TokenCifrado IS NOT NULL AND LENGTH(TokenCifrado)>16)
-              OR (EstadoRegistro<>2 AND Estado=0 AND TokenSha256 IS NULL AND TokenCifrado IS NULL))
+            AND ((EstadoRegistro=2 AND TokenSha256 IS NOT NULL AND TokenCifrado IS NOT NULL AND LENGTH(TokenCifrado)>16 AND TokenClaveId IS NOT NULL AND CHAR_LENGTH(TokenClaveId)>0)
+              OR (EstadoRegistro<>2 AND Estado=0 AND TokenSha256 IS NULL AND TokenCifrado IS NULL AND TokenClaveId IS NULL))
             AND ((Estado IN(2,6) AND ReferenciaSha256 IS NOT NULL) OR Estado NOT IN(2,6)))
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         """,
@@ -88,6 +88,18 @@ public static class QaPagoExternoPhysicalContract
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         """,
         """
+        CREATE TRIGGER TR_PasarelaCuenta_BU BEFORE UPDATE ON CuentasPasarelaSandbox FOR EACH ROW
+        BEGIN
+          IF NOT(NEW.EmpresaId<=>OLD.EmpresaId) OR NOT(NEW.Id<=>OLD.Id) OR NOT(NEW.PaisId<=>OLD.PaisId)
+            OR NOT(NEW.ProveedorCodigo<=>OLD.ProveedorCodigo) OR NOT(NEW.CreadoUtc<=>OLD.CreadoUtc)
+            OR NEW.Version<>OLD.Version+1
+            OR (OLD.MerchantUidSha256 IS NOT NULL AND NOT(NEW.MerchantUidSha256<=>OLD.MerchantUidSha256))
+            OR (OLD.Habilitada=1 AND (NOT(NEW.ReferenciaSecreto<=>OLD.ReferenciaSecreto) OR NOT(NEW.CertificadoSha256<=>OLD.CertificadoSha256))) THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Identidad de cuenta sandbox inmutable';
+          END IF;
+        END
+        """,
+        """
         CREATE TRIGGER TR_PasarelaIntencion_BI BEFORE INSERT ON IntencionesPagoSandbox FOR EACH ROW
         BEGIN
           DECLARE clienteActual INT DEFAULT NULL; DECLARE estadoActual INT DEFAULT NULL;
@@ -104,8 +116,11 @@ public static class QaPagoExternoPhysicalContract
           SELECT COUNT(*) INTO acreditadas FROM CapacidadesPasarelaSandbox c
           JOIN CuentasPasarelaSandbox a ON a.EmpresaId=c.EmpresaId AND a.Id=c.CuentaId
           JOIN Monedas m ON m.Id=c.MonedaId
+          JOIN Paises country ON country.Id=c.PaisId
+          JOIN MonedaEspecificaciones spec ON spec.MonedaId=c.MonedaId AND spec.Id=c.MonedaEspecificacionId
           WHERE c.EmpresaId=NEW.EmpresaId AND c.CuentaId=NEW.CuentaId AND c.MonedaId=NEW.MonedaId
-            AND c.MonedaEspecificacionId=NEW.MonedaEspecificacionId AND c.Habilitada=1 AND a.Habilitada=1 AND m.Codigo=NEW.Moneda;
+            AND c.MonedaEspecificacionId=NEW.MonedaEspecificacionId AND c.Habilitada=1 AND a.Habilitada=1 AND m.Codigo=NEW.Moneda
+            AND m.Activa=1 AND country.Activo=1 AND spec.Activa=1 AND spec.Decimales=2;
           IF NOT(clienteActual<=>NEW.ClienteId) OR estadoActual IS NULL OR estadoActual NOT IN(1,2)
             OR NOT(monedaActual<=>NEW.Moneda) OR NOT(huellaActual<=>NEW.HuellaPedido)
             OR NOT(importeActual<=>NEW.ImportePedido) OR NOT(fiscalVersion<=>2)
@@ -127,7 +142,7 @@ public static class QaPagoExternoPhysicalContract
             OR NOT(NEW.ImportePedido<=>OLD.ImportePedido) OR NOT(NEW.ImporteCobro<=>OLD.ImporteCobro)
             OR NOT(NEW.CreadoUtc<=>OLD.CreadoUtc) OR NOT(NEW.ExpiraUtc<=>OLD.ExpiraUtc)
             OR NEW.Version<>OLD.Version+1 OR NEW.EstadoRegistro<OLD.EstadoRegistro OR NEW.EstadoRegistro>OLD.EstadoRegistro+1
-            OR (OLD.EstadoRegistro=2 AND (NOT(NEW.TokenSha256<=>OLD.TokenSha256) OR NOT(NEW.TokenCifrado<=>OLD.TokenCifrado)))
+            OR (OLD.EstadoRegistro=2 AND (NOT(NEW.TokenSha256<=>OLD.TokenSha256) OR NOT(NEW.TokenCifrado<=>OLD.TokenCifrado) OR NOT(NEW.TokenClaveId<=>OLD.TokenClaveId)))
             OR (OLD.ReferenciaSha256 IS NOT NULL AND NOT(NEW.ReferenciaSha256<=>OLD.ReferenciaSha256)) THEN
             SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Identidad o version de intencion inmutable';
           END IF;

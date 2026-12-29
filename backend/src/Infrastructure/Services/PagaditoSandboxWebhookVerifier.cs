@@ -82,7 +82,7 @@ public sealed class PagaditoSandboxWebhookVerifier
             }
             finally { CryptographicOperations.ZeroMemory(datos); }
             return new(alcance,ern,token,id,Convert.ToHexString(SHA256.HashData(cuerpo.Span)),importe,moneda,estado,
-                referencia.Length==0?null:referencia);
+                referencia.Length==0?null:referencia,headers.NotificationId);
         }
         catch (JsonException) { return null; }
         catch (FormatException) { return null; }

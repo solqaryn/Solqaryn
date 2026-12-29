@@ -133,7 +133,7 @@ public sealed class QaFut01PagoExternoSandboxTests
     {
         using var rsa=RSA.Create(2048);using var cert=Cert(rsa);
         var body=Body();var e=Verifier(cert).Verificar(body,Headers(rsa,body),A,cert,Wsk,Now);
-        Assert.NotNull(e);Assert.Equal(Evento().Importe,e.Importe);Assert.Equal(Ern,e.Ern);
+        Assert.NotNull(e);Assert.Equal(Evento().Importe,e.Importe);Assert.Equal(Ern,e.Ern);Assert.Equal("notice-qa-a",e.NotificacionId);
         Assert.Equal(Convert.ToHexString(SHA256.HashData(body)),e.HuellaCuerpo);
         Assert.Equal(0xCBF43926u,PagaditoSandboxWebhookVerifier.Crc32("123456789"u8));
     }

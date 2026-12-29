@@ -1,3 +1,7 @@
+## QA FUT-01 — repositorios internos de intención y evento (candidato inactivo)
+
+- Cuenta de proveedor única por huella y ámbito monetario normalizado, rotación protegida, pedido fiscal bajo bloqueo, idempotencia concurrente, estado de envío incierto sin doble registro, token cifrado AES-GCM con AAD de empresa/cuenta/intención, eventos verificados y CAS en transacción. Transporte de solo conexión/consulta sandbox con límite, timeout y sin redirecciones; registro de cobro NO habilitado. Recuperación física previa 52625312193 SUCCESS, 1/1, artefacto 18189116215 digest sha256:52b50fcefa645d3a327103345c2f183a49d44681c0d9197c531911b6c34f9aed; nuevas pruebas dirigidas pendientes de esta revisión. No DI, rutas, migración efectiva, respaldo activo, compra ni certificación.
+
 ## QA FUT-01 — contrato sintético 41/41; candidato físico descartable
 
 - Run [52623718689](https://github.com/solqaryn/Solqaryn/actions/runs/52623718689), SHA e4e16529, Scope Lock, build y 41/41; artefacto 18187921785 digest sha256:91cf9a2612fb468f7268c9415ee16f3cf507bc1aaea2dae0e1560422a4042af9. Se agrega DDL candidato aislado de cuenta/capacidad, intención, evento inmutable, unicidad por empresa, FK, bloqueo/transiciones y CAS para el ensayo MySQL descartable. No integra migración, bootstrap, DI ni rutas; no aplica cambios físicos a QA activa ni certifica pasarela. Pendientes respaldo, registro, integración y prueba sandbox real.

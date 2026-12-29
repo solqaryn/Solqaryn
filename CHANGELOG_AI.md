@@ -1,3 +1,7 @@
+## QA FUT-01 — repositorios internos de intención y evento (candidato inactivo)
+
+- Cuenta de proveedor única por huella y ámbito monetario normalizado, rotación protegida, pedido fiscal bajo bloqueo, idempotencia concurrente, estado de envío incierto sin doble registro, token cifrado AES-GCM con AAD de empresa/cuenta/intención, eventos verificados y CAS en transacción. Transporte de solo conexión/consulta sandbox con límite, timeout y sin redirecciones; registro de cobro NO habilitado. Recuperación física previa 52625312193 SUCCESS, 1/1, artefacto 18189116215 digest sha256:52b50fcefa645d3a327103345c2f183a49d44681c0d9197c531911b6c34f9aed; nuevas pruebas dirigidas pendientes de esta revisión. No DI, rutas, migración efectiva, respaldo activo, compra ni certificación.
+
 ## QA FUT-01 — recuperación del ensayo relacional
 
 - Run 52624616163: compilación verde; MySQL 1442 al ejecutar INSERT...SELECT con lectura de PedidosVenta y bloqueo del mismo pedido dentro del trigger. El fixture usa VALUES parametrizados desde el pedido fiscal persistido y hash exacto, conservando el trigger y los rechazos esperados; no se considera 1442 un PASS. Sólo se reejecuta el ensayo físico, sin tocar DB activa.

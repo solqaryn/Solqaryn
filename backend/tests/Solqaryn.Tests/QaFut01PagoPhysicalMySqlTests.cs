@@ -8,6 +8,9 @@ using MySql.EntityFrameworkCore.Extensions;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Domain.ValueObjects;
 using Solqaryn.Infrastructure.Persistence;
+using Solqaryn.Infrastructure.Repositories;
+using Solqaryn.Infrastructure.Services;
+using Solqaryn.Application.Exceptions;
 using Xunit;
 
 namespace Solqaryn.Tests;
@@ -105,7 +108,7 @@ public sealed class QaFut01PagoPhysicalMySqlTests
             async Task ActivarFixture(int empresa,string cuenta)
             {
                 await setup.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE CuentasPasarelaSandbox SET Habilitada=1,CertificadoSha256={H("certificado-ficticio")}
+                    UPDATE CuentasPasarelaSandbox SET Habilitada=1,Version=Version+1,CertificadoSha256={H("certificado-ficticio")},MerchantUidSha256={H("merchant-fixture-"+cuenta)}
                     WHERE EmpresaId={empresa} AND Id={cuenta}
                     """);
                 await setup.Database.ExecuteSqlInterpolatedAsync($"""
@@ -127,6 +130,14 @@ public sealed class QaFut01PagoPhysicalMySqlTests
             await CrearCuenta(ea.Id,cuentaA);await CrearCuenta(eb.Id,cuentaB);
             await Rechaza(Intento(ea.Id,cuentaA,a,idA,"synthetic-ern",1,27m,H("idem")));
             await ActivarFixture(ea.Id,cuentaA);await ActivarFixture(eb.Id,cuentaB);
+            await Rechaza($"""
+                UPDATE CuentasPasarelaSandbox SET MerchantUidSha256={H("merchant-fixture-"+cuentaA)},Version=Version+1
+                WHERE EmpresaId={eb.Id} AND Id={cuentaB}
+                """);
+            await Rechaza($"""
+                UPDATE CuentasPasarelaSandbox SET ReferenciaSecreto='wrong-reference',Version=Version+1
+                WHERE EmpresaId={ea.Id} AND Id={cuentaA}
+                """);
             await Rechaza(Intento(ea.Id,cuentaA,b,idA,"synthetic-ern",1,27m,H("idem")));
             await Rechaza(Intento(ea.Id,cuentaA,a,idA,"synthetic-ern",1,28m,H("idem")));
             Assert.Equal(1,await setup.Database.ExecuteSqlInterpolatedAsync(Intento(ea.Id,cuentaA,a,idA,"synthetic-ern",1,27m,H("idem"))));
@@ -144,7 +155,7 @@ public sealed class QaFut01PagoPhysicalMySqlTests
                 """));
             var token=H("token-sintetico");var refHash=H("referencia-sintetica");
             Assert.Equal(1,await setup.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE IntencionesPagoSandbox SET EstadoRegistro=2,Version=3,TokenSha256={token},TokenCifrado={new byte[32]}
+                UPDATE IntencionesPagoSandbox SET EstadoRegistro=2,Version=3,TokenSha256={token},TokenCifrado={new byte[32]},TokenClaveId='fixture-key'
                 WHERE EmpresaId={ea.Id} AND Id={idA} AND Version=2
                 """));
             await Rechaza($"""
@@ -179,6 +190,54 @@ public sealed class QaFut01PagoPhysicalMySqlTests
             await Rechaza(Intento(ea.Id,cuentaA,a,Guid.NewGuid().ToString("N"),"other-ern",2,27m,H("new-idem")));
             Assert.Equal(2,await setup.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM IntencionesPagoSandbox").SingleAsync());
             Assert.Equal(1,await setup.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM IntencionesPagoSandbox WHERE Estado=2 AND Version=4").SingleAsync());
+            Assert.Equal(1,await setup.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM IntencionesPagoSandbox WHERE Estado=0 AND Version=1").SingleAsync());
+            // Repositorios reales sin composición HTTP: dos solicitudes simultáneas para el mismo pedido.
+            var tercero=await CrearPedido(eb.Id);
+            var alcanceB=new AlcancePagoExterno(eb.Id,Guid.ParseExact(cuentaB,"N"));
+            AppDbContext ContextoRepo(int empresa)
+            {
+                var http=new DefaultHttpContext();http.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"]=empresa;
+                var accessor=new Mock<IHttpContextAccessor>();accessor.SetupGet(x=>x.HttpContext).Returns(http);
+                return new AppDbContext(options,httpContextAccessor:accessor.Object);
+            }
+            async Task<ReservaPagoSandbox> ReservarB()
+            {
+                await using var db=ContextoRepo(eb.Id);
+                return await new PagoSandboxIntencionRepository(db,TimeProvider.System)
+                    .ReservarAsync(alcanceB,tercero.Id,tercero.ClienteId,"idem-synthetic-third");
+            }
+            var reservas=await Task.WhenAll(ReservarB(),ReservarB());
+            Assert.Equal(reservas[0],reservas[1]);var reserva=reservas[0];
+            using var protector=new PagoSandboxTokenProtector("qa-key-fixture-v1",RandomNumberGenerator.GetBytes(32));
+            const string tokenTercero="synthetic-provider-token-third";
+            await using(var db=ContextoRepo(eb.Id))
+            {
+                var repo=new PagoSandboxIntencionRepository(db,TimeProvider.System);
+                await Assert.ThrowsAsync<ConflictException>(()=>repo.ReservarAsync(alcanceB,tercero.Id,tercero.ClienteId,"different-key-00001"));
+                Assert.True(await repo.MarcarEnvioInciertoAsync(alcanceB,reserva.Id,1));
+                Assert.False(await repo.MarcarEnvioInciertoAsync(alcanceB,reserva.Id,1));
+                Assert.True(await repo.VincularTokenAsync(alcanceB,reserva.Id,2,tokenTercero,protector));
+                Assert.False(await repo.VincularTokenAsync(alcanceB,reserva.Id,2,tokenTercero,protector));
+                Assert.Equal(tokenTercero,await repo.LeerTokenAsync(alcanceB,reserva.Id,protector));
+            }
+            var evidence=new EvidenciaPagoExterno(alcanceB,reserva.Ern,tokenTercero,"event-third",
+                Convert.ToHexString(H("body-third")),reserva.Importe,reserva.Moneda,EstadoRespuestaPasarela.Completado,
+                "reference-third","notice-third");
+            var consult=new ConsultaPagoExterno(alcanceB,tokenTercero,EstadoRespuestaPasarela.Completado,"reference-third");
+            async Task<DecisionPagoExterno> ProcesarB(EvidenciaPagoExterno e)
+            {
+                await using var db=ContextoRepo(eb.Id);
+                return await new PagoSandboxEventoRepository(db,TimeProvider.System).RegistrarAsync(e,consult);
+            }
+            await using(var db=ContextoRepo(ea.Id))
+                await Assert.ThrowsAsync<ForbiddenAccessException>(()=>new PagoSandboxEventoRepository(db,TimeProvider.System).RegistrarAsync(evidence,consult));
+            var decisiones=await Task.WhenAll(ProcesarB(evidence),ProcesarB(evidence));
+            Assert.Single(decisiones,x=>x.Accion==AccionPagoExterno.Aplicar);
+            Assert.Single(decisiones,x=>x.Accion==AccionPagoExterno.Ignorar);
+            Assert.All(decisiones,x=>Assert.Equal(EstadoPagoExterno.CompletadoProveedor,x.Estado));
+            Assert.Equal(AccionPagoExterno.Rechazar,(await ProcesarB(evidence with{HuellaCuerpo=Convert.ToHexString(H("body-conflict"))})).Accion);
+            Assert.Equal(2,await setup.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM EventosPagoSandbox").SingleAsync());
+            Assert.Equal(2,await setup.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM IntencionesPagoSandbox WHERE Estado=2 AND Version=4").SingleAsync());
             Assert.Equal(1,await setup.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM IntencionesPagoSandbox WHERE Estado=0 AND Version=1").SingleAsync());
             Assert.Equal(pagosPrevios,await setup.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM FacturaPagos").SingleAsync());
             Assert.Equal(finanzasPrevias,await setup.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM MovimientosFinancieros").SingleAsync());

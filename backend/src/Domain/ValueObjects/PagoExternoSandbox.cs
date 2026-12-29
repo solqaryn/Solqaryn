@@ -11,7 +11,7 @@ public sealed record DecisionPagoExterno(AccionPagoExterno Accion, EstadoPagoExt
 public sealed record AlcancePagoExterno(int EmpresaId, Guid CuentaProveedorId);
 public sealed record EvidenciaPagoExterno(AlcancePagoExterno Alcance, string Ern, string Token,
     string EventoId, string HuellaCuerpo, decimal Importe, string Moneda,
-    EstadoRespuestaPasarela Estado, string? Referencia);
+    EstadoRespuestaPasarela Estado, string? Referencia, string? NotificacionId=null);
 public sealed record ConsultaPagoExterno(AlcancePagoExterno Alcance, string Token,
     EstadoRespuestaPasarela Estado, string? Referencia);
 
@@ -56,12 +56,20 @@ public sealed class PagoExternoSandbox
 
     public DecisionPagoExterno Evaluar(string tokenPersistido, EstadoPagoExterno actual,
         EvidenciaPagoExterno evento, ConsultaPagoExterno consulta, string? referenciaPersistida=null)
+    => EvaluarSnapshot(Alcance,Ern,ImporteCobro,MonedaCobro,tokenPersistido,actual,evento,consulta,referenciaPersistida);
+
+    // Sólo criterios puros; el repositorio obtiene estas coordenadas bajo lock de la intención persistida.
+    public static DecisionPagoExterno EvaluarSnapshot(AlcancePagoExterno alcance,string ern,decimal importe,string moneda,
+        string tokenPersistido,EstadoPagoExterno actual,EvidenciaPagoExterno evento,ConsultaPagoExterno consulta,
+        string? referenciaPersistida=null)
     {
-        if (evento is null || consulta is null || !Enum.IsDefined(actual) ||
-            evento.Alcance!=Alcance || consulta.Alcance!=Alcance ||
+        if (alcance is null || alcance.EmpresaId<=0 || alcance.CuentaProveedorId==Guid.Empty ||
+            importe<=0 || moneda!="USD" || !Identificador(ern,64) ||
+            evento is null || consulta is null || !Enum.IsDefined(actual) ||
+            evento.Alcance!=alcance || consulta.Alcance!=alcance ||
             !Identificador(tokenPersistido,128) || evento.Token!=tokenPersistido ||
-            consulta.Token!=tokenPersistido || evento.Ern!=Ern ||
-            evento.Importe!=ImporteCobro || evento.Moneda!=MonedaCobro ||
+            consulta.Token!=tokenPersistido || evento.Ern!=ern ||
+            evento.Importe!=importe || evento.Moneda!=moneda ||
             !Identificador(evento.EventoId,128) || !Huella(evento.HuellaCuerpo) ||
             !Enum.IsDefined(evento.Estado) || !Enum.IsDefined(consulta.Estado))
             return new(AccionPagoExterno.Rechazar,actual);

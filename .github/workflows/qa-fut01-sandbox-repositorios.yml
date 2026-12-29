@@ -1,0 +1,85 @@
+name: QA - FUT01 repositorios y concurrencia sandbox
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fut01-sandbox-repositorios.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  contrato:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identidad y alcance exacto QA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD^)" = c8dc1fdafcd60c26e7afb2f04401f2b9c2360ee2
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' backend/src/Domain/ValueObjects/PagoExternoSandbox.cs backend/src/Infrastructure/Services/PagaditoSandboxWebhookVerifier.cs backend/src/Infrastructure/Repositories/PagoSandboxEventoRepository.cs backend/src/Infrastructure/Services/PagoSandboxTokenProtector.cs backend/tests/Solqaryn.Tests/QaFut01PagoTokenProtectorTests.cs backend/src/Infrastructure/Repositories/PagoSandboxIntencionRepository.cs backend/tests/Solqaryn.Tests/QaFut01PagoPhysicalMySqlTests.cs backend/tests/Solqaryn.Tests/QaFut01PagoExternoSandboxTests.cs backend/src/Infrastructure/Persistence/QaPagoExternoPhysicalContract.cs backend/src/Infrastructure/Services/PagaditoSandboxReadGateway.cs backend/tests/Solqaryn.Tests/QaFut01PagoReadGatewayTests.cs ARCHITECTURE.md PROJECT_CONTEXT.md PROJECT_INDEX.md CHANGELOG_AI.md docs/adr/QA_FUT01_PASARELA_SANDBOX_INACTIVA.md .github/workflows/qa-fut01-sandbox-repositorios.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          if git diff --unified=0 HEAD^ HEAD -- . ':!.github/workflows/qa-fut01-sandbox-repositorios.yml' | sed -n '/^+[^+]/p' | grep -iE 'vari[ _-]*(app|store|storage)|varia[ _-]*storage|inven''tory'; then exit 1; fi
+          git diff --exit-code HEAD^ HEAD -- backend/src/API backend/src/Application backend/src/Infrastructure.Migrations backend/ops frontend
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162849800721 | jq -e '.run_id==52625312193 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18189116215 | jq -e '.digest=="sha256:52b50fcefa645d3a327103345c2f183a49d44681c0d9197c531911b6c34f9aed" and .expired==false' >/dev/null
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilación exacta
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet tool restore
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+      - name: Regresión causal y cifrado/transporte sin red
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaFut01PagoExternoSandboxTests|FullyQualifiedName~QaFut01PagoTokenProtectorTests|FullyQualifiedName~QaFut01PagoReadGatewayTests' --logger 'trx;LogFileName=fut01-unit.trx' --results-directory "$RUNNER_TEMP/fut01"
+          python3 - <<'PY'
+          import os,pathlib,xml.etree.ElementTree as E
+          root=E.parse(pathlib.Path(os.environ['RUNNER_TEMP'],'fut01','fut01-unit.trx'))
+          c=root.find('.//{*}Counters').attrib
+          assert c['total']==c['passed']==c['executed']=='47' and c['failed']=='0' and c['notExecuted']=='0',c
+          print('QA_FUT01_REPOS_UNIT=PASS',c)
+          PY
+      - name: Persistencia MySQL descartable A/B y concurrencia efectiva
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaFut01PagoPhysicalMySqlTests' --logger 'trx;LogFileName=fut01-fisico.trx' --results-directory "$RUNNER_TEMP/fut01"
+          python3 - <<'PY'
+          import os,pathlib,xml.etree.ElementTree as E
+          root=E.parse(pathlib.Path(os.environ['RUNNER_TEMP'],'fut01','fut01-fisico.trx'))
+          c=root.find('.//{*}Counters').attrib
+          assert c['total']==c['passed']==c['executed']=='1' and c['failed']=='0' and c['notExecuted']=='0',c
+          print('QA_FUT01_REPOS_MYSQL=PASS',c)
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-fut01-repositorios
+          path: ${{ runner.temp }}/fut01/*.trx
+          if-no-files-found: warn
+          retention-days: 14
