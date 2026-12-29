@@ -1,0 +1,66 @@
+{
+  "qa_runtime": "cd1d33a42f837ac87b6b99d496f880c636ef91d5",
+  "schema": {
+    "tables": 207,
+    "migrations": 160,
+    "triggers": 179
+  },
+  "model_unchanged": true,
+  "fixture": {
+    "audit_exit": 0,
+    "historical_events_a": 2,
+    "historical_events_b": 0,
+    "cash_snapshot_unchanged": true,
+    "no_financial_or_stock_actions": true
+  },
+  "cleanup": {
+    "users_active": 0,
+    "tenants_active": 0,
+    "grants_active": 0,
+    "r2_objects_remaining": 0,
+    "lease_exists": false,
+    "timer_active": false,
+    "secret_exists": false,
+    "history_preserved": true
+  },
+  "visual_final": {
+    "original_activos_a": 16,
+    "loaded_cajas_a": 16,
+    "loaded_cajas_b": 1,
+    "loaded_activos_b_empty": 1,
+    "total": 34,
+    "manual_review": true
+  },
+  "artifacts": [
+    {
+      "id": 18169065761,
+      "sha256": "0c0db0bbef2834852e00f4a81fcaddf23cf54bd8e5e2f42b864fb5e3b4e23c76",
+      "readback": true
+    },
+    {
+      "id": 18167779277,
+      "sha256": "19affd4c9f8c7e47f31a255c80c3c506543dd952201759e2a58cce01324036ef",
+      "readback": true
+    },
+    {
+      "id": 18165809916,
+      "sha256": "f0f53d987afe899a66ed44e83ae849da2d84b9b871062bdf4ab4f0b3b5f1a931",
+      "readback": true
+    },
+    {
+      "id": 18168179298,
+      "sha256": "9cf33b77f78767f8c84d43a838b8f92c71efa74554bdb4c286526cd1b145ec5d",
+      "readback": true
+    },
+    {
+      "id": 18169138969,
+      "sha256": "0218e343f7aa3f38fc6c909541862a5d89281c660d1053f20e583234302bf21a",
+      "readback": true
+    },
+    {
+      "id": 18169344793,
+      "sha256": "062f2770d5cfdfa8d6ed293d459880b38ed876db4a24fd5cdd32d48d091567ac",
+      "readback": true
+    }
+  ]
+}

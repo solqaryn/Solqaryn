@@ -1,4 +1,6 @@
-## QA PHY-10 — integración historial de Caja y Activos (candidato)
+## QA PHY-10 — integración historial de Caja y Activos (cierre QA)
+
+- [Acta PHY10](docs/evidencias/QA_PHY_10_ACTA_CIERRE_2026-12-29.md): evidencia causal 3456/3456 backend, 33/33 historiales MySQL, 3/3 físicas, 3 sesiones, 8 denegaciones, 34 capturas finales, limpieza comprobada. Matriz V86 59/83 únicamente tras gate y readback; PHY-11 siguiente.
 - `HistorialComercialRepository`/`HistorialComercialPatrimonio`, DTO y servicio RBAC con permisos adicionales, modal y botón Angular existente; Caja `CajaSesion`, `CajaMovimiento`; activos `ActivosFijosEventos`, contratos contables y documentos privados. [ADR](docs/adr/QA_PHY10_HISTORIAL_CAJA_ACTIVOS.md). No DDL.
 
 ## QA PHY-09 — historial de ubicación (cierre técnico acreditado; gate final)

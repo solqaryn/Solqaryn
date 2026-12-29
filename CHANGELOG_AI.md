@@ -1,4 +1,6 @@
-## 2026-12-29 HN — QA PHY10 historial comercial Caja/Activos (candidato)
+## 2026-12-29 HN — QA PHY10 historial comercial Caja/Activos (cierre QA)
+
+- [Acta PHY10](docs/evidencias/QA_PHY_10_ACTA_CIERRE_2026-12-29.md): evidencia causal 3456/3456 backend, 33/33 historiales MySQL, 3/3 físicas, 3 sesiones, 8 denegaciones, 34 capturas finales, limpieza comprobada. Matriz V86 59/83 únicamente tras gate y readback; PHY-11 siguiente.
 - Reutiliza P14/PHY09, ocho maestros existentes sin cambios, dos nuevos y fuentes de Caja, ciclo, mantenimiento, compra, contabilidad y evidencia; permiso adicional por fuente, claves exactas, fechas civiles y origen físico histórico. Descarga privada vía componente existente. Sin DDL ni operaciones; matriz V85 58/83. Pendiente CI/QA real.
 
 ## 2026-12-29 HN — QA PHY09 conciliación final

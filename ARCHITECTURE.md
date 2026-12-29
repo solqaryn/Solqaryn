@@ -1,4 +1,6 @@
-# QA PHY-10 — integración del historial de Caja y Activos (candidato)
+# QA PHY-10 — integración del historial de Caja y Activos (cierre QA)
+
+- [Acta PHY10](docs/evidencias/QA_PHY_10_ACTA_CIERRE_2026-12-29.md): evidencia causal 3456/3456 backend, 33/33 historiales MySQL, 3/3 físicas, 3 sesiones, 8 denegaciones, 34 capturas finales, limpieza comprobada. Matriz V86 59/83 únicamente tras gate y readback; PHY-11 siguiente.
 
 [ADR](docs/adr/QA_PHY10_HISTORIAL_CAJA_ACTIVOS.md). Extiende frontera P14/PHY09 GET tenant/no-store y mantiene ocho tipos. Caja: EF privado, identidad de apertura y movimientos sin datos sensibles. Activos: consultas parametrizadas de contratos existentes, bigint/char sin truncar, fuente/acción adicional y evidencia privada activa mediante descarga autorizada existente. Sin DDL. MAPA_ARQUITECTURA: ACTUALIZADO.
 
