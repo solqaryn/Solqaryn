@@ -1,0 +1,28 @@
+# SOLQARYN QA — PHY-05: Registro patrimonial independiente
+Estado: evidencia funcional y limpieza completas; certificación condicionada a la aprobación de la puerta de cierre del commit que contiene esta acta.
+
+## Alcance
+- Registro físico patrimonial independiente del catálogo de mercancía y de insumos administrativos: categorías administrables, vehículos/flota, maquinaria, informática, mobiliario y otros.
+- Identidad de empresa, código único y placa/serie cuando corresponde. Fecha y valor de adquisición, moneda de origen, condición, ubicación, custodio, garantía, referencia acreditada a compra confirmada o referencia documental.
+- Anexos y galería privados, por registro y empresa, con permisos propios y retención, sin objetos públicos. Integración con respaldo empresarial; sin depreciación, asiento patrimonial ni ciclo de vida de PHY-06/07.
+- No conversión informal ni duplicación de stock. Referencia de adquisición no modifica existencias ni historial.
+
+## Contrato respaldado
+- QA 203 tablas / 157 migraciones / 127 triggers, cuatro tablas aditivas: TiposActivosFijos, ActivosFijos, ActivosFijosGalerias, ActivosFijosDocumentos; 13 FK y 8 checks.
+- Ensayo sobre restauración cifrada AES-256 aislada; huellas de 198 tablas originales iguales, sin backfill ni eliminación. Clon y clave de restauración retirados. Cinco definiciones RBAC, cero concesiones automáticas; privilegios exactos de lectura/inserción/actualización para cuatro tablas.
+- SQL SHA256 381e12cd3d1321aab9efe8d923a878acc41fcb9e2db74c7e680523f999075b0d. Base única privada QA, sin tocar otros ambientes.
+- Backend exact 1412879a720731e373d9a900427c4ad595128816, Render QA dep-dcplgsrtqb8s73b86uug. Frontend original mismo SHA, Vercel QA dpl_8v9L41FFTgdCJ4ycaaUjYLKQHRMM. Frontend corregido c3abaa9361aef6e846930b3b08d6b82b78b01450, Vercel QA dpl_BxZW7pJCkt1UwYymcueqiUnxB5Nc READY; HTTP 200, cabeceras exactas frontend/backend y entorno QA a 11:01 UTC. Backend readiness HTTP 200, base conectada.
+
+## Evidencia comprobada previa
+- Frontend dirigido: lint, compilación, 13/13. Run 52465297716 / job 162303706820.
+- Backend dirigido inicial: 75/76; fallo único del contexto sintético y defecto real posterior de columna de clasificación. Recuperación exacta 52466268970 / 162306914816, 1/1, manteniendo restricción. Artefactos 18121017776 y 18122535584.
+- Regresión 52470050946: backend 3/3 causal y frontend 11/11 routing, 157 inscripciones. Regresión general 52470051275 / 162319506743: 3421/3421 cero fallos/omitidas; aislamiento/archivado/planes 162319506663 verde.
+- Presupuesto inicial Angular: antes 650.35 kB, límite 650 kB; corrección 42 objetos RBAC equivalentes por reconstrucción de fuente; run 52470741445 / 162321536875, 649.59 kB, 11/11 routing, lint/build.
+- Live 52469477898: 3 autenticaciones correctas, rechazo código sintético de método de pago con guion; base sintética sin compras, activos, movimientos, stock o R2 antes de reintento.
+- Live definitivo 52470250898 / 162319923596, artefacto 18123851370, ZIP SHA256 2f1b525e229c7bdf06e9ffcba3eec7ec3166d598dd2444ebbf310733de361c8f, verificado. 3 sesiones, 2 adquisiciones acreditadas y 2 activos, 27 negativas, 2 documentos, 2 galerías privadas, 20 capturas de 16 anchos. Un movimiento Kardex y saldo legado 1 por empresa; sin pagos/asientos. La proyección de stock físico permaneció 0 por ausencia de bandera acotada de costeo en este fixture; no acredita el costeo físico. Conciliación física/contable integral pendiente en PHY-12.
+- Limpieza anterior verificada: 3 cuentas revocadas, 2 empresas archivadas, metadatos retirados y R2 cero, secreto eliminado, timers detenidos. Historial preservado.
+- Corrección visual de tarjetas móviles y selector privado en español: 52472595410 / 162327598171, 13/13, lint/build y 649.59 kB. CI general 52472595716: backend 3421/3421, MySQL 3/3, frontend y alcance verdes; único fallo smoke de Hostinger por versión anterior, distinto runtime. No se declara toda la corrida verde.
+- Primer readback 52515145709 / 162470367935: error previo a autenticación por disponibilidad durante arranque de Render; ningún cambio patrimonial. Recuperación 52515525583 / 162471656618: éxito; exactos backend 1412879, frontend c3abaa9; pre/postflight HTTP 200, ruta patrimonial pública 404; 3 sesiones, tenant y lector autorizados, 22 capturas/16 anchos, tarjetas móviles sin scroll interno y acciones >=44 px, selector en español y archivo local seleccionado sin adjuntar. ZIP 18142372706 SHA256 0d615a7ee30eccbf2935ad7272bb9154ba3f193704e0d307ec87d6078890a812, íntegro y revisado visualmente.
+- Conciliación MySQL final: cada empresa conserva exactamente 1 activo, 1 compra, 1 movimiento, 1 documento retirado, 0 pagos en línea, 0 asientos contables; no nuevas operaciones comerciales. Tres actores revocados, dos empresas archivadas, R2 privado sin objetos sintéticos, metadatos retirados, lease eliminado y timer inactivo. Secreto exclusivo QA retirado, verificado cero coincidencias tras confirmación GitHub Mobile. No se tocó producción, DNS, otras bases o ramas; no compras externas.
+- Limitación explícita: prueba comercial con proyección de stock físico desactivada para fixture; conservar conciliación física/contable del alcance PHY-12, no declarar globalmente validado el costeo físico. El entorno Hostinger de ejecución web no se equipara con Render/Vercel; smoke Hostinger queda pendiente de alineación del runtime antes de producción.
+- Puerta de cierre: coteja alcance exacto, regresiones, huellas de los paquetes y ambos readbacks. Sólo tras su aprobación puede pasar PHY-05 a certificado y actualizar matriz de 53/83 a 54/83.

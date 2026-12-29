@@ -1,0 +1,88 @@
+name: QA - PHY05 conciliación de cierre patrimonial
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy05-cierre.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cierre:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validar sólo acta y prueba de cierre
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 86dada01bbb5960d5340336df7d90ec41ef5b3f2
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-phy05-cierre.yml docs/evidencias/QA_PHY_05_ACTA_CIERRE_2026-12-29.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git hash-object docs/evidencias/QA_PHY_05_ACTA_CIERRE_2026-12-29.md)" = 28df7275b380fb0df587e04cd27618420608b41c
+          git diff --exit-code 1412879a720731e373d9a900427c4ad595128816 HEAD -- backend/src/ frontend/ ':!frontend/src/app/app.routes.ts' ':!frontend/src/app/app.routes.centros-costo.spec.ts' ':!frontend/src/app/testing/qa-responsive-catalog.ts' ':!frontend/src/app/features/activos-fijos/activos-fijos.component.html' ':!frontend/src/app/features/activos-fijos/activos-fijos.component.scss'
+          gh api repos/solqaryn/Solqaryn/actions/runs/52465297716 | jq -e '.head_sha=="ffb8fc32ecd9a660e989e3741b1bfa3531be6b98" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162303706820 | jq -e '.run_id==52465297716 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162302697073 | jq -e '.run_id==52464989277 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52466268970 | jq -e '.head_sha=="1412879a720731e373d9a900427c4ad595128816" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162306914816 | jq -e '.run_id==52466268970 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18121017776/zip > "$RUNNER_TEMP/initial.zip"
+          printf '%s  %s\n' a75fab5c0c7d2b954a1f6dc5cbfbeaead5f3d7fe74cc1c4fcf8085ce041c70a4 "$RUNNER_TEMP/initial.zip" | sha256sum -c
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18122535584/zip > "$RUNNER_TEMP/mysql.zip"
+          printf '%s  %s\n' dcb4b8adff2329438bb1631c84d192df0b7500ab85e9596a01f6afb6a1784c57 "$RUNNER_TEMP/mysql.zip" | sha256sum -c
+          python3 - <<'PY'
+          import os,zipfile,xml.etree.ElementTree as E
+          pairs=[('initial.zip',75,1),('mysql.zip',1,0)]
+          for f,passed,failed in pairs:
+              with zipfile.ZipFile(os.path.join(os.environ['RUNNER_TEMP'],f)) as z:
+                  xml=E.fromstring(z.read('phy05.trx'))
+                  c=xml.find('.//{*}Counters').attrib
+                  assert int(c['passed'])==passed and int(c['failed'])==failed and int(c['total'])==passed+failed,c
+          print('QA_PHY05_BACKEND_RECONCILIATION=PASS')
+          PY
+          git diff --exit-code 611481c730372c5ade1230671ae618c8d06fce1b HEAD -- frontend/src/app/app.routes.centros-costo.spec.ts frontend/src/app/testing/qa-responsive-catalog.ts backend/tests/Solqaryn.Tests/PermisoSeedServiceTests.cs backend/tests/Solqaryn.Tests/SeedPermisoServiceTests.cs backend/tests/Solqaryn.Tests/N19TrazabilidadInventarioDomainTests.cs
+          gh api repos/solqaryn/Solqaryn/actions/runs/52470050946 | jq -e '.head_sha=="611481c730372c5ade1230671ae618c8d06fce1b" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162319255821 | jq -e '.run_id==52470050946 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162319256258 | jq -e '.run_id==52470050946 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162319506743 | jq -e '.run_id==52470051275 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162319506663 | jq -e '.run_id==52470051275 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18122159207/zip > "$RUNNER_TEMP/general.zip"
+          printf '%s  %s\n' e01de06ac9d8b813245c6df601967f0d9b7f87a615c2e3cef5015239d007edfa "$RUNNER_TEMP/general.zip" | sha256sum -c
+          python3 - <<'PY'
+          import os,zipfile,xml.etree.ElementTree as E
+          with zipfile.ZipFile(os.path.join(os.environ['RUNNER_TEMP'],'general.zip')) as z:
+              names=[n for n in z.namelist() if n.endswith('qa-tests.trx')]
+              assert len(names)==1,names
+              c=E.fromstring(z.read(names[0])).find('.//{*}Counters').attrib
+              assert c['total']==c['executed']==c['passed']=='3421' and c['failed']=='0' and c['notExecuted']=='0',c
+          print('QA_PHY05_GENERAL_BACKEND=PASS')
+          PY
+          gh api repos/solqaryn/Solqaryn/actions/runs/52470741445 | jq -e '.head_sha=="1ca3c2ecbf9cfe4d91f4d90b6fa79617ab89cf25" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162321536875 | jq -e '.run_id==52470741445 and .conclusion=="success"' >/dev/null
+          git diff --exit-code 1ca3c2ecbf9cfe4d91f4d90b6fa79617ab89cf25 HEAD -- frontend/src/app/app.routes.ts
+          git diff --exit-code c3abaa9361aef6e846930b3b08d6b82b78b01450 HEAD -- frontend/
+          gh api repos/solqaryn/Solqaryn/actions/runs/52472595410 | jq -e '.head_sha=="c3abaa9361aef6e846930b3b08d6b82b78b01450" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162327598171 | jq -e '.run_id==52472595410 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52472595716 | jq -e '.head_sha=="c3abaa9361aef6e846930b3b08d6b82b78b01450" and .head_branch=="qa" and .conclusion=="failure"' >/dev/null
+          for job in 162343946913 162343947004 162343947124 162343947240; do
+            gh api "repos/solqaryn/Solqaryn/actions/jobs/$job" | jq -e '.run_id==52472595716 and .conclusion=="success"' >/dev/null
+          done
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162343947305 | jq -e '.run_id==52472595716 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52470250898 | jq -e '.head_sha=="d0b60f2bb79ea154fd7a008a2ace3a8099164277" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162319923596 | jq -e '.run_id==52470250898 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18123851370/zip > "$RUNNER_TEMP/live.zip"
+          printf '%s  %s\n' 2f1b525e229c7bdf06e9ffcba3eec7ec3166d598dd2444ebbf310733de361c8f "$RUNNER_TEMP/live.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/live.zip" result.json | jq -e '.backend=="1412879a720731e373d9a900427c4ad595128816" and .frontend=="1412879a720731e373d9a900427c4ad595128816" and .preflight and .postflight and .auth==3 and .purchases==2 and .assets==2 and .negative==27 and .documents==2 and .galleries==2 and .visual==20 and .stockUnchanged'
+          gh api repos/solqaryn/Solqaryn/actions/runs/52515525583 | jq -e '.head_sha=="86dada01bbb5960d5340336df7d90ec41ef5b3f2" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162471656618 | jq -e '.run_id==52515525583 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18142372706/zip > "$RUNNER_TEMP/readback.zip"
+          printf '%s  %s\n' 0d615a7ee30eccbf2935ad7272bb9154ba3f193704e0d307ec87d6078890a812 "$RUNNER_TEMP/readback.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/readback.zip" result.json | jq -e '.backend=="1412879a720731e373d9a900427c4ad595128816" and .frontend=="c3abaa9361aef6e846930b3b08d6b82b78b01450" and .preflight and .postflight and .auth==3 and .visual==22 and .tenantIsolation and .readerReadOnly and .spanishPicker'
+          echo QA_PHY05_CLOSURE_EVIDENCE=PASS
