@@ -111,6 +111,7 @@ public sealed class RegistroGaleriaServiceTests
     [InlineData(TipoRegistroGaleria.UbicacionAlmacen)]
     [InlineData(TipoRegistroGaleria.Proveedor)]
     [InlineData(TipoRegistroGaleria.Caja)]
+    [InlineData(TipoRegistroGaleria.ActivoFijo)]
     public async Task RegistroAjenoOInexistente_DeniegaLecturaEscrituraYDescarga(TipoRegistroGaleria tipo)
     {
         var clave = new RegistroGaleriaClave(tipo, 4);
@@ -127,12 +128,14 @@ public sealed class RegistroGaleriaServiceTests
     [InlineData(TipoRegistroGaleria.UbicacionAlmacen, "ubicaciones-almacen/4/galeria")]
     [InlineData(TipoRegistroGaleria.Proveedor, "proveedores/4/galeria")]
     [InlineData(TipoRegistroGaleria.Caja, "cajas/4/galeria")]
+    [InlineData(TipoRegistroGaleria.ActivoFijo, "activos-fijos/4/galeria")]
     public async Task CadaTipo_ConservaClaveYNamespace(TipoRegistroGaleria tipo, string segmento)
     {
         var clave = new RegistroGaleriaClave(tipo, 4);
         Assert.True(clave.EsValida);
         Assert.Equal("empresas/7/" + segmento, _tenant.ConstruirPrefijo(clave.SegmentoPrivado));
         _propiedad.Setup(x => x.PuedeEditarCajaAsync(_tenant, clave, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        _propiedad.Setup(x => x.PuedeEditarActivoFijoAsync(_tenant, clave, It.IsAny<CancellationToken>())).ReturnsAsync(true);
         _propiedad.Setup(x => x.PerteneceAsync(_tenant, clave, It.IsAny<CancellationToken>())).ReturnsAsync(true);
         _galerias.Setup(x => x.ObtenerAsync(_tenant, clave, It.IsAny<CancellationToken>())).ReturnsAsync((RegistroGaleriaEstado?)null);
         _galerias.Setup(x => x.IntentarGuardarAsync(_tenant, It.Is<RegistroGaleriaEstado>(g => g.EmpresaId == 7 && g.Clave == clave),
@@ -379,6 +382,15 @@ public sealed class RegistroGaleriaServiceTests
         _storage.VerifyNoOtherCalls();
     }
 
+    [Fact]
+    public async Task ActivoInactivo_NoEnvioProveedor_NiEscritura()
+    {
+        var clave=new RegistroGaleriaClave(TipoRegistroGaleria.ActivoFijo,4);
+        _propiedad.Setup(x=>x.PerteneceAsync(_tenant,clave,It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        _propiedad.Setup(x=>x.PuedeEditarActivoFijoAsync(_tenant,clave,It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        await Assert.ThrowsAsync<BusinessRuleException>(()=>_service.GuardarAsync(_tenant,clave,Nuevas(1),default));
+        _storage.VerifyNoOtherCalls();
+    }
     [Fact]
     public async Task CajaInactiva_NoEnvioProveedor_NiEscritura()
     {

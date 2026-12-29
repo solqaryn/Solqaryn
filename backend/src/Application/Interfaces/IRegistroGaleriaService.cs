@@ -10,6 +10,7 @@ public interface IRegistroGaleriaPropiedad
     Task<bool> PerteneceAsync(StorageTenantContext tenant, RegistroGaleriaClave clave, CancellationToken ct);
     // Caja exige identidad física y estado activo antes de cambiar las fotografías.
     Task<bool> PuedeEditarCajaAsync(StorageTenantContext tenant, RegistroGaleriaClave clave, CancellationToken ct);
+    Task<bool> PuedeEditarActivoFijoAsync(StorageTenantContext tenant,RegistroGaleriaClave clave,CancellationToken ct)=>Task.FromResult(false);
 }
 
 public interface IRegistroGaleriaRepository

@@ -1,5 +1,8 @@
 # PROJECT_CONTEXT — SOLQARYN
 
+## QA PHY-05 — registro patrimonial (candidato)
+- Matriz v80: 53/83, PHY04 certificado por [acta](docs/evidencias/QA_PHY_04_ACTA_CIERRE_2026-12-29.md). PHY05 registra activos fijos independientes de mercancía e insumo, categorías dinámicas, adquisición, custodia y archivos privados. [ADR](docs/adr/QA_PHY05_REGISTRO_PATRIMONIAL.md). Implementación candidata; CI, DDL, LIVE y cierre aún pendientes, no producción.
+
 ## QA PHY-04 — expediente individual (candidato)
 - Matriz oficial 52/83; PHY-03 certificado por [acta](docs/evidencias/QA_PHY_03_ACTA_CIERRE_2026-12-28.md). PHY-04 amplía evidencia individual, custodia, transferencia explícita, permisos y respaldo privado. CI y prueba real pendientes; no producción. [ADR](docs/adr/QA_PHY04_EXPEDIENTE_SERIE.md).
 

@@ -11,7 +11,7 @@ using Solqaryn.Infrastructure.Persistence;
 namespace Solqaryn.Infrastructure.Services;
 
 public sealed class TenantBackupAttachmentWriter(IImageStorageService imagenes,ICompraDocumentoStorageService documentos,
-    ISucursalGaleriaStorage sucursales,IRegistroGaleriaStorage registros,ILoteExpedienteStorage? expediente=null,ISerieExpedienteStorage? expedienteSerie=null):ITenantBackupAttachmentWriter
+    ISucursalGaleriaStorage sucursales,IRegistroGaleriaStorage registros,ILoteExpedienteStorage? expediente=null,ISerieExpedienteStorage? expedienteSerie=null,IActivoDocumentoStorage? activoDocumento=null):ITenantBackupAttachmentWriter
 {
     private sealed record Foto(string Id,string? ContentType,string? Url,string? PublicId);
     private sealed record Referencia(int Registro,string Id,int Orden,string? Url,string? Mime);
@@ -23,6 +23,8 @@ public sealed class TenantBackupAttachmentWriter(IImageStorageService imagenes,I
             return await EscribirExpedienteAsync(tenant,c,tx,zip,limite,false,ct);
         if(consulta.Adjuntos=="expediente-serie"&&consulta.Tabla=="SeriesExpedienteEvidencias")
             return await EscribirExpedienteAsync(tenant,c,tx,zip,limite,true,ct);
+        if(consulta.Adjuntos=="documento-activo"&&consulta.Tabla=="ActivosFijosDocumentos")
+            return await EscribirDocumentosActivosAsync(tenant,c,tx,zip,limite,ct);
         var (sql,galeria)=consulta.Adjuntos switch
         {
             "logo-empresa" when consulta.Tabla=="Empresas"=>("SELECT Id,LogoUrl,LogoPublicId FROM Empresas WHERE Id=@empresa",false),
@@ -33,6 +35,7 @@ public sealed class TenantBackupAttachmentWriter(IImageStorageService imagenes,I
             "galeria-almacen" when consulta.Tabla=="AlmacenesGalerias"=>("SELECT AlmacenId,ImagenesJson FROM AlmacenesGalerias WHERE EmpresaId=@empresa ORDER BY AlmacenId",true),
             "galeria-ubicacion" when consulta.Tabla=="UbicacionesAlmacenGalerias"=>("SELECT UbicacionAlmacenId,ImagenesJson FROM UbicacionesAlmacenGalerias WHERE EmpresaId=@empresa ORDER BY UbicacionAlmacenId",true),
             "galeria-caja" when consulta.Tabla=="CajasGalerias"=>("SELECT CajaId,ImagenesJson FROM CajasGalerias WHERE EmpresaId=@empresa ORDER BY CajaId",true),
+            "galeria-activo" when consulta.Tabla=="ActivosFijosGalerias"=>("SELECT ActivoFijoId,ImagenesJson FROM ActivosFijosGalerias WHERE EmpresaId=@empresa ORDER BY ActivoFijoId",true),
             "galeria-proveedor" when consulta.Tabla=="ProveedoresGalerias"=>("SELECT ProveedorId,ImagenesJson FROM ProveedoresGalerias WHERE EmpresaId=@empresa ORDER BY ProveedorId",true),
             _=>throw new InvalidOperationException("Adjunto no homologado.")
         };
@@ -82,7 +85,7 @@ public sealed class TenantBackupAttachmentWriter(IImageStorageService imagenes,I
                 case "galeria-sucursal":
                     var suc=await sucursales.DescargarAsync(tenant,r.Registro,r.Id,r.Mime!,ct);bytes=suc is null?null:(suc.Contenido,suc.ContentType);break;
                 default:
-                    var tipo=consulta.Adjuntos switch{"galeria-almacen"=>TipoRegistroGaleria.Almacen,"galeria-ubicacion"=>TipoRegistroGaleria.UbicacionAlmacen,"galeria-proveedor"=>TipoRegistroGaleria.Proveedor,"galeria-caja"=>TipoRegistroGaleria.Caja,_=>throw new InvalidOperationException("No autorizado.")};
+                    var tipo=consulta.Adjuntos switch{"galeria-almacen"=>TipoRegistroGaleria.Almacen,"galeria-ubicacion"=>TipoRegistroGaleria.UbicacionAlmacen,"galeria-proveedor"=>TipoRegistroGaleria.Proveedor,"galeria-caja"=>TipoRegistroGaleria.Caja,"galeria-activo"=>TipoRegistroGaleria.ActivoFijo,_=>throw new InvalidOperationException("No autorizado.")};
                     var reg=await registros.DescargarAsync(tenant,new RegistroGaleriaClave(tipo,r.Registro),r.Id,r.Mime!,ct);bytes=reg is null?null:(reg.Contenido,reg.ContentType);break;
             }
             if(bytes is null)throw new IOException("Archivo tenant no disponible; la copia no se certificará.");
@@ -158,4 +161,50 @@ public sealed class TenantBackupAttachmentWriter(IImageStorageService imagenes,I
         return ret;
     }
 
+    private async Task<IReadOnlyList<TenantBackupSnapshotWriter.Adjunto>> EscribirDocumentosActivosAsync(
+        StorageTenantContext tenant,DbConnection c,DbTransaction tx,ZipArchive zip,long limite,CancellationToken ct)
+    {
+        var referencias=new List<(int Activo,string Id,string Mime,long Bytes,string Hash)>();
+        await using(var cmd=c.CreateCommand())
+        {
+            cmd.Transaction=tx;cmd.CommandText="SELECT ActivoFijoId,Id,Mime,Bytes,Sha256 FROM ActivosFijosDocumentos WHERE EmpresaId=@empresa AND Estado=1 ORDER BY FechaCreacion,Id";
+            cmd.CommandTimeout=120;var p=cmd.CreateParameter();p.ParameterName="@empresa";p.DbType=DbType.Int32;p.Value=tenant.EmpresaId;cmd.Parameters.Add(p);
+            await using var rd=await cmd.ExecuteReaderAsync(ct);
+            while(await rd.ReadAsync(ct))
+            {
+                var activo=rd.GetInt32(0);var id=rd.GetString(1);var mime=rd.GetString(2);var bytes=rd.GetInt64(3);var hash=rd.GetString(4);
+                if(activo<=0||!Guid.TryParseExact(id,"N",out var guid)||guid.ToString("N")!=id||
+                    mime is not ("application/pdf" or "image/jpeg" or "image/png" or "image/webp")||
+                    bytes is <=0 or >ActivoDocumentoUpload.MaxBytes||hash.Length!=64||!hash.All(Uri.IsHexDigit))
+                    throw new IOException("Metadatos patrimoniales inválidos.");
+                referencias.Add((activo,id,mime,bytes,hash));
+                if(referencias.Count>100000)throw new IOException("Cantidad de anexos excedida.");
+            }
+        }
+        var resultado=new List<TenantBackupSnapshotWriter.Adjunto>();long total=0;
+        foreach(var r in referencias)
+        {
+            if(activoDocumento is null)throw new IOException("Adaptador patrimonial privado no disponible.");
+            await using var source=await activoDocumento.DescargarRespaldoAsync(tenant,r.Activo,r.Id,r.Mime,r.Hash,r.Bytes,ct)
+                ??throw new IOException("Documento patrimonial no disponible; la copia no se certificará.");
+            const string tabla="ActivosFijosDocumentos";
+            var route="adjuntos/"+tabla+"/"+r.Id+"/original.bin";
+            await using var dest=zip.CreateEntry(route,CompressionLevel.NoCompression).Open();
+            using var sha=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);var buffer=new byte[64*1024];long count=0;
+            try
+            {
+                int n;while((n=await source.ReadAsync(buffer.AsMemory(),ct))!=0)
+                {
+                    count=checked(count+n);total=checked(total+n);
+                    if(count>r.Bytes||total>limite)throw new IOException("Cuota de anexo excedida.");
+                    sha.AppendData(buffer,0,n);await dest.WriteAsync(buffer.AsMemory(0,n),ct);
+                }
+                var hash=Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
+                if(count!=r.Bytes||hash!=r.Hash)throw new IOException("Huella de documento patrimonial no coincide.");
+                resultado.Add(new(tabla,r.Id,route,r.Mime,count,hash,0));
+            }
+            finally{CryptographicOperations.ZeroMemory(buffer);}
+        }
+        return resultado;
+    }
 }

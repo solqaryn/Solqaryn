@@ -25,6 +25,7 @@ export const routes: Routes = [
   { path: 'tienda/pedido/:id', loadComponent: () => import('./features/storefront/storefront-pedido.component').then(m => m.StorefrontPedidoComponent) },
   { path: 'tienda', loadComponent: () => import('./features/storefront/storefront.component').then(m => m.StorefrontComponent) },
   { path: 'login', loadComponent: () => import('./features/login/login.component').then(m => m.LoginComponent) },
+  { path: 'activos-fijos', canActivate: guardasEmpresa, canDeactivate: [(c: { descartar: () => Promise<boolean> }) => c.descartar()], data: { modulo: 'ActivosFijos', accion: 'Ver' }, loadComponent: () => import('./features/activos-fijos/activos-fijos.component').then(m => m.ActivosFijosComponent) },
   { path: 'admin/vitrina-comercial', canActivate: guardasEmpresa, canDeactivate: [(c: { descartar: () => Promise<boolean> }) => c.descartar()], data: { modulo: 'VitrinaComercial', accion: 'Ver' }, loadComponent: () => import('./features/vitrina-comercial/vitrina-comercial.component').then(m => m.VitrinaComercialComponent) },
   { path: 'dashboard', canActivate: guardasEmpresa, data: { modulo: 'Dashboard', accion: 'Ver' }, loadComponent: () => import('./features/dashboard/dashboard.component').then(m => m.DashboardComponent) },
   { path: 'productos', canActivate: guardasEmpresa, data: { modulo: 'Productos', accion: 'Ver' }, loadComponent: () => import('./features/productos/productos-list.component').then(m => m.ProductosListComponent) },

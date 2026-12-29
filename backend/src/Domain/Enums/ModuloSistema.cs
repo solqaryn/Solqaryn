@@ -38,5 +38,6 @@ public enum ModuloSistema
     RolesPlataforma = 34,
     RevisionPlataforma = 35,
     AuditoriaPlataforma = 36,
-    VitrinaComercial = 37
+    VitrinaComercial = 37,
+    ActivosFijos = 38
 }

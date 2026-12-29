@@ -1,3 +1,7 @@
+## QA PHY-05 — registro patrimonial (candidato)
+
+[ADR](docs/adr/QA_PHY05_REGISTRO_PATRIMONIAL.md). Nueva frontera patrimonial independiente de inventario y contabilidad: catálogo tenant dinámico, identidad y documento de adquisición, ubicación/custodia verificados, concurrencia y auditoría. API/RBAC propio, Angular lazy y R2 privado reutilizado con respaldo tenant; sin altas de stock, movimientos, pagos ni depreciación. DDL aditiva pendiente de validación y ensayo; runtime y producción no modificados. MAPA_ARQUITECTURA: ACTUALIZADO.
+
 ## QA — PHY-04 expediente privado de unidad serializada (candidato)
 
 [ADR](docs/adr/QA_PHY04_EXPEDIENTE_SERIE.md). Extensión de custodia individual con partida original inmutable, transferencia explícita y Kardex real en la misma transacción; consulta de ubicación vigente separada. Expediente privado, retención y respaldo tenant, sin duplicar autoridad física ni derivar evidencia de fotos comerciales. MAPA_ARQUITECTURA: ACTUALIZADO. CI/DDL/LIVE pendientes.

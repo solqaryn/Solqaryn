@@ -58,7 +58,7 @@ public abstract class RegistroGaleriaControllerBase(
         (configuration["RENDER"]=="true" ? R2QaRuntimeBinding.IsSharedRenderQa(configuration) :
          configuration["ASPNETCORE_ENVIRONMENT"]=="Staging" && configuration["SOLQARYN_ENV"]=="QA");
     private bool Habilitada => configuration.GetValue<bool>("RegistroGaleria:Enabled") &&
-        (tipo==TipoRegistroGaleria.Caja ? R2Qa : configuration["Cloudinary:EnvironmentPrefix"]=="solqaryn_qa" || R2Qa);
+        (tipo is TipoRegistroGaleria.Caja or TipoRegistroGaleria.ActivoFijo ? R2Qa : configuration["Cloudinary:EnvironmentPrefix"]=="solqaryn_qa" || R2Qa);
     private IRegistroGaleriaService Galerias => services.GetRequiredService<IRegistroGaleriaService>();
 
     private async Task<StorageTenantContext> ResolverTenantAsync(int empresaId, CancellationToken ct)
@@ -189,5 +189,30 @@ public sealed class CajaRegistroGaleriaController(
     [HttpGet("imagenes/{imagenId}")]
     [RequierePermiso(ModuloSistema.Caja,AccionPermiso.Ver,VincularEmpresaRuta=true)]
     public Task<IActionResult> Descargar(int registroId,int empresaId,string imagenId,CancellationToken ct) =>
+        DescargarRegistro(registroId,empresaId,imagenId,ct);
+}
+
+[ApiController]
+[Authorize]
+[ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
+[Route("activos-fijos/{registroId:int}/galeria/empresas/{empresaId:int}")]
+public sealed class ActivoFijoRegistroGaleriaController(
+    IConfiguration configuration,IUsuarioScopeService usuarios,IServiceProvider services)
+    :RegistroGaleriaControllerBase(configuration,usuarios,services,TipoRegistroGaleria.ActivoFijo)
+{
+    [HttpGet]
+    [RequierePermiso(ModuloSistema.ActivosFijos,AccionPermiso.Ver,VincularEmpresaRuta=true)]
+    public Task<IActionResult> Obtener(int registroId,int empresaId,CancellationToken ct)=>ObtenerRegistro(registroId,empresaId,ct);
+    [HttpPut]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(ActualizarRegistroGaleriaDto.MaxRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit=ActualizarRegistroGaleriaDto.MaxRequestBytes,
+        ValueCountLimit=1+2*ActualizarRegistroGaleriaDto.MaxImagenes)]
+    [RequierePermiso(ModuloSistema.ActivosFijos,AccionPermiso.Editar,VincularEmpresaRuta=true)]
+    public Task<IActionResult> Guardar(int registroId,int empresaId,[FromForm] ActualizarRegistroGaleriaDto dto,CancellationToken ct)=>
+        GuardarRegistro(registroId,empresaId,dto,ct);
+    [HttpGet("imagenes/{imagenId}")]
+    [RequierePermiso(ModuloSistema.ActivosFijos,AccionPermiso.Ver,VincularEmpresaRuta=true)]
+    public Task<IActionResult> Descargar(int registroId,int empresaId,string imagenId,CancellationToken ct)=>
         DescargarRegistro(registroId,empresaId,imagenId,ct);
 }

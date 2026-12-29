@@ -87,6 +87,8 @@ public sealed class RegistroGaleriaService(
         if (clave.Tipo==TipoRegistroGaleria.Caja &&
             !await propiedad.PuedeEditarCajaAsync(tenant,clave,cancellationToken))
             throw new BusinessRuleException("La caja debe estar activa y tener identidad física para cambiar sus fotografías.");
+        if(clave.Tipo==TipoRegistroGaleria.ActivoFijo && !await propiedad.PuedeEditarActivoFijoAsync(tenant,clave,cancellationToken))
+            throw new BusinessRuleException("El activo debe estar habilitado para cambiar su galería.");
 
         var intentos = new List<string>();
         var resultado = new List<Foto>();

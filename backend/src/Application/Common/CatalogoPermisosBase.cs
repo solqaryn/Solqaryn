@@ -158,6 +158,7 @@ public static class CatalogoPermisosBase
             AccionPermiso.Desactivar, AccionPermiso.Actualizar, AccionPermiso.Cerrar, AccionPermiso.Anular
         }),
         (ModuloSistema.VitrinaComercial, new[] { AccionPermiso.Ver, AccionPermiso.Crear, AccionPermiso.Editar, AccionPermiso.Activar, AccionPermiso.Desactivar }),
+        (ModuloSistema.ActivosFijos, new[] { AccionPermiso.Ver, AccionPermiso.Crear, AccionPermiso.Editar, AccionPermiso.Activar, AccionPermiso.Desactivar }),
         (ModuloSistema.Auditoria, new[] { AccionPermiso.Ver, AccionPermiso.Exportar }),
         (ModuloSistema.ReportesAdministrativos, new[] { AccionPermiso.Ver, AccionPermiso.Exportar, AccionPermiso.Imprimir }),
         (ModuloSistema.Configuracion, new[]
@@ -199,7 +200,7 @@ public static class CatalogoPermisosBase
     };
 
     public static readonly (ModuloSistema Modulo, AccionPermiso Accion)[] NuevosPermisosAdministrador =
-        Definicion.SelectMany(d => d.Acciones.Select(a => (d.Modulo, a))).ToArray();
+        Definicion.Where(d=>d.Modulo!=ModuloSistema.ActivosFijos).SelectMany(d => d.Acciones.Select(a => (d.Modulo, a))).ToArray();
 
     public static readonly (ModuloSistema Modulo, AccionPermiso Accion)[] DefaultVendedor = { };
 }

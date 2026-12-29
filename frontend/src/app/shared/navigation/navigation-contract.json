@@ -44,6 +44,7 @@
       {"route":"/inventario/costeo","modulo":"MovimientosInventario","accion":"Ver"},
       {"route":"/inventario/ajustes","modulo":"Inventario","accion":"Ver"}
     ]},
+    {"id":"patrimonio","children":[{"route":"/activos-fijos","modulo":"ActivosFijos","accion":"Ver"}]},
     {"id":"finanzas","children":[
       {"route":"/finanzas","modulo":"Finanzas","accion":"Ver"},
       {"route":"/plan-cuentas","modulo":"Finanzas","accion":"Ver"},

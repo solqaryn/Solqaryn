@@ -1,0 +1,91 @@
+<main class="patrimonio">
+  <header class="cabecera"><div><p class="superior">PATRIMONIO EMPRESARIAL</p><h1>Activos fijos</h1><p>Vehículos, maquinaria y equipos propios. Registro independiente de existencias comerciales.</p></div>
+    <button mat-icon-button matTooltip="Actualizar listado" aria-label="Actualizar listado" [disabled]="ocupado()||cargando()" (click)="cargar()"><mat-icon>refresh</mat-icon></button>
+  </header>
+  @if(error()){<p role="alert" class="error">{{error()}}</p>}
+  <nav class="pestanas" aria-label="Registro patrimonial">
+    <button mat-button [attr.aria-pressed]="modo()==='activos'" [disabled]="ocupado()||!!borrador()||!!tipoBorrador()" (click)="cambiarModo('activos')">Activos registrados</button>
+    <button mat-button [attr.aria-pressed]="modo()==='tipos'" [disabled]="ocupado()||!!borrador()||!!tipoBorrador()" (click)="cambiarModo('tipos')">Categorías</button>
+  </nav>
+  @if(!borrador()&&!tipoBorrador()&&!detalle()){
+    <section class="panel" aria-label="Listado patrimonial">
+      <div class="barra"><label>Buscar<input [ngModel]="termino()" (ngModelChange)="buscar($event)" maxlength="80" placeholder="Código, nombre o identificador"></label>
+        @if(autorizado('Crear')){<button mat-icon-button matTooltip="Crear registro" aria-label="Crear registro" [disabled]="ocupado()" (click)="modo()==='activos'?abrir():abrirTipo()"><mat-icon>add</mat-icon></button>}
+      </div>
+      @if(cargando()){<p role="status">Cargando registros…</p>}
+      @else if(modo()==='activos'){
+        @if(!filas().length){<p class="vacio">No hay activos registrados para esta consulta.</p>}
+        @else{<div class="tabla-scroll"><table><thead><tr><th>Código</th><th>Activo</th><th>Categoría</th><th>Condición</th><th>Sucursal / custodio</th><th>Valor</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
+          @for(a of filas();track a.id){<tr><td>{{a.codigo}}</td><td>{{a.nombre}}</td><td>{{a.tipoNombre}}</td><td>{{etiquetaCondicion(a.condicion)}}</td><td>{{a.sucursal}}<br>{{a.custodio}}</td><td>{{a.valorAdquisicion|number:'1.2-2'}} {{a.moneda}}</td><td>{{a.activo?'Activo':'Inactivo'}}</td>
+            <td class="acciones"><button mat-icon-button matTooltip="Consultar activo" aria-label="Consultar activo" [disabled]="ocupado()" (click)="ver(a)"><mat-icon>visibility</mat-icon></button>
+              @if(autorizado('Editar')&&a.activo){<button mat-icon-button matTooltip="Editar activo" aria-label="Editar activo" [disabled]="ocupado()" (click)="abrir(a)"><mat-icon>edit</mat-icon></button>}
+              @if(autorizado(a.activo?'Desactivar':'Activar')){<button mat-icon-button role="switch" [attr.aria-checked]="a.activo" [matTooltip]="a.activo?'Desactivar activo':'Activar activo'" [attr.aria-label]="a.activo?'Desactivar activo':'Activar activo'" [disabled]="ocupado()" (click)="estado(a)"><mat-icon>{{a.activo?'check_circle':'remove_circle_outline'}}</mat-icon></button>}
+            </td></tr>}
+        </tbody></table></div>}
+      }@else{
+        @if(!tipos().length){<p class="vacio">No hay categorías patrimoniales registradas.</p>}
+        @else{<div class="tabla-scroll"><table><thead><tr><th>Código</th><th>Nombre</th><th>Clase</th><th>Identificadores requeridos</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
+          @for(t of tipos();track t.id){<tr><td>{{t.codigo}}</td><td>{{t.nombre}}</td><td>{{clase(t.clase)}}</td><td>{{t.exigeSerie?'Serie':''}} {{t.exigePlaca?'Placa':''}}</td><td>{{t.activo?'Activa':'Inactiva'}}</td>
+            <td class="acciones">@if(autorizado('Editar')&&t.activo){<button mat-icon-button aria-label="Editar categoría" matTooltip="Editar categoría" [disabled]="ocupado()" (click)="abrirTipo(t)"><mat-icon>edit</mat-icon></button>}
+              @if(autorizado(t.activo?'Desactivar':'Activar')){<button mat-icon-button role="switch" [attr.aria-checked]="t.activo" [attr.aria-label]="t.activo?'Desactivar categoría':'Activar categoría'" [matTooltip]="t.activo?'Desactivar categoría':'Activar categoría'" [disabled]="ocupado()" (click)="estado(t,true)"><mat-icon>{{t.activo?'check_circle':'remove_circle_outline'}}</mat-icon></button>}
+            </td></tr>}
+        </tbody></table></div>}
+      }
+      <footer class="paginacion"><span>{{total()}} registros · Página {{pagina()}}</span><button mat-icon-button aria-label="Página anterior" matTooltip="Página anterior" [disabled]="pagina()<=1||cargando()" (click)="mover(-1)"><mat-icon>chevron_left</mat-icon></button><button mat-icon-button aria-label="Página siguiente" matTooltip="Página siguiente" [disabled]="pagina()*20>=total()||cargando()" (click)="mover(1)"><mat-icon>chevron_right</mat-icon></button></footer>
+    </section>
+  }
+  @if(tipoBorrador();as t){
+    <section class="panel"><div class="barra"><h2>{{editarId()?'Editar categoría':'Nueva categoría'}}</h2><button mat-icon-button matTooltip="Cerrar" aria-label="Cerrar categoría" [disabled]="ocupado()" (click)="descartar()"><mat-icon>close</mat-icon></button></div>
+      <form #ft="ngForm" (ngSubmit)="guardar()">
+        <fieldset [disabled]="ocupado()"><legend>Definición patrimonial</legend><div class="form-grid">
+          <label>Código<input name="codigoTipo" required maxlength="40" [ngModel]="t.codigo" (ngModelChange)="cambiarTipo('codigo',$event)"></label>
+          <label>Nombre<input name="nombreTipo" required maxlength="160" [ngModel]="t.nombre" (ngModelChange)="cambiarTipo('nombre',$event)"></label>
+          <label>Clase<select name="clase" required [ngModel]="t.clase" (ngModelChange)="cambiarTipo('clase',$event)">@for(c of clases;track c.id){<option [ngValue]="c.id">{{c.nombre}}</option>}</select></label>
+          <label class="check"><input type="checkbox" name="exigeSerie" [ngModel]="t.exigeSerie" (ngModelChange)="cambiarTipo('exigeSerie',$event)"> Exigir número de serie</label>
+          @if(t.clase===1){<label class="check"><input type="checkbox" name="exigePlaca" [ngModel]="t.exigePlaca" (ngModelChange)="cambiarTipo('exigePlaca',$event)"> Exigir placa vehicular</label>}
+        </div></fieldset>
+        <footer class="acciones-form"><button mat-icon-button type="button" aria-label="Cancelar" matTooltip="Cancelar" [disabled]="ocupado()" (click)="descartar()"><mat-icon>close</mat-icon></button><button mat-icon-button type="submit" aria-label="Guardar categoría" matTooltip="Guardar categoría" [disabled]="ft.invalid||ocupado()"><mat-icon>save</mat-icon></button></footer>
+      </form>
+    </section>
+  }
+  @if(borrador();as a){
+    <section class="panel"><div class="barra"><h2>{{editarId()?'Editar activo':'Nuevo activo fijo'}}</h2><button mat-icon-button matTooltip="Cerrar" aria-label="Cerrar activo" [disabled]="ocupado()" (click)="descartar()"><mat-icon>close</mat-icon></button></div>
+      <form #fa="ngForm" (ngSubmit)="guardar()">
+        <fieldset [disabled]="ocupado()"><legend>Identidad patrimonial</legend><div class="form-grid">
+          <label>Código patrimonial<input required name="codigo" maxlength="40" [ngModel]="a.codigo" (ngModelChange)="cambiar('codigo',$event)"></label>
+          <label>Nombre<input required name="nombre" maxlength="160" [ngModel]="a.nombre" (ngModelChange)="cambiar('nombre',$event)"></label>
+          <div class="select-busqueda"><label>Buscar categoría<input #qTipo maxlength="80" (change)="buscarTipo(qTipo.value)" placeholder="Nombre o código"></label>
+            <label>Categoría<select required name="tipo" [ngModel]="a.tipoId" (ngModelChange)="cambiar('tipoId',$event)"><option [ngValue]="0" disabled>Seleccionar categoría</option>@for(t of tipoOpciones();track t.id){@if(t.activo||t.id===a.tipoId){<option [ngValue]="t.id">{{t.nombre}}</option>}}</select></label></div>
+          <label>Número de serie<input name="serie" maxlength="120" [required]="categoria()?.exigeSerie===true" [ngModel]="a.serie" (ngModelChange)="cambiar('serie',$event)"></label>
+          @if(categoria()?.clase===1){<label>Placa vehicular<input name="placa" maxlength="120" [required]="categoria()?.exigePlaca===true" [ngModel]="a.placa" (ngModelChange)="cambiar('placa',$event)"></label>}
+          <label>Condición<select required name="condicion" [ngModel]="a.condicion" (ngModelChange)="cambiar('condicion',$event)">@for(c of condiciones;track c.id){<option [ngValue]="c.id">{{c.nombre}}</option>}</select></label>
+        </div></fieldset>
+        <fieldset [disabled]="ocupado()"><legend>Adquisición</legend><div class="form-grid">
+          <label>Fecha de adquisición<input type="date" required name="fechaAdquisicion" [ngModel]="a.fechaAdquisicion" (ngModelChange)="cambiar('fechaAdquisicion',$event)"></label>
+          <label>Valor de adquisición ({{monedaEdicion()}})<input type="number" min="0" step="0.01" required name="valor" [ngModel]="a.valorAdquisicion" (ngModelChange)="cambiar('valorAdquisicion',$event)"></label>
+          <label>Garantía hasta<input type="date" name="garantia" [ngModel]="a.garantiaHasta" (ngModelChange)="cambiar('garantiaHasta',$event)"></label>
+          <div class="select-busqueda"><label>Buscar compra de origen<input #qCompra (change)="buscarReferencia('compras',qCompra.value)" maxlength="80" placeholder="Número de compra"></label><label>Compra de origen (opcional)<select name="compra" [ngModel]="a.compraId" (ngModelChange)="cambiar('compraId',$event)"><option [ngValue]="null">Sin compra vinculada</option>@for(c of compras();track c.id){<option [ngValue]="c.id">{{c.nombre}}</option>}</select></label></div>
+          <label>Referencia de adquisición<input name="referencia" [required]="!a.compraId" maxlength="180" [ngModel]="a.referenciaOrigen" (ngModelChange)="cambiar('referenciaOrigen',$event)"></label>
+        </div></fieldset>
+        <fieldset [disabled]="ocupado()"><legend>Ubicación y custodia</legend><div class="form-grid">
+          <div class="select-busqueda"><label>Buscar sucursal<input #qSuc (change)="buscarReferencia('sucursales',qSuc.value)" maxlength="80"></label><label>Sucursal<select name="sucursal" required [ngModel]="a.sucursalId" (ngModelChange)="cambiar('sucursalId',$event)"><option [ngValue]="0" disabled>Seleccionar sucursal</option>@for(s of opciones()?.sucursales??[];track s.id){<option [ngValue]="s.id">{{s.nombre}}</option>}</select></label></div>
+          <div class="select-busqueda"><label>Buscar almacén<input #qAlm (change)="buscarReferencia('almacenes',qAlm.value)" maxlength="80" [disabled]="!a.sucursalId"></label><label>Almacén (opcional)<select name="almacen" [ngModel]="a.almacenId" (ngModelChange)="cambiar('almacenId',$event)" [disabled]="!a.sucursalId"><option [ngValue]="null">Sin almacén</option>@for(w of almacenes();track w.id){<option [ngValue]="w.id">{{w.nombre}}</option>}</select></label></div>
+          <div class="select-busqueda"><label>Buscar ubicación<input #qUbi (change)="buscarReferencia('ubicaciones',qUbi.value)" maxlength="80" [disabled]="!a.almacenId"></label><label>Ubicación<select name="ubicacion" [required]="!!a.almacenId" [ngModel]="a.ubicacionAlmacenId" (ngModelChange)="cambiar('ubicacionAlmacenId',$event)" [disabled]="!a.almacenId"><option [ngValue]="null">Seleccionar ubicación</option>@for(u of ubicaciones();track u.id){<option [ngValue]="u.id">{{u.nombre}}</option>}</select></label></div>
+          <div class="select-busqueda"><label>Buscar custodio<input #qCust (change)="buscarReferencia('custodios',qCust.value)" maxlength="80"></label><label>Custodio responsable<select name="custodio" required [ngModel]="a.custodioUsuarioId" (ngModelChange)="cambiar('custodioUsuarioId',$event)"><option [ngValue]="0" disabled>Seleccionar responsable</option>@for(u of opciones()?.custodios??[];track u.id){<option [ngValue]="u.id">{{u.nombre}}</option>}</select></label></div>
+          <label class="ancho">Descripción u observaciones<textarea name="descripcion" maxlength="1000" rows="3" [ngModel]="a.descripcion" (ngModelChange)="cambiar('descripcion',$event)"></textarea></label>
+        </div></fieldset>
+        <footer class="acciones-form"><button mat-icon-button type="button" matTooltip="Cancelar" aria-label="Cancelar" [disabled]="ocupado()" (click)="descartar()"><mat-icon>close</mat-icon></button><button mat-icon-button type="submit" matTooltip="Guardar activo" aria-label="Guardar activo" [disabled]="fa.invalid||ocupado()||!a.tipoId||!a.sucursalId||!a.custodioUsuarioId"><mat-icon>save</mat-icon></button></footer>
+      </form>
+    </section>
+  }
+  @if(detalle();as a){
+    <section class="panel"><div class="barra"><h2>{{a.codigo}} · {{a.nombre}}</h2><button mat-icon-button matTooltip="Cerrar consulta" aria-label="Cerrar consulta" [disabled]="ocupado()" (click)="cerrarDetalle()"><mat-icon>close</mat-icon></button></div>
+      <dl class="detalle-grid"><div><dt>Categoría</dt><dd>{{a.tipoNombre}}</dd></div><div><dt>Serie</dt><dd>{{a.serie||'Sin serie'}}</dd></div><div><dt>Placa</dt><dd>{{a.placa||'No aplica'}}</dd></div><div><dt>Valor de adquisición</dt><dd>{{a.valorAdquisicion|number:'1.2-2'}} {{a.moneda}}</dd></div><div><dt>Fecha de adquisición</dt><dd>{{a.fechaAdquisicion}}</dd></div><div><dt>Condición</dt><dd>{{etiquetaCondicion(a.condicion)}}</dd></div><div><dt>Ubicación</dt><dd>{{a.sucursal}} · {{a.almacen||'Sin almacén'}} · {{a.ubicacion||'Sin ubicación específica'}}</dd></div><div><dt>Custodio</dt><dd>{{a.custodio}}</dd></div><div><dt>Garantía hasta</dt><dd>{{a.garantiaHasta||'Sin fecha'}}</dd></div><div><dt>Compra de origen</dt><dd>{{a.compraReferencia||a.referenciaOrigen||'Sin referencia'}}</dd></div><div><dt>Estado</dt><dd>{{a.activo?'Activo':'Inactivo'}}</dd></div><div><dt>Observaciones</dt><dd>{{a.descripcion||'Sin observaciones'}}</dd></div></dl>
+      <app-registro-galeria tipo="activos-fijos" [registroId]="a.id" [empresaId]="empresa" [soloLectura]="!a.activo||!autorizado('Editar')"></app-registro-galeria>
+      <section class="documentos"><h3>Documentos privados</h3>
+        @if(a.activo&&autorizado('Editar')){<form #fd="ngForm" (ngSubmit)="anexar()"><fieldset [disabled]="ocupado()"><legend>Adjuntar documento</legend><div class="form-grid"><label>Tipo<select name="tdoc" [ngModel]="tipoDoc()" (ngModelChange)="tipoDoc.set($event)">@for(t of docTipos;track t.id){<option [ngValue]="t.id">{{t.nombre}}</option>}</select></label><label>Nombre<input required name="nombreDoc" maxlength="160" [ngModel]="nombreDoc()" (ngModelChange)="nombreDoc.set($event)"></label><label>Retención (días)<input type="number" name="retencion" [ngModel]="retencion()" (ngModelChange)="retencion.set($event)" min="0" max="3650"></label><label>Archivo privado<input type="file" accept="application/pdf,image/png,image/jpeg,image/webp" (change)="seleccionarArchivo($event)"></label></div><button mat-icon-button type="submit" aria-label="Adjuntar documento" matTooltip="Adjuntar documento" [disabled]="fd.invalid||!archivo()||ocupado()"><mat-icon>attach_file</mat-icon></button></fieldset></form>}
+        @if(!documentos().length){<p>No hay documentos adjuntos.</p>}@else{<ul class="lista-docs">@for(d of documentos();track d.id){<li><div><strong>{{d.nombre}}</strong><p>{{etiquetaDoc(d.tipo)}} · {{d.mime}} · {{d.estado===3?'Retirado':d.estado===2?'Retiro pendiente':d.estado===1?'Disponible':'Carga pendiente'}}</p></div><div class="acciones">@if(d.estado===1){<button mat-icon-button aria-label="Descargar documento" matTooltip="Descargar documento" [disabled]="ocupado()" (click)="descargar(d)"><mat-icon>download</mat-icon></button>}@if(d.estado!==3&&autorizado('Editar')){<button mat-icon-button aria-label="Retirar documento" matTooltip="Retirar documento" [disabled]="ocupado()" (click)="retirar(d)"><mat-icon>delete_outline</mat-icon></button>}</div></li>}</ul>}
+      </section>
+    </section>
+  }
+</main>

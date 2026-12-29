@@ -1,3 +1,7 @@
+## 2026-12-29 HN — PHY-05 registro patrimonial independiente (candidato QA)
+
+Matriz 53/83; PHY04 certificado por gate 52461661329. Activos fijos y tipos dinámicos tenant, permisos de catálogo sin grants automáticos, identidad, procedencia, custodia, R2 privado y respaldo. UI lazy Patrimonio. DDL aditiva; CI, ensayo restaurado, LIVE y cierre pendientes. No se duplicó inventario, no se contabilizó ni tocó otros entornos. MAPA_ARQUITECTURA: ACTUALIZADO. [ADR](docs/adr/QA_PHY05_REGISTRO_PATRIMONIAL.md).
+
 ## 2026-12-28 HN — PHY-04 expediente privado por serie (candidato QA)
 
 Matriz 52/83; PHY03 cerrado. Contrato individual con lote opcional, recibo y evento acreditados, máscara, retención e historial inmutable, R2 independiente y respaldo tenant. Transferencia serial explícita unida al Kardex; conserva origen y posición vigente distinta, evita inferir identidad por variante. Migración aditiva 20261229035500_QaSerieExpediente; rollback aplicación por revert/flag sin borrar histórico; ensayo y pruebas pendientes. MAPA_ARQUITECTURA: ACTUALIZADO. [ADR](docs/adr/QA_PHY04_EXPEDIENTE_SERIE.md). Producción intacta.

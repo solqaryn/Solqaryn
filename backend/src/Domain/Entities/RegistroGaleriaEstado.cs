@@ -8,13 +8,14 @@ public enum TipoRegistroGaleria
     Almacen = 1,
     UbicacionAlmacen = 2,
     Proveedor = 3,
-    Caja = 4
+    Caja = 4,
+    ActivoFijo = 5
 }
 
 public readonly record struct RegistroGaleriaClave(TipoRegistroGaleria Tipo, int RegistroId)
 {
     public bool EsValida => RegistroId > 0 && Tipo is
-        TipoRegistroGaleria.Almacen or TipoRegistroGaleria.UbicacionAlmacen or TipoRegistroGaleria.Proveedor or TipoRegistroGaleria.Caja;
+        TipoRegistroGaleria.Almacen or TipoRegistroGaleria.UbicacionAlmacen or TipoRegistroGaleria.Proveedor or TipoRegistroGaleria.Caja or TipoRegistroGaleria.ActivoFijo;
 
     // No aceptar segmentos, URLs ni locators de los clientes.
     public string SegmentoPrivado
@@ -28,6 +29,7 @@ public readonly record struct RegistroGaleriaClave(TipoRegistroGaleria Tipo, int
                 TipoRegistroGaleria.UbicacionAlmacen => "ubicaciones-almacen",
                 TipoRegistroGaleria.Proveedor => "proveedores",
                 TipoRegistroGaleria.Caja => "cajas",
+                TipoRegistroGaleria.ActivoFijo => "activos-fijos",
                 _ => throw new InvalidOperationException("Tipo de galería inválido.")
             };
             return tipo + "/" + RegistroId.ToString(CultureInfo.InvariantCulture) + "/galeria";

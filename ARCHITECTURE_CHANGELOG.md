@@ -1,3 +1,6 @@
+## QA PHY-05 — 2026-12-29 HN (candidato)
+- [ADR](docs/adr/QA_PHY05_REGISTRO_PATRIMONIAL.md): agregado patrimonial, módulos/planes/permisos, rutas privadas, vínculos de propiedad y anexos; no duplicar stock. MAPA_ARQUITECTURA: ACTUALIZADO. Compilación, ensayos DDL, despliegue QA y prueba real pendientes.
+
 ## QA PHY-01 — 2026-12-28 HN (certificado en QA)
 - [ADR](docs/adr/QA_PHY01_CAJA_FISICA.md): identidad física de Caja, permisos, auditabilidad, restricciones y snapshot no retroactivo. MAPA_ARQUITECTURA: ACTUALIZADO. Pruebas dirigidas, migración ensayada/aplicada y QA real A/B aprobadas; auditoría y limpieza verificadas.
 

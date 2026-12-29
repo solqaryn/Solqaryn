@@ -81,6 +81,9 @@ export const GRUPOS_NAVEGACION: readonly GrupoNavegacion[] = [
     enlace("/inventario/costeo", "Costeo", "calculate", "MovimientosInventario"),
     enlace("/inventario/ajustes", "Ajustes", "tune", "Inventario")
   ] },
+  { id: "patrimonio", nombre: "Patrimonio", enlaces: [
+    enlace("/activos-fijos", "Activos fijos", "business_center", "ActivosFijos")
+  ] },
   { id: "finanzas", nombre: "Finanzas", enlaces: [
     enlace("/finanzas", "Finanzas", "account_balance_wallet", "Finanzas"),
     enlace("/plan-cuentas", "Plan de cuentas", "account_tree", "Finanzas"),

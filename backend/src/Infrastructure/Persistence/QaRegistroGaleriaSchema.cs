@@ -28,6 +28,8 @@ public static class QaRegistroGaleriaSchema
         TipoRegistroGaleria.Caja => new("CajasGalerias","Cajas","CajaId","Cajas c","c.Id","c.EmpresaId","1=1",
             ModuloSistema.Caja,"CajaGaleria",AccionPermiso.Actualizar,
             "c.Estado=2 AND c.Codigo IS NOT NULL AND c.SucursalId IS NOT NULL AND c.AlmacenId IS NOT NULL AND c.UbicacionAlmacenId IS NOT NULL AND c.ResponsableUsuarioId IS NOT NULL"),
+        TipoRegistroGaleria.ActivoFijo => new("ActivosFijosGalerias","ActivosFijos","ActivoFijoId","ActivosFijos a","a.Id","a.EmpresaId","1=1",
+            ModuloSistema.ActivosFijos,"ActivoFijoGaleria",AccionPermiso.Editar,"a.Activo=1"),
         _ => throw new ArgumentOutOfRangeException(nameof(tipo))
     };
 

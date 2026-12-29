@@ -88,7 +88,8 @@ export class RegistroGaleriaComponent implements OnInit, OnDestroy {
     almacenes: 'Galería de almacén',
     'ubicaciones-almacen': 'Galería de ubicación',
     proveedores: 'Galería de proveedor',
-    cajas: 'Galería de caja y terminal'
+    cajas: 'Galería de caja y terminal',
+    'activos-fijos': 'Galería privada del activo'
   } as const)[this.tipo()] ?? 'Galería privada');
   readonly puedeVer = computed(() => {
     const clave = this.identidad();
@@ -100,7 +101,7 @@ export class RegistroGaleriaComponent implements OnInit, OnDestroy {
   readonly accionEdicion = computed(() => this.tipo() === 'cajas' ? 'Actualizar' as const : 'Editar' as const);
   readonly permisoEdicion = computed(() => this.puedeVer() && this.permisos.puede(MODULOS_REGISTRO_GALERIA[this.tipo()], this.accionEdicion()));
   readonly puedeEditar = computed(() => !this.soloLectura() && this.permisoEdicion());
-  readonly puedeReintentarRetirada = computed(() => this.tipo() === 'cajas' && this.soloLectura() && this.permisoEdicion() && !this.modificada() && this.retiros() > 0 && this.disponible() && !this.ocupada() && !this.bloqueada());
+  readonly puedeReintentarRetirada = computed(() => (this.tipo() === 'cajas' || this.tipo() === 'activos-fijos') && this.soloLectura() && this.permisoEdicion() && !this.modificada() && this.retiros() > 0 && this.disponible() && !this.ocupada() && !this.bloqueada());
   readonly editable = computed(() => this.puedeEditar() && this.disponible() && !this.ocupada() && !this.bloqueada());
 
   constructor() {

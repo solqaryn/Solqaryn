@@ -7,7 +7,8 @@ export const MODULOS_REGISTRO_GALERIA = {
   almacenes: 'Almacenes',
   'ubicaciones-almacen': 'UbicacionesAlmacen',
   proveedores: 'Proveedores',
-  cajas: 'Caja'
+  cajas: 'Caja',
+  'activos-fijos': 'ActivosFijos'
 } as const;
 export type TipoRegistroGaleria = keyof typeof MODULOS_REGISTRO_GALERIA;
 export function tipoRegistroGaleriaValido(tipo: string): tipo is TipoRegistroGaleria {

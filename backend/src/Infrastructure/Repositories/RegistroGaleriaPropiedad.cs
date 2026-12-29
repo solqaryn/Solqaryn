@@ -29,6 +29,7 @@ public sealed class RegistroGaleriaPropiedad(AppDbContext db) : IRegistroGaleria
                 p.Id == id && EF.Property<int?>(p, "EmpresaId") == empresa, ct),
             TipoRegistroGaleria.Caja => await db.Set<Caja>().AsNoTracking().AnyAsync(c =>
                 c.Id == id && EF.Property<int?>(c,"EmpresaId")==empresa, ct),
+            TipoRegistroGaleria.ActivoFijo => await db.Database.SqlQuery<long>($"SELECT COUNT(*) AS Value FROM ActivosFijos WHERE Id={id} AND EmpresaId={empresa}").SingleAsync(ct)==1,
             _ => false
         };
     }
@@ -41,5 +42,11 @@ public sealed class RegistroGaleriaPropiedad(AppDbContext db) : IRegistroGaleria
             EF.Property<int?>(c,"EmpresaId")==tenant.EmpresaId && c.Estado==EstadoCaja.Activa &&
             c.Codigo!=null && c.SucursalId!=null && c.AlmacenId!=null &&
             c.UbicacionAlmacenId!=null && c.ResponsableUsuarioId!=null,ct);
+    }
+    public async Task<bool> PuedeEditarActivoFijoAsync(StorageTenantContext tenant,RegistroGaleriaClave clave,CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        if(clave.Tipo!=TipoRegistroGaleria.ActivoFijo||!clave.EsValida||db.AuthorizedEmpresaId!=tenant.EmpresaId)return false;
+        return await db.Database.SqlQuery<long>($"SELECT COUNT(*) AS Value FROM ActivosFijos WHERE Id={clave.RegistroId} AND EmpresaId={tenant.EmpresaId} AND Activo=1").SingleAsync(ct)==1;
     }
 }
