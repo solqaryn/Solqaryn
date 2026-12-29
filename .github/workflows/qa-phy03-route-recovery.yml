@@ -1,0 +1,39 @@
+name: QA - PHY03 corregir autorización de lectura
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy03-route-recovery.yml']
+permissions:
+  contents: read
+jobs:
+  frontend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Alcance exacto de corrección
+        working-directory: .
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 3ebcdc5aeb8a5a99ce59905403428818895fc97e
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-phy03-route-recovery.yml frontend/src/app/features/inventario/ajustes.routes.ts frontend/src/app/features/inventario/existencias-variante-list.component.ts frontend/src/app/features/inventario/phy03-trazabilidad-acceso.spec.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm install -g npm@11.19.0
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run build:prod
+      - name: Autorización de lectura y navegación sin mutación
+        run: npm run test:unit -- --include='src/app/features/inventario/phy03-trazabilidad-acceso.spec.ts'

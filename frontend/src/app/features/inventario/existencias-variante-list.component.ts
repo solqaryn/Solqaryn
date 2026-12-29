@@ -95,7 +95,9 @@ import { ExistenciaVarianteService } from '../../services/existencia-variante.se
                       <button class="action-view" mat-icon-button type="button" title="Ver detalle" [attr.aria-label]="'Ver existencia ' + item.id" [appConsultaRegistro]="{ titulo: 'Existencia: ' + item.productoNombre, campos: { 'Producto': item.productoNombre, 'Variante': item.varianteSku, 'Almacén': item.almacenCodigo + ' · ' + item.almacenNombre, 'Ubicación': item.ubicacionNombre || 'Raíz de almacén', 'Stock físico': item.stockFisico, 'Reservado': item.stockReservado, 'Disponible': item.stockDisponible, 'En tránsito': item.stockTransito, 'Stock mínimo': item.stockMinimo, 'Stock máximo': item.stockMaximo, 'Estado': item.estaAgotada ? 'Agotado' : item.tieneStockBajo ? 'Bajo mínimo' : 'Disponible', 'Fecha de creación': item.fechaCreacion, 'Fecha de actualización': item.fechaActualizacion } }"><mat-icon>visibility</mat-icon></button>
                       @if (puedeEditar()) {
                       <button mat-icon-button color="primary" type="button" (click)="editar(item)" [disabled]="apertura.pendiente()" aria-label="Configurar" title="Configurar" matTooltip="Configurar"><mat-icon aria-hidden="true">tune</mat-icon></button>
-                      <button mat-button type="button" (click)="trazabilidad(item)"><mat-icon>qr_code_2</mat-icon> Trazabilidad</button>
+                      }
+                      @if (puedeConsultarTrazabilidad()) {
+                        <button mat-icon-button type="button" (click)="trazabilidad(item)" [disabled]="loading() || apertura.pendiente()" aria-label="Consultar trazabilidad" title="Consultar trazabilidad" matTooltip="Consultar trazabilidad"><mat-icon aria-hidden="true">qr_code_2</mat-icon></button>
                       }
                     </td>
                 </tr>
@@ -129,6 +131,7 @@ export class ExistenciasVarianteListComponent implements OnInit, OnDestroy {
   readonly error = computed(() => this.ctx.vigente() ? this._error() : 'El contexto de inventario cambió. Vuelve a abrir la sección.');
   readonly puedeCrear = computed(() => this.ctx.vigente('Crear') && this.permisosRuntime.puede('Inventario', 'Crear'));
   readonly puedeEditar = computed(() => this.ctx.vigente('Editar') && this.permisosRuntime.puede('Inventario', 'Editar'));
+  readonly puedeConsultarTrazabilidad = computed(() => this.ctx.vigente() && this.permisosRuntime.puede('MovimientosInventario', 'Ver'));
   productoVarianteId: number | null = null;
   almacenId: number | null = null;
   ubicacionAlmacenId: number | null = null;
@@ -194,8 +197,9 @@ export class ExistenciasVarianteListComponent implements OnInit, OnDestroy {
       ()=>this.router.navigate(['/inventario/existencias',item.id,'editar']));
   }
   async trazabilidad(item: ExistenciaVariante): Promise<void> {
-    await this.apertura.abrir('Editar',()=>this.puedeEditar()&&!this.loading()&&!this.error()&&this.existencias().includes(item),
-      ()=>this.router.navigate(['/inventario/trazabilidad',item.productoVarianteId]));
+    if (this.destroyRef.destroyed || !this.puedeConsultarTrazabilidad() || this.loading() || this.error() ||
+        !this.existencias().includes(item) || this.positivo(item.productoVarianteId) === undefined) return;
+    await this.router.navigate(['/inventario/trazabilidad', item.productoVarianteId]);
   }
   aplicarFiltros(): void { this.page=1; this.cargar(); }
   limpiarFiltros(): void { this.productoVarianteId=null; this.almacenId=null; this.ubicacionAlmacenId=null; this.estadoStock=''; this.page=1; this.cargar(); }
