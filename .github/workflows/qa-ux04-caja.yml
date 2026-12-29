@@ -139,6 +139,14 @@ jobs:
             git diff --exit-code 9df346744f8d695f5bb967abe5e860bdc8368396 HEAD -- backend/src/Application/Services/CajaService.cs backend/src/Domain/Entities/CajaMovimiento.cs backend/tests/Solqaryn.Tests/CajaServiceTests.cs backend/tests/Solqaryn.Tests/CajaDomainTests.cs frontend/src/app/features/caja .github/qa/qa-ux04-caja
             echo QA_GEO04_CAJA_CAUSAL_SCOPE=PASS
           fi
+          if [ "$GITHUB_EVENT_BEFORE" = "bfee42e66207caaee21e148b876293d62da3bc84" ]; then
+            test "$(git rev-parse HEAD^)" = "$GITHUB_EVENT_BEFORE"
+            git diff --exit-code 09240c3e374a3da5d99df72d787c95b9f6102cc2 HEAD -- backend/src frontend .github/qa/qa-ux04-caja
+            previous=$(gh api repos/solqaryn/Solqaryn/actions/runs/52412574842)
+            jq -e '.head_sha=="09240c3e374a3da5d99df72d787c95b9f6102cc2" and .head_branch=="qa" and .status=="completed" and .conclusion=="failure"' <<< "$previous"
+            gh api repos/solqaryn/Solqaryn/actions/jobs/162127998263 | jq -e '.run_id==52412574842 and .conclusion=="failure" and ([.steps[]|select(.name=="Unitarias de Caja y contrato idempotente" or .name=="Unitarias del flujo de Caja")]|length==2 and all(.conclusion=="success")) and ([.steps[]|select(.conclusion=="failure")]|length==1 and .[0].name=="Banco sintético y verificación del esquema aislado")'
+            echo QA_PHY01_PRIOR_UNITARIAS=PASS
+          fi
           pass="Aa1!$(openssl rand -hex 24)"
           jwt="$(openssl rand -hex 32)"
           echo "::add-mask::$pass"
@@ -268,11 +276,11 @@ jobs:
           test -s dist/solqaryn-frontend/browser/index.html
           echo QA_RESIDUAL_FRONTEND=PASS
       - name: Unitarias de Caja y contrato idempotente
-        if: github.event.before != 'b1ccd5a14455534c20134b464ad110c3db103616' && github.event.before != '72f3ddf33df11708899136cefcac7eaf9fa26546'
+        if: github.event.before != 'b1ccd5a14455534c20134b464ad110c3db103616' && github.event.before != '72f3ddf33df11708899136cefcac7eaf9fa26546' && github.event.before != 'bfee42e66207caaee21e148b876293d62da3bc84'
         working-directory: backend
         run: dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~CajaServiceTests|FullyQualifiedName~CajaDomainTests'
       - name: Unitarias del flujo de Caja
-        if: github.event.before != 'b1ccd5a14455534c20134b464ad110c3db103616' && github.event.before != '72f3ddf33df11708899136cefcac7eaf9fa26546'
+        if: github.event.before != 'b1ccd5a14455534c20134b464ad110c3db103616' && github.event.before != '72f3ddf33df11708899136cefcac7eaf9fa26546' && github.event.before != 'bfee42e66207caaee21e148b876293d62da3bc84'
         working-directory: frontend
         run: ./node_modules/.bin/ng test --watch=false --no-progress --include=src/app/features/caja/caja-flujo-shell.component.spec.ts
       - name: Banco sintético y verificación del esquema aislado
@@ -293,6 +301,9 @@ jobs:
           test "$(q 'SELECT COUNT(*) FROM ConfigEmpresas WHERE EmpresaId=1')" = 1
           moneda="$(q 'SELECT Moneda FROM ConfigEmpresas WHERE EmpresaId=1')"
           # Topología sintética exclusiva del MySQL descartable, dos empresas.
+          # El globalSetup de Playwright asigna después la membresía CI del tenant 2.
+          # Materializar sólo su fila sintética, con el mismo contrato canónico.
+          q "INSERT INTO Empresas(Id,Nombre,Activa,FechaCreacion,FechaActualizacion) SELECT 2,'CI Tenant 2',1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6) WHERE NOT EXISTS (SELECT 1 FROM Empresas WHERE Id=2);"
           test "$(q 'SELECT COUNT(*) FROM Empresas WHERE Id IN (1,2)')" = 2
           for pair in 1:A 2:B; do
             owner="${pair%:*}"; suffix="${pair#*:}"; cod="PHY-${GITHUB_RUN_ID}$suffix"
