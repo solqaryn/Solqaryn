@@ -28,18 +28,20 @@ public sealed class HistorialComercialService(IHistorialComercialRepository repo
     }
 
     public async Task<HistorialComercialPagina?> ConsultarAsync(int empresaId, string tipo, int id, string fuente,
-        int pagina, int tamanoPagina, DateOnly? desde, DateOnly? hasta, CancellationToken ct)
+        int pagina, int tamanoPagina, DateOnly? desde, DateOnly? hasta, CancellationToken ct, string modoCategoria = "actual")
     {
         await AutorizarRegistroAsync(empresaId, tipo);
         var definicion = HistorialComercialCatalogo.Fuentes(tipo).SingleOrDefault(f => f.Codigo == fuente)
             ?? throw new BusinessRuleException("La fuente no pertenece al historial de este registro.");
         // Autorizar antes de consultar la existencia, los datos o el conteo.
         await permisos.VerificarPermisoAsync(empresaId, definicion.Modulo, AccionPermiso.Ver);
+        if (!HistorialComercialCatalogo.ModoCategoriaValido(tipo, fuente, modoCategoria))
+            throw new BusinessRuleException("Modo de categoría no permitido para esta fuente.");
         if (pagina is < 1 or > 10000 || tamanoPagina is < 1 or > 100 || hasta == DateOnly.MaxValue ||
             (desde.HasValue && hasta.HasValue && desde.Value > hasta.Value))
             throw new BusinessRuleException("La paginación o el intervalo de fechas no son válidos.");
         if (!await repository.ExisteAsync(empresaId, tipo, id, ct)) return null;
-        return await repository.ConsultarAsync(empresaId, tipo, id, fuente, pagina, tamanoPagina, desde, hasta, ct);
+        return await repository.ConsultarAsync(empresaId, tipo, id, fuente, pagina, tamanoPagina, desde, hasta, ct, modoCategoria);
     }
 
     public Task AutorizarRegistroAsync(int empresaId, string tipo)

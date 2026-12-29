@@ -9,7 +9,7 @@ import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/materia
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { TenantContextoVerificado, TenantContextService } from '../../core/auth/tenant-context.service';
-import { FuenteHistorialComercial, HistorialComercialService, HistorialFila, HistorialFuente,
+import { FuenteHistorialComercial, HistorialComercialService, HistorialFila, ModoCategoriaHistorial, HistorialFuente,
   RegistroHistorialComercial, RUTAS_DETALLE_HISTORIAL, fuenteHistorialValida } from '../../services/historial-comercial.service';
 
 interface DatosHistorial { registro: RegistroHistorialComercial; titulo: string; contexto: TenantContextoVerificado; }
@@ -24,7 +24,7 @@ interface DatosHistorial { registro: RegistroHistorialComercial; titulo: string;
       <p class="registro">{{ data.titulo }}</p>
       <p class="nota">Consulta de solo lectura. Cada fuente conserva su significado y sus permisos; los importes de documentos no se suman entre módulos.</p>
       @if (data.registro.tipo === 'categorias') {
-        <p class="nota">Las operaciones de productos se muestran según su categoría actual. No reconstruyen cambios históricos de clasificación.</p>
+        <p class="nota">Elige asociación actual o categoría acreditada al registrar el documento. Los históricos sin evidencia no se reclasifican.</p>
       }
       @if (data.registro.tipo === 'ubicaciones-almacen') {
         <p class="nota">Se muestran operaciones vinculadas a esta ubicación exacta, no a sus descendientes.</p>
@@ -48,6 +48,18 @@ interface DatosHistorial { registro: RegistroHistorialComercial; titulo: string;
           <label>Hasta <input #fin type="date" [value]="hasta()" (change)="filtrar(desde(), fin.value)" aria-label="Hasta"></label>
           <button mat-icon-button type="button" (click)="filtrar('', '')" [disabled]="!desde() && !hasta()" aria-label="Limpiar fechas" title="Limpiar fechas" matTooltip="Limpiar fechas"><mat-icon aria-hidden="true">clear</mat-icon></button>
         </div>
+        @if (data.registro.tipo === 'categorias' && fuente() !== 'existencias') {
+          <label class="modo-categoria">Clasificación de categoría
+            <select #modoSelect [value]="modoCategoria()" (change)="seleccionarModo(modoSelect.value)" aria-label="Clasificación de categoría">
+              <option value="actual">Asociación actual</option>
+              <option value="origen">Categoría al documento</option>
+              <option value="no-determinable">Históricos no determinables</option>
+            </select>
+          </label>
+          @if (modoCategoria() === 'actual') { <p class="nota">La pertenencia actual no demuestra la categoría al origen.</p> }
+          @if (modoCategoria() === 'origen') { <p class="nota">Sólo documentos con evidencia de esta categoría. En conteos, también el criterio explícito persistido.</p> }
+          @if (modoCategoria() === 'no-determinable') { <p class="nota">Documentos con líneas sin snapshot de productos vinculados actualmente; la categoría original no es determinable.</p> }
+        }
         <p class="nota">Las fechas corresponden al registro de origen. La consulta se ordena de la más reciente a la más antigua.</p>
         @if (fuente() === 'existencias') { <p class="nota">Existencias muestra el estado actual, no un saldo histórico a la fecha del filtro.</p> }
         <section aria-label="Resultados del historial" [attr.aria-busy]="cargando()">
@@ -106,6 +118,7 @@ interface DatosHistorial { registro: RegistroHistorialComercial; titulo: string;
     .registro{font-size:1.08rem;font-weight:650;overflow-wrap:anywhere;margin:0 0 6px}
     .nota,.fecha{color:var(--color-text-secondary,inherit);font-size:.88rem;line-height:1.5}
     .nota{margin:0 0 14px}
+    .modo-categoria{display:flex;flex-direction:column;gap:6px;max-width:100%;margin-top:12px}.modo-categoria select{min-width:0;max-width:100%}
     .filtros{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto;gap:12px;align-items:end;margin:18px 0 10px}
     label{display:grid;gap:6px;font-weight:600;font-size:.87rem;min-width:0}
     select,input{font:inherit;color:inherit;background:var(--color-surface,transparent);border:1px solid var(--color-border,rgba(127,127,127,.5));border-radius:8px;padding:8px 10px;min-width:0;width:100%;box-sizing:border-box;min-height:44px}
@@ -138,6 +151,7 @@ export class HistorialComercialDialogComponent {
 
   readonly fuentes = signal<HistorialFuente[]>([]);
   readonly fuente = signal<FuenteHistorialComercial | ''>('');
+  readonly modoCategoria = signal<ModoCategoriaHistorial>('actual');
   readonly filas = signal<HistorialFila[]>([]);
   readonly pagina = signal(1);
   readonly hayMas = signal(false);
@@ -207,6 +221,13 @@ export class HistorialComercialDialogComponent {
   seleccionar(value: string): void {
     if (!fuenteHistorialValida(value) || !this.fuentes().some(f => f.codigo === value)) return;
     this.fuente.set(value);
+    if (value === 'existencias') this.modoCategoria.set('actual');
+    this.cargarPagina(1);
+  }
+  seleccionarModo(value: string): void {
+    if (this.data.registro.tipo !== 'categorias' || this.fuente() === 'existencias' ||
+        (value !== 'actual' && value !== 'origen' && value !== 'no-determinable')) return;
+    this.modoCategoria.set(value);
     this.cargarPagina(1);
   }
   filtrar(desde: string, hasta: string): void {
@@ -229,10 +250,10 @@ export class HistorialComercialDialogComponent {
       this.cargando.set(false); this.error.set('No se pudo consultar el historial de esta fuente. Verifica tus permisos o vuelve a intentarlo.');
     };
     try {
-      this.solicitud = this.api.consultar(this.data.registro, this.data.contexto.empresaId, fuente, pagina, this.desde(), this.hasta()).subscribe({
+      this.solicitud = this.api.consultar(this.data.registro, this.data.contexto.empresaId, fuente, pagina, this.desde(), this.hasta(), 20, this.modoCategoria()).subscribe({
         next: res => {
           if (!this.vigente(revision)) return;
-          if (!res.success || !Array.isArray(res.data?.items) || res.data.pagina !== pagina) { fallo(); return; }
+          if (!res.success || !Array.isArray(res.data?.items) || res.data.pagina !== pagina || (this.modoCategoria() !== 'actual' && res.data.modoCategoria !== this.modoCategoria())) { fallo(); return; }
           this.filas.set(res.data.items); this.hayMas.set(res.data.hayMas); this.cargando.set(false);
         },
         error: fallo

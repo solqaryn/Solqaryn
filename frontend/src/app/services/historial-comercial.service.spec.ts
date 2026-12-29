@@ -36,4 +36,17 @@ describe('HistorialComercialService', () => {
     expect(() => service.consultar({ tipo: 'proveedores', id: 4 }, 7, 'compras', 0, '', '')).toThrow();
     expect(() => service.consultar({ tipo: 'proveedores', id: 4 }, 7, 'compras', 1, '2026-11-29', '2026-01-01')).toThrow();
   });
+  it('distingue categoría original y no determinable sin alterar el modo actual', () => {
+    const registro = { tipo: 'categorias' as const, id: 4 };
+    for (const modo of ['origen', 'no-determinable'] as const) {
+      service.consultar(registro, 7, 'compras', 1, '', '', 20, modo).subscribe();
+      const req = http.expectOne(r => r.url.endsWith('/historial-comercial/categorias/4/empresas/7/compras'));
+      expect(req.request.method).toBe('GET');
+      expect(req.request.params.get('modoCategoria')).toBe(modo);
+      req.flush({success:true,data:{pagina:1,tamanoPagina:20,hayMas:false,items:[],modoCategoria:modo}});
+    }
+    expect(() => service.consultar(registro, 7, 'existencias', 1, '', '', 20, 'origen')).toThrow();
+    expect(() => service.consultar({tipo:'productos',id:4}, 7, 'compras', 1, '', '', 20, 'origen')).toThrow();
+    http.expectNone(() => true);
+  });
 });

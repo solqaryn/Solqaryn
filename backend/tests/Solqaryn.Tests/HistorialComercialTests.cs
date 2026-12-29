@@ -57,6 +57,15 @@ public sealed class HistorialComercialTests
         Assert.All(resultado.Fuentes, f => Assert.Equal(ModuloSistema.Compras, f.Modulo));
     }
 
+    [Theory]
+    [InlineData("categorias","compras","origen",true)]
+    [InlineData("categorias","compras","no-determinable",true)]
+    [InlineData("categorias","existencias","origen",false)]
+    [InlineData("productos","compras","origen",false)]
+    [InlineData("categorias","compras","desconocido",false)]
+    public void ModoClasificacionCerrado(string tipo,string fuente,string modo,bool esperado) =>
+        Assert.Equal(esperado,HistorialComercialCatalogo.ModoCategoriaValido(tipo,fuente,modo));
+
     [Fact]
     public async Task PaginacionInvalidaNoLlegaAlRepositorio()
     {

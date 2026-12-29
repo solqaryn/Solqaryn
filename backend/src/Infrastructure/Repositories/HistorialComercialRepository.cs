@@ -50,10 +50,11 @@ public sealed class HistorialComercialRepository(AppDbContext db) : IHistorialCo
     }
 
     public async Task<HistorialComercialPagina> ConsultarAsync(int empresaId, string tipo, int id, string fuente,
-        int pagina, int tamanoPagina, DateOnly? desde, DateOnly? hasta, CancellationToken ct)
+        int pagina, int tamanoPagina, DateOnly? desde, DateOnly? hasta, CancellationToken ct, string modoCategoria = "actual")
     {
         ExigirEmpresa(empresaId);
         if (id <= 0 || !HistorialComercialCatalogo.Fuentes(tipo).Any(f => f.Codigo == fuente) ||
+            !HistorialComercialCatalogo.ModoCategoriaValido(tipo, fuente, modoCategoria) ||
             pagina is < 1 or > 10000 || tamanoPagina is < 1 or > 100 ||
             hasta == DateOnly.MaxValue || (desde.HasValue && hasta.HasValue && desde.Value > hasta.Value))
             throw new BusinessRuleException("Consulta de historial no válida.");
@@ -79,43 +80,51 @@ public sealed class HistorialComercialRepository(AppDbContext db) : IHistorialCo
         var productosSeleccionados = productos.Where(p =>
             (tipo == "productos" && p.Id == id) ||
             (esVariante && variantes.Any(v => v.Id == id && v.ProductoId == p.Id)) ||
-            (tipo == "categorias" && p.CategoriaId == id && categorias.Any(c => c.Id == id)));
+            (tipo == "categorias" && (modoCategoria == "origen" || p.CategoriaId == id) && categorias.Any(c => c.Id == id)));
         var variantesSeleccionadas = variantes.Where(v => productosSeleccionados.Any(p => p.Id == v.ProductoId) &&
             (!esVariante || v.Id == id));
         var proveedores = Propios<Proveedor>(empresaId);
         var proveedoresSeleccionados = proveedores.Where(p => esProveedor && p.Id == id);
         var clientesSeleccionados = Propios<Cliente>(empresaId).Where(c => esCliente && c.Id == id);
 
+        IQueryable<T> Clasificacion<T>(IQueryable<T> filas, string fuenteDetalle) where T : class
+        {
+            if (fuente != fuenteDetalle || modoCategoria == "actual") return filas;
+            return modoCategoria == "origen"
+                ? filas.Where(d => EF.Property<int?>(d, QaHistorialCategoriaPhysicalContract.Columna) == id)
+                : filas.Where(d => EF.Property<int?>(d, QaHistorialCategoriaPhysicalContract.Columna) == null);
+        }
+
         var existencias = Propios<ExistenciaVariante>(empresaId);
-        var movimientos = Propios<MovimientoInventario>(empresaId);
+        var movimientos = Clasificacion(Propios<MovimientoInventario>(empresaId), "movimientos");
         var transferencias = Propios<TransferenciaInventario>(empresaId);
-        var transferenciaDetalles = Propios<TransferenciaInventarioDetalle>(empresaId);
+        var transferenciaDetalles = Clasificacion(Propios<TransferenciaInventarioDetalle>(empresaId), "transferencias");
         var reservas = Propios<ReservaInventario>(empresaId);
-        var reservaDetalles = Propios<ReservaInventarioDetalle>(empresaId);
+        var reservaDetalles = Clasificacion(Propios<ReservaInventarioDetalle>(empresaId), "reservas");
         var conteos = Propios<ConteoInventario>(empresaId);
-        var conteoDetalles = Propios<ConteoInventarioDetalle>(empresaId);
+        var conteoDetalles = Clasificacion(Propios<ConteoInventarioDetalle>(empresaId), "conteos");
         var ajustes = Propios<AjusteInventario>(empresaId);
-        var ajusteDetalles = Propios<AjusteInventarioDetalle>(empresaId);
+        var ajusteDetalles = Clasificacion(Propios<AjusteInventarioDetalle>(empresaId), "ajustes");
         var consumos = Propios<ConsumoInsumo>(empresaId);
-        var consumoDetalles = Propios<ConsumoInsumoDetalle>(empresaId);
+        var consumoDetalles = Clasificacion(Propios<ConsumoInsumoDetalle>(empresaId), "consumos");
         var compras = Propios<Compra>(empresaId);
-        var compraDetalles = Propios<CompraDetalle>(empresaId);
+        var compraDetalles = Clasificacion(Propios<CompraDetalle>(empresaId), "compras");
         var solicitudes = Propios<SolicitudCompra>(empresaId);
-        var solicitudDetalles = Propios<SolicitudCompraDetalle>(empresaId);
+        var solicitudDetalles = Clasificacion(Propios<SolicitudCompraDetalle>(empresaId), "solicitudes");
         var ordenes = Propios<OrdenCompra>(empresaId);
-        var ordenDetalles = Propios<OrdenCompraDetalle>(empresaId);
+        var ordenDetalles = Clasificacion(Propios<OrdenCompraDetalle>(empresaId), "ordenes");
         var recepciones = Propios<RecepcionCompra>(empresaId);
-        var recepcionDetalles = Propios<RecepcionCompraDetalle>(empresaId);
+        var recepcionDetalles = Clasificacion(Propios<RecepcionCompraDetalle>(empresaId), "recepciones");
         var cotizaciones = Propios<Cotizacion>(empresaId);
-        var cotizacionDetalles = Propios<CotizacionDetalle>(empresaId);
+        var cotizacionDetalles = Clasificacion(Propios<CotizacionDetalle>(empresaId), "cotizaciones");
         var pedidos = Propios<PedidoVenta>(empresaId);
-        var pedidoDetalles = Propios<PedidoVentaDetalle>(empresaId);
+        var pedidoDetalles = Clasificacion(Propios<PedidoVentaDetalle>(empresaId), "pedidos");
         var preparaciones = Propios<PreparacionPedidoVenta>(empresaId);
-        var preparacionDetalles = Propios<PreparacionPedidoVentaDetalle>(empresaId);
+        var preparacionDetalles = Clasificacion(Propios<PreparacionPedidoVentaDetalle>(empresaId), "preparaciones");
         var ventas = Propios<Venta>(empresaId);
-        var ventaDetalles = Propios<VentaDetalle>(empresaId);
+        var ventaDetalles = Clasificacion(Propios<VentaDetalle>(empresaId), "ventas");
         var facturas = Propios<Factura>(empresaId);
-        var facturaDetalles = Propios<FacturaDetalle>(empresaId);
+        var facturaDetalles = Clasificacion(Propios<FacturaDetalle>(empresaId), "facturas");
         var pagosFactura = Propios<FacturaPago>(empresaId);
 
         var ordenesProveedor = ordenes.Where(o => proveedoresSeleccionados.Any(p => p.Id == o.ProveedorId));
@@ -128,11 +137,11 @@ public sealed class HistorialComercialRepository(AppDbContext db) : IHistorialCo
         var facturasProveedor = db.Set<FacturaProveedor>().AsNoTracking().Where(f =>
             proveedores.Any(p => p.Id == f.ProveedorId) &&
             ordenes.Any(o => o.Id == f.OrdenCompraId && o.ProveedorId == f.ProveedorId));
-        var facturaProveedorDetalles = db.Set<FacturaProveedorDetalle>().AsNoTracking();
+        var facturaProveedorDetalles = Clasificacion(db.Set<FacturaProveedorDetalle>().AsNoTracking(), "facturas-proveedor");
         var devolucionesProveedor = db.Set<DevolucionProveedor>().AsNoTracking().Where(d =>
             facturasProveedor.Any(f => f.Id == d.FacturaProveedorId && f.OrdenCompraId == d.OrdenCompraId && f.ProveedorId == d.ProveedorId) &&
             recepciones.Any(r => r.Id == d.RecepcionCompraId && r.OrdenCompraId == d.OrdenCompraId));
-        var devolucionProveedorDetalles = db.Set<DevolucionProveedorDetalle>().AsNoTracking();
+        var devolucionProveedorDetalles = Clasificacion(db.Set<DevolucionProveedorDetalle>().AsNoTracking(), "devoluciones-proveedor");
         var notasProveedor = db.Set<NotaCreditoProveedor>().AsNoTracking().Where(n =>
             facturasProveedor.Any(f => f.Id == n.FacturaProveedorId && f.ProveedorId == n.ProveedorId) &&
             (!n.DevolucionProveedorId.HasValue || devolucionesProveedor.Any(d => d.Id == n.DevolucionProveedorId &&
@@ -143,7 +152,7 @@ public sealed class HistorialComercialRepository(AppDbContext db) : IHistorialCo
         var aplicacionesProveedor = db.Set<AplicacionCuentaPorPagar>().AsNoTracking();
         var evaluacionesProveedor = db.Set<EvaluacionProveedor>().AsNoTracking();
         var devolucionesCliente = db.Set<DevolucionCliente>().AsNoTracking();
-        var devolucionClienteDetalles = db.Set<DevolucionClienteDetalle>().AsNoTracking();
+        var devolucionClienteDetalles = Clasificacion(db.Set<DevolucionClienteDetalle>().AsNoTracking(), "devoluciones-cliente");
         var notasCliente = db.Set<NotaCreditoCliente>().AsNoTracking();
         var creditosCliente = db.Set<CreditoCliente>().AsNoTracking();
 
@@ -169,7 +178,7 @@ public sealed class HistorialComercialRepository(AppDbContext db) : IHistorialCo
                     reservaDetalles.Any(d => d.ReservaInventarioId == x.Id && ((esFisico && (almacenesSeleccionados.Any(a => a.Id == d.AlmacenId) && (d.UbicacionAlmacenId.HasValue ? ubicacionesSeleccionadas.Any(u => u.Id == d.UbicacionAlmacenId && u.AlmacenId == d.AlmacenId) : !esUbicacion))) || (esProducto && variantesSeleccionadas.Any(v => v.Id == d.ProductoVarianteId)))))
                 .Select(x => new HistorialComercialFila { Id = x.Id, Fecha = x.FechaCreacion, Referencia = x.Numero, Estado = x.Estado == EstadoReservaInventario.Borrador ? "Borrador" : x.Estado == EstadoReservaInventario.Activa ? "Activa" : x.Estado == EstadoReservaInventario.Consumida ? "Consumida" : x.Estado == EstadoReservaInventario.Liberada ? "Liberada" : x.Estado == EstadoReservaInventario.Expirada ? "Expirada" : x.Estado == EstadoReservaInventario.Cancelada ? "Cancelada" : "Estado no reconocido" }),
             "conteos" => conteos.Where(x => (esFisico && (almacenesSeleccionados.Any(a => a.Id == x.AlmacenId) && (x.UbicacionAlmacenId.HasValue ? ubicacionesSeleccionadas.Any(u => u.Id == x.UbicacionAlmacenId && u.AlmacenId == x.AlmacenId) : !esUbicacion))) ||
-                    (tipo == "categorias" && x.CategoriaId == id && categorias.Any(c => c.Id == id)) ||
+                    (tipo == "categorias" && modoCategoria != "no-determinable" && x.CategoriaId == id && categorias.Any(c => c.Id == id)) ||
                     conteoDetalles.Any(d => d.ConteoInventarioId == x.Id && ((esFisico && (almacenesSeleccionados.Any(a => a.Id == d.AlmacenId) && (d.UbicacionAlmacenId.HasValue ? ubicacionesSeleccionadas.Any(u => u.Id == d.UbicacionAlmacenId && u.AlmacenId == d.AlmacenId) : !esUbicacion))) || (esProducto && variantesSeleccionadas.Any(v => v.Id == d.ProductoVarianteId)))))
                 .Select(x => new HistorialComercialFila { Id = x.Id, Fecha = x.FechaInicio ?? x.FechaCreacion, Referencia = x.Numero, Estado = x.Estado == EstadoConteoInventario.Borrador ? "Borrador" : x.Estado == EstadoConteoInventario.EnProceso ? "EnProceso" : x.Estado == EstadoConteoInventario.Cerrado ? "Cerrado" : x.Estado == EstadoConteoInventario.Aprobado ? "Aprobado" : x.Estado == EstadoConteoInventario.Cancelado ? "Cancelado" : "Estado no reconocido" }),
             "ajustes" => ajustes.Where(x => ajusteDetalles.Any(d => d.AjusteInventarioId == x.Id && ((esFisico && (almacenesSeleccionados.Any(a => a.Id == d.AlmacenId) && (d.UbicacionAlmacenId.HasValue ? ubicacionesSeleccionadas.Any(u => u.Id == d.UbicacionAlmacenId && u.AlmacenId == d.AlmacenId) : !esUbicacion))) || (esProducto && (productosSeleccionados.Any(p => p.Id == d.ProductoId) && (!esVariante || variantesSeleccionadas.Any(v => v.Id == d.ProductoVarianteId)))))))
@@ -242,6 +251,6 @@ public sealed class HistorialComercialRepository(AppDbContext db) : IHistorialCo
             .Skip((pagina - 1) * tamanoPagina).Take(tamanoPagina + 1).ToListAsync(ct);
         var hayMas = items.Count > tamanoPagina;
         if (hayMas) items.RemoveAt(items.Count - 1);
-        return new HistorialComercialPagina(pagina, tamanoPagina, hayMas, items);
+        return new HistorialComercialPagina(pagina, tamanoPagina, hayMas, items, modoCategoria);
     }
 }

@@ -1,3 +1,7 @@
+# QA PHY-08 — clasificación al documento (candidato)
+
+[ADR](docs/adr/QA_PHY08_HISTORIAL_CATEGORIA.md). Snapshots por línea en las 18 fuentes de historial, DDL aditiva y autoridad física de tenant; no backfill. Reutilizar query GET y permisos maestro/fuente; clasificación vigente y original separadas, legado no determinable; ubicación exacta sin cambios. Matriz V83; controles causales, restore y LIVE antes de certificar. MAPA_ARQUITECTURA: ACTUALIZADO.
+
 # QA PHY-07 — integración contable patrimonial (candidato)
 
 [ADR PHY-07](docs/adr/QA_PHY07_VINCULACION_CONTABLE.md). Contrato de valoración explícito con asiento previo de adquisición, cuentas y período propios; ledger inmutable y proyección por empresa/activo con depreciación, disposición y contraasiento. Reutiliza el escritor y coordinador contable, no automatiza compras, pagos ni impuestos. DDL aditiva, respaldo tenant, habilitación sólo después de ensayo exacto y controles.

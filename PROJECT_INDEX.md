@@ -1,3 +1,6 @@
+## QA PHY-08 — historial de categoría (candidato)
+- `QaHistorialCategoriaPhysicalContract`, migración `20261229155000_QaHistorialCategoria`, `HistorialComercialRepository`/DTO/API actuales, modal Angular `historial-comercial`, manifiesto tenant y pruebas MySQL/servicio. 18 fuentes, tres modos, sin duplicación de cabeceras. [ADR](docs/adr/QA_PHY08_HISTORIAL_CATEGORIA.md). CI/DDL/QA real pendientes.
+
 # PROJECT_INDEX — Solqaryn
 
 ## QA PHY-06 — ciclo patrimonial (candidato)

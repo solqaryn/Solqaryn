@@ -54,7 +54,8 @@ export interface HistorialFila {
   importe?: number | null;
   moneda?: string | null;
 }
-export interface HistorialPagina { pagina: number; tamanoPagina: number; hayMas: boolean; items: HistorialFila[]; }
+export type ModoCategoriaHistorial = "actual" | "origen" | "no-determinable";
+export interface HistorialPagina { modoCategoria?: ModoCategoriaHistorial; pagina: number; tamanoPagina: number; hayMas: boolean; items: HistorialFila[]; }
 export function fuenteHistorialValida(value: string): value is FuenteHistorialComercial {
   return Object.hasOwn(RUTAS_DETALLE_HISTORIAL, value);
 }
@@ -77,7 +78,7 @@ export class HistorialComercialService {
   }
 
   consultar(registro: RegistroHistorialComercial, empresa: number, fuente: FuenteHistorialComercial,
-    pagina: number, desde: string, hasta: string, tamanoPagina = 20) {
+    pagina: number, desde: string, hasta: string, tamanoPagina = 20, modoCategoria: ModoCategoriaHistorial = "actual") {
     if (!fuenteHistorialValida(fuente) || !Number.isInteger(pagina) || pagina < 1 || pagina > 10000 ||
         !Number.isInteger(tamanoPagina) || tamanoPagina < 1 || tamanoPagina > 100)
       throw new Error('Fuente o paginación no válida.');
@@ -85,6 +86,10 @@ export class HistorialComercialService {
     if (!fechaValida(desde) || !fechaValida(hasta) || (desde && hasta && desde > hasta) || hasta === '9999-12-31')
       throw new Error('Intervalo de fechas no válido.');
     let params = new HttpParams().set('pagina', pagina).set('tamanoPagina', tamanoPagina);
+    if (!["actual", "origen", "no-determinable"].includes(modoCategoria) ||
+        (modoCategoria !== "actual" && (registro.tipo !== "categorias" || fuente === "existencias")))
+      throw new Error("Modo de categoría no válido.");
+    if (modoCategoria !== "actual") params = params.set("modoCategoria", modoCategoria);
     if (desde) params = params.set('desde', desde);
     if (hasta) params = params.set('hasta', hasta);
     return this.http.get<ApiResponse<HistorialPagina>>(`${this.ruta(registro, empresa)}/${fuente}`, { params });

@@ -134,6 +134,16 @@ public sealed class HistorialComercialMySqlTests
                         var ajeno = await repo.ConsultarAsync(scope.Own.Empresa, registro.Key, scope.Foreign.Registros[registro.Key],
                             fuente.Codigo, 1, 20, null, null, default);
                         Assert.Empty(ajeno.Items);
+                        if (registro.Key == "categorias" && fuente.Codigo != "existencias")
+                        {
+                            foreach (var modo in new[] { "origen", "no-determinable" })
+                            {
+                                var clasificado=await repo.ConsultarAsync(scope.Own.Empresa,registro.Key,registro.Value,fuente.Codigo,1,20,null,null,default,modo);
+                                Assert.Equal(modo,clasificado.ModoCategoria);
+                                Assert.Equal(clasificado.Items.Count,clasificado.Items.Select(x=>x.Id).Distinct().Count());
+                                Assert.Empty((await repo.ConsultarAsync(scope.Own.Empresa,registro.Key,scope.Foreign.Categoria,fuente.Codigo,1,20,null,null,default,modo)).Items);
+                            }
+                        }
                     }
                 }
                 Assert.False(await repo.ExisteAsync(scope.Own.Empresa, "categorias", legacy, default));
@@ -156,6 +166,56 @@ public sealed class HistorialComercialMySqlTests
                 var incluido = await repo.ConsultarAsync(scope.Own.Empresa, "proveedores", scope.Own.Proveedor, "compras", 1, 20,
                     new DateOnly(2026, 11, 15), new DateOnly(2026, 11, 15), default);
                 Assert.Equal(2, incluido.Items.Count);
+            }
+
+            // One physical fixture simulates the pre-migration legacy line, the
+            // captured original X, the reassignment Y and a new Y document.
+            accessor.HttpContext!.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"] = aa.Empresa;
+            await using (var db = new AppDbContext(options, httpContextAccessor: accessor))
+            {
+                var repo=new HistorialComercialRepository(db);
+                async Task<HistorialComercialPagina> Hist(int categoria, string modo, int pagina=1, int tamano=20) =>
+                    await repo.ConsultarAsync(aa.Empresa,"categorias",categoria,"compras",pagina,tamano,null,null,default,modo);
+                var original=await Hist(aa.Categoria,"origen");
+                Assert.Equal(2,original.Items.Count); // Compra1 has two lines, one header
+                var nuevaCategoria=new Categoria{Nombre="QA clasificación Y"};
+                db.Add(nuevaCategoria);await db.SaveChangesAsync();
+                var prod=await db.Productos.SingleAsync(x=>x.Id==aa.Producto);
+                var proveedor=await db.Proveedores.SingleAsync(x=>x.Id==aa.Proveedor);
+                var compraSource=QaHistorialCategoriaPhysicalContract.Fuentes.Select((f,i)=>(f,i)).Single(t=>t.f.Table=="CompraDetalles");
+                var numero=compraSource.i+1;
+                async Task<int> NuevaCompra(string referencia)
+                {
+                    var compra=new Compra{NumeroCompra=referencia,ProveedorId=proveedor.Id,ProveedorNombre=proveedor.Nombre,Fecha=Fecha,Subtotal=5,Total=5};
+                    db.Add(compra);await db.SaveChangesAsync();
+                    db.Add(new CompraDetalle{CompraId=compra.Id,ProductoId=prod.Id,ProductoVarianteId=aa.Variante,AlmacenId=aa.Almacen,UbicacionAlmacenId=aa.Ubicacion,Cantidad=1,CostoUnitario=5,Subtotal=5,ProductoNombreSnapshot=prod.Nombre});
+                    await db.SaveChangesAsync();return compra.Id;
+                }
+                // DDL only in this disposable database to simulate insertion before PHY08.
+                await db.Database.ExecuteSqlRawAsync($"DROP TRIGGER TR_QAHC_{numero:00}_BI");
+                var legado=await NuevaCompra("HC-LEGADO");
+                await db.Database.ExecuteSqlRawAsync(QaHistorialCategoriaPhysicalContract.Sentencias().Single(x=>x.StartsWith($"CREATE TRIGGER `TR_QAHC_{numero:00}_BI`")));
+                prod.CategoriaId=nuevaCategoria.Id;await db.SaveChangesAsync();
+                var nuevo=await NuevaCompra("HC-Y");
+                // Raw attempted tampering cannot rewrite stored X or fabricate a legacy snapshot.
+                await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE CompraDetalles SET CategoriaOrigenId={nuevaCategoria.Id} WHERE CompraId={aa.Compra1} AND EmpresaId={aa.Empresa}");
+                await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE CompraDetalles SET CategoriaOrigenId={nuevaCategoria.Id} WHERE CompraId={legado} AND EmpresaId={aa.Empresa}");
+                Assert.Empty((await Hist(aa.Categoria,"actual")).Items);
+                Assert.Equal(new[]{aa.Compra1,aa.Compra2}.Order(),(await Hist(aa.Categoria,"origen")).Items.Select(x=>x.Id).Order());
+                Assert.Equal(nuevo,Assert.Single((await Hist(nuevaCategoria.Id,"origen")).Items).Id);
+                Assert.Equal(legado,Assert.Single((await Hist(nuevaCategoria.Id,"no-determinable")).Items).Id);
+                Assert.Equal(4,(await Hist(nuevaCategoria.Id,"actual")).Items.Count);
+                Assert.Empty((await Hist(bb.Categoria,"origen")).Items);
+                Assert.True((await Hist(aa.Categoria,"origen",1,1)).HayMas);
+                Assert.False((await Hist(aa.Categoria,"origen",2,1)).HayMas);
+                // A newly written unclassified product is known (0), not legacy unknown.
+                prod.CategoriaId=null;await db.SaveChangesAsync();
+                var sinCategoria=await NuevaCompra("HC-SIN-CAT");
+                prod.CategoriaId=nuevaCategoria.Id;await db.SaveChangesAsync();
+                Assert.Equal(legado,Assert.Single((await Hist(nuevaCategoria.Id,"no-determinable")).Items).Id);
+                Assert.DoesNotContain((await Hist(nuevaCategoria.Id,"origen")).Items,x=>x.Id==sinCategoria);
+                Assert.Equal(0,await db.CompraDetalles.Where(x=>x.CompraId==sinCategoria).Select(x=>EF.Property<int?>(x,QaHistorialCategoriaPhysicalContract.Columna)).SingleAsync());
+                Assert.All((await Hist(nuevaCategoria.Id,"actual")).Items,x=>Assert.Null(x.Importe));
             }
         }
         finally

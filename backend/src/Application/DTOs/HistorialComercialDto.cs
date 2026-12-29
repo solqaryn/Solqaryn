@@ -22,10 +22,13 @@ public sealed class HistorialComercialFila
     public decimal? Importe { get; init; }
     public string? Moneda { get; init; }
 }
-public sealed record HistorialComercialPagina(int Pagina, int TamanoPagina, bool HayMas, IReadOnlyList<HistorialComercialFila> Items);
+public sealed record HistorialComercialPagina(int Pagina, int TamanoPagina, bool HayMas, IReadOnlyList<HistorialComercialFila> Items, string ModoCategoria = "actual");
 
 public static class HistorialComercialCatalogo
 {
+    public static bool ModoCategoriaValido(string tipo, string fuente, string modo) =>
+        modo == "actual" || (tipo == "categorias" && fuente != "existencias" && modo is "origen" or "no-determinable");
+
     public static ModuloSistema? ModuloRegistro(string tipo) => tipo switch
     {
         "sucursales" => ModuloSistema.Sucursales,

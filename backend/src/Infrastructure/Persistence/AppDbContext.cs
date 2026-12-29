@@ -823,6 +823,7 @@ public partial class AppDbContext : DbContext
         modelBuilder.Entity<TransicionTrazabilidadComercial>().HasQueryFilter("PrivateCustodiaTenant", t =>
             AuthorizedEmpresaId.HasValue && t.EmpresaId == AuthorizedEmpresaId.Value);
         QaCommercialOwnershipModel.Configure(modelBuilder, this);
+        QaHistorialCategoriaPhysicalContract.Configure(modelBuilder);
         modelBuilder.Entity<Venta>().HasIndex("EmpresaId",nameof(Venta.Estado),nameof(Venta.FechaConfirmacion),nameof(Venta.Id))
             .HasDatabaseName("IX_Ventas_QaRankingConfirmacion");
         // El índice documental usa la propiedad sombra EmpresaId declarada por el modelo de propiedad comercial.
