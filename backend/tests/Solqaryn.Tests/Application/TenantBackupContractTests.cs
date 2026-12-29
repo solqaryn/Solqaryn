@@ -7,8 +7,8 @@ public sealed class TenantBackupContractTests
     public void ManifiestoCompletoNoExportaIdentidadGlobalCredencialesNiTablasTecnicas()
     {
         var c=TenantBackupContract.Cargar();var schema=c.EsquemaEsperado();var consultas=c.Preparar(schema,c.MigracionBase);
-        Assert.Equal(197,schema.Count);Assert.Equal(138,consultas.Count);
-        Assert.Equal("20261229004000_QaCajaGaleria",c.MigracionBase);
+        Assert.Equal(198,schema.Count);Assert.Equal(139,consultas.Count);
+        Assert.Equal("20261229015000_QaLoteExpediente",c.MigracionBase);
         var cajaGaleria=Assert.Single(consultas,q=>q.Tabla=="CajasGalerias");Assert.Equal("galeria-caja",cajaGaleria.Adjuntos);Assert.Equal(new[]{"CajaId","EmpresaId"},cajaGaleria.Columnas);Assert.DoesNotContain("ImagenesJson",cajaGaleria.Sql);Assert.DoesNotContain("PendientesRetiroJson",cajaGaleria.Sql);
         var tema=Assert.Single(consultas,q=>q.Tabla=="TemaCalendarios");Assert.Contains("t.EmpresaId=@empresa",tema.Sql);Assert.DoesNotContain("HistorialJson",tema.Columnas);
         foreach(var tabla in new[]{"CampanasVitrina","CampanaVitrinaProductos","CampanaVitrinaCategorias"})Assert.Contains("t.EmpresaId=@empresa",Assert.Single(consultas,q=>q.Tabla==tabla).Sql);

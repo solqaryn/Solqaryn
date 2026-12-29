@@ -1,3 +1,7 @@
+## 2026-12-28 HN — PHY-03 expediente privado de lote (candidato QA)
+
+Se integra expediente documental ligado por claves compuestas a lote, variante, partida y evento acreditado; origen de recepción, fechas UTC, responsable, tipo y retención, auditoría estricta, historial no eliminable, retiro controlado y R2 privado. UI de trazabilidad, adjuntos y fotos separados de variante/stock/Kardex. Migración aditiva 20261229015000_QaLoteExpediente y respaldo manifest 198; CI/ensayo/LIVE pendientes. [ADR](docs/adr/QA_PHY03_EXPEDIENTE_LOTE.md). MAPA_ARQUITECTURA: ACTUALIZADO; rollback por revert y flag deshabilitado, sin DDL destructivo. 51/83 certificados; PHY-03 aún no certificado. Producción intacta.
+
 ## 2026-12-28 HN — PHY-01 certificación de Caja física QA
 
 Backend 18/18, coordinador 3373/3373, Sucursal V8 42/42, frontend lint/build y 10/10, UX04B integral verde después de corregir habilitación de edición con turno activo. Migración 20261228234000_QaCajaFisica ensayada sobre respaldo cifrado aislado, aplicada una vez QA 196/153/111; historia original preservada, sin IAM. Render/Vercel exacto 2b00e31729c32f782984b5d26e1b3ae412afe5c0, LIVE52415786505 éxito: A/B, lector, identidad, 3 turnos cerrados, 4 movimientos sintéticos, sin pagos ni inventario real. 3 actores revocados, 2 empresas archivadas, timer inactivo y secreto eliminado; acta y cierre exactos. Matriz 50/83. Sin producción/DNS/compras.

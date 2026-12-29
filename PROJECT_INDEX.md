@@ -1,5 +1,8 @@
 # PROJECT_INDEX — Solqaryn
 
+## QA PHY-03 — expediente privado de lote (candidato)
+- Application: LoteExpedienteContracts/LoteExpedienteService; Infrastructure: LoteExpedienteRepository, QaLoteExpedientePhysicalContract y R2LoteExpedienteStorage; API LoteExpedienteController; Angular lote-expediente dentro de trazabilidad-variante-panel; respaldo manifest 198. [ADR](docs/adr/QA_PHY03_EXPEDIENTE_LOTE.md). Sin cambios en autoridad de inventario.
+
 ## QA PHY-01 — Caja física (certificado en QA)
 - `Caja`, `CajaSesion`, `CajaService`, `CajaRepository`, `CajasController`, `QaCajaFisicaPhysicalContract`, migración `20261228234000_QaCajaFisica`, panel `features/caja`, prueba `QaPhy01CajaFisicaMySqlTests`. [ADR](docs/adr/QA_PHY01_CAJA_FISICA.md); [acta de cierre](docs/evidencias/QA_PHY_01_ACTA_CIERRE_2026-12-28.md).
 

@@ -4,7 +4,9 @@ import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { confirmarCambioIdentidadRuta } from '../../shared/modal-institucional/descarte-ruta-institucional';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, Input, OnChanges, SimpleChanges, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { LoteExpedienteComponent } from '../inventario/lote-expediente.component';
+import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
+import { Component, DestroyRef, Input, OnChanges, SimpleChanges, inject, signal, viewChild, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -37,7 +39,7 @@ import { TrazabilidadInventarioService } from '../../services/trazabilidad-inven
     MatIconModule,
     MatInputModule,
     MatProgressSpinnerModule,
-    MatSelectModule
+    MatSelectModule, LoteExpedienteComponent
   ],
   template: `
     <section class="trace-card" [attr.aria-busy]="loading()">
@@ -132,8 +134,17 @@ import { TrazabilidadInventarioService } from '../../services/trazabilidad-inven
                               }
                             </p>
                           </div>
-                          <mat-slide-toggle class="status-toggle" [checked]="lote.activo" [disabled]="true" [aria-label]="lote.activo ? 'Activo' : 'Inactivo'" title="Estado de solo lectura"></mat-slide-toggle>
+                          <div class="record-actions">
+                            <mat-slide-toggle class="status-toggle" [checked]="lote.activo" [disabled]="true" [aria-label]="lote.activo ? 'Activo' : 'Inactivo'" title="Estado de solo lectura"></mat-slide-toggle>
+                            @if (puedeExpediente()) {
+                              <button mat-icon-button type="button" (click)="abrirExpediente(lote.id)" [attr.aria-label]="expedienteId()===lote.id?'Cerrar expediente privado':'Abrir expediente privado de lote'"
+                                [matTooltip]="expedienteId()===lote.id?'Cerrar expediente privado':'Abrir expediente privado de lote'" [disabled]="saving()||savingLote()||savingSerie()||descartando()"><mat-icon aria-hidden="true">{{expedienteId()===lote.id?'close':'folder_open'}}</mat-icon></button>
+                            }
+                          </div>
                         </article>
+                        @if (expedienteId()===lote.id && puedeExpediente()) {
+                          <app-lote-expediente [varianteId]="productoVarianteId" [loteId]="lote.id"></app-lote-expediente>
+                        }
                       }
                     </div>
                   }
@@ -193,13 +204,28 @@ import { TrazabilidadInventarioService } from '../../services/trazabilidad-inven
     `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
-    :host{display:block;min-width:0}.trace-card{min-width:0;border:1px solid rgba(127,127,127,.24);border-radius:16px;padding:20px;background:rgba(127,127,127,.025)}.trace-header{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:18px}.eyebrow{margin:0 0 4px;font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;opacity:.62}h3,h4{margin:0}.subtitle,.subcard header p,.record p{margin:5px 0 0;opacity:.7}.feedback,.loading{display:flex;align-items:center;gap:9px;padding:12px 14px;border-radius:10px;margin:10px 0}.feedback.error{background:rgba(244,67,54,.08);border:1px solid rgba(244,67,54,.25)}.feedback.success{background:rgba(76,175,80,.08);border:1px solid rgba(76,175,80,.25)}.loading{justify-content:center;min-height:110px}.policy{border:0;padding:0;margin:0}.policy legend{font-weight:700;margin-bottom:10px}.checks{display:flex;flex-wrap:wrap;gap:8px 24px;margin-bottom:14px}.policy mat-form-field{width:min(330px,100%)}.policy-actions{display:flex;justify-content:flex-end}.trace-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:20px}.subcard{min-width:0;border:1px solid rgba(127,127,127,.2);border-radius:12px;padding:16px}.subcard>header{display:flex;justify-content:space-between;gap:12px;margin-bottom:14px}.count{display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:30px;border-radius:999px;background:rgba(127,127,127,.12);font-weight:700}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.records{display:grid;gap:8px;margin-top:14px}.record{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border-radius:9px;background:rgba(127,127,127,.07)}.record p{font-size:12px}.record>div,.trace-header>div,.subcard>header>div,.form-grid mat-form-field{min-width:0;overflow-wrap:anywhere}.policy{min-width:0}.status{font-size:12px;font-weight:700;white-space:nowrap}.status.off{opacity:.5}.empty{padding:14px;border-radius:9px;background:rgba(127,127,127,.06);opacity:.75;margin-top:14px}.policy-empty{margin-top:20px}@media(max-width:900px){.trace-grid{grid-template-columns:1fr}}@media(max-width:640px){.trace-card{padding:15px}.trace-header{flex-direction:column}.form-grid{grid-template-columns:1fr}.policy-actions button,.subcard>button{width:100%}}
+    :host{display:block;min-width:0}.trace-card{min-width:0;border:1px solid rgba(127,127,127,.24);border-radius:16px;padding:20px;background:rgba(127,127,127,.025)}.trace-header{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:18px}.eyebrow{margin:0 0 4px;font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;opacity:.62}h3,h4{margin:0}.subtitle,.subcard header p,.record p{margin:5px 0 0;opacity:.7}.feedback,.loading{display:flex;align-items:center;gap:9px;padding:12px 14px;border-radius:10px;margin:10px 0}.feedback.error{background:rgba(244,67,54,.08);border:1px solid rgba(244,67,54,.25)}.feedback.success{background:rgba(76,175,80,.08);border:1px solid rgba(76,175,80,.25)}.loading{justify-content:center;min-height:110px}.policy{border:0;padding:0;margin:0}.policy legend{font-weight:700;margin-bottom:10px}.checks{display:flex;flex-wrap:wrap;gap:8px 24px;margin-bottom:14px}.policy mat-form-field{width:min(330px,100%)}.policy-actions{display:flex;justify-content:flex-end}.trace-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:20px}.subcard{min-width:0;border:1px solid rgba(127,127,127,.2);border-radius:12px;padding:16px}.subcard>header{display:flex;justify-content:space-between;gap:12px;margin-bottom:14px}.count{display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:30px;border-radius:999px;background:rgba(127,127,127,.12);font-weight:700}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.records{display:grid;gap:8px;margin-top:14px}.record{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border-radius:9px;background:rgba(127,127,127,.07)}.record-actions{display:flex;align-items:center;gap:4px;flex-wrap:wrap}.record p{font-size:12px}.record>div,.trace-header>div,.subcard>header>div,.form-grid mat-form-field{min-width:0;overflow-wrap:anywhere}.policy{min-width:0}.status{font-size:12px;font-weight:700;white-space:nowrap}.status.off{opacity:.5}.empty{padding:14px;border-radius:9px;background:rgba(127,127,127,.06);opacity:.75;margin-top:14px}.policy-empty{margin-top:20px}@media(max-width:900px){.trace-grid{grid-template-columns:1fr}}@media(max-width:640px){.trace-card{padding:15px}.trace-header{flex-direction:column}.form-grid{grid-template-columns:1fr}.policy-actions button,.subcard>button{width:100%}}
   `]
 })
 export class TrazabilidadVariantePanelComponent implements OnChanges {
   @Input({ required: true }) productoVarianteId!: number;
 
   readonly contexto = crearContextoListadoInventario('MovimientosInventario');
+  private readonly permisosExpediente=inject(PermisosRuntimeService);
+  private readonly expedienteChild=viewChild(LoteExpedienteComponent);
+  readonly expedienteId=signal<number|null>(null);
+  puedeExpediente():boolean {
+    return this.puede('Ver')&&this.permisosExpediente.puede('Compras','Ver');
+  }
+  async abrirExpediente(id:number):Promise<void> {
+    if(!this.puedeExpediente()||this.saving()||this.savingLote()||this.savingSerie()||this.descartando()||
+       !this.lotes().some(l=>l.id===id))return;
+    const anterior=this.expedienteId();
+    if(this.expedienteChild()&&!await this.expedienteChild()!.confirmarDescarte())return;
+    if(!this.puedeExpediente()||this.expedienteId()!==anterior)return;
+    this.expedienteId.set(anterior===id?null:id);
+  }
+
   private readonly destroyRef = inject(DestroyRef);
   private consulta?: Subscription;
   private version = 0;
@@ -232,7 +258,7 @@ export class TrazabilidadVariantePanelComponent implements OnChanges {
   }
 
   get lotesActivos(): LoteInventario[] { return this.lotes().filter(l => l.activo); }
-  ocupado(): boolean { return this.descartando() || this.saving() || this.savingLote() || this.savingSerie(); }
+  ocupado(): boolean { return this.expedienteId()!==null || this.descartando() || this.saving() || this.savingLote() || this.savingSerie(); }
   puede(accion: string): boolean {
     return this.contexto.vigente(accion) && this.configuracion()?.productoVarianteId === this.productoVarianteId && !this.loading();
   }
@@ -242,6 +268,7 @@ export class TrazabilidadVariantePanelComponent implements OnChanges {
   }
 
   async confirmarDescarte(): Promise<boolean> {
+    if(this.expedienteChild()&&!await this.expedienteChild()!.confirmarDescarte())return false;
     const id=this.productoVarianteId,version=this.version;
     const disponible=()=>!this.saving()&&!this.savingLote()&&!this.savingSerie()&&this.vigente(id,version);
     if(!disponible()||this.descartando())return false;
@@ -290,6 +317,7 @@ export class TrazabilidadVariantePanelComponent implements OnChanges {
   }
 
   private invalidar(mensaje: string): void {
+    this.expedienteId.set(null);
     this.configuracion.set(null);
     this.lotes.set([]); this.series.set([]);
     this.success.set(''); this.error.set(mensaje);

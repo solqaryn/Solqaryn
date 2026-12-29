@@ -136,6 +136,7 @@ builder.Services.AddScoped<ICreditoClienteRepository, CreditoClienteRepository>(
 builder.Services.AddScoped<INotaCreditoClienteRepository, NotaCreditoClienteRepository>();
 builder.Services.AddScoped<IPreparacionPedidoVentaRepository, PreparacionPedidoVentaRepository>();
 builder.Services.AddScoped<ITrazabilidadInventarioRepository, TrazabilidadInventarioRepository>();
+builder.Services.AddScoped<ILoteExpedienteRepository,LoteExpedienteRepository>();
 builder.Services.AddScoped<IPoliticaCosteoInventarioRepository, PoliticaCosteoInventarioRepository>();
 builder.Services.AddScoped<ICatalogoProductoRepository, CatalogoProductoRepository>();
 builder.Services.AddScoped<IProveedorRepository, ProveedorRepository>();
@@ -208,6 +209,7 @@ builder.Services.AddScoped<ICreditoClienteService, CreditoClienteService>();
 builder.Services.AddScoped<INotaCreditoClienteService, NotaCreditoClienteService>();
 builder.Services.AddScoped<IPreparacionPedidoVentaService, PreparacionPedidoVentaService>();
 builder.Services.AddScoped<ITrazabilidadInventarioService, TrazabilidadInventarioService>();
+if(useR2) builder.Services.AddScoped<LoteExpedienteService>();
 builder.Services.AddScoped<IPoliticaCosteoInventarioService, PoliticaCosteoInventarioService>();
 builder.Services.AddScoped<IRecepcionTrazaPantalla, RecepcionTrazaPantalla>();
 builder.Services.AddScoped<ICatalogoProductoService, CatalogoProductoService>();

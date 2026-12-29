@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "schemaBase": "20261229004000_QaCajaGaleria",
-  "expectedTables": 197,
+  "schemaBase": "20261229015000_QaLoteExpediente",
+  "expectedTables": 198,
   "frequency": "weekly",
   "rules": {
     "AgendasRespaldoEmpresa": {
@@ -3527,6 +3527,62 @@
         "Revision"
       ],
       "reason": "Catálogo territorial global; no pertenece a una empresa ni se exporta en su respaldo."
+    },
+    "LotesExpedienteEvidencias": {
+      "kind": "tenant",
+      "predicate": "t.EmpresaId=@empresa AND t.Estado IN (1,3)",
+      "attachments": "expediente-lote",
+      "physicalColumns": [
+        "Bytes",
+        "DetalleOrigenId",
+        "EmpresaId",
+        "Estado",
+        "Etapa",
+        "EventoId",
+        "FechaEventoUtc",
+        "FechaRegistroUtc",
+        "Id",
+        "LoteId",
+        "Mime",
+        "NumeroRecepcion",
+        "PartidaId",
+        "RecepcionDetalleId",
+        "RecepcionId",
+        "ResponsableUsuarioId",
+        "RetencionDias",
+        "RetenerHastaUtc",
+        "RetiradoUtc",
+        "Sha256",
+        "Tipo",
+        "VarianteId"
+      ],
+      "columns": [
+        "Bytes",
+        "DetalleOrigenId",
+        "EmpresaId",
+        "Estado",
+        "Etapa",
+        "EventoId",
+        "FechaEventoUtc",
+        "FechaRegistroUtc",
+        "Id",
+        "LoteId",
+        "Mime",
+        "NumeroRecepcion",
+        "PartidaId",
+        "RecepcionDetalleId",
+        "RecepcionId",
+        "RetencionDias",
+        "RetenerHastaUtc",
+        "RetiradoUtc",
+        "Sha256",
+        "Tipo",
+        "VarianteId"
+      ],
+      "omit": [
+        "ResponsableUsuarioId"
+      ],
+      "restore": "Conservar identidad del lote/partida/evento, fechas, hash y retención; responsable global omitido, no reconstruir identidades; anexos disponibles sólo del titular, no exportar cargas/retiros pendientes."
     },
     "LotesInventario": {
       "kind": "tenant",

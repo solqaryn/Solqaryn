@@ -1,5 +1,8 @@
 # PROJECT_CONTEXT — SOLQARYN
 
+## QA PHY-03 — expediente privado de lote (candidato)
+- Contrato de evidencia ligado a lote/variante/partida/evento, recepción de origen, actor y UTC, retención mínima explícita e historial inmutable; storage R2 privado y permisos de la fuente. No se modifica saldo, Kardex ni galería comercial. [ADR](docs/adr/QA_PHY03_EXPEDIENTE_LOTE.md). CI/ensayo/LIVE pendientes. Matriz oficial 51/83, producción intacta.
+
 ## QA PHY-01 — Caja física (certificado en QA, 2026-12-28 HN)
 - PHY-01 certificado; avance de la matriz 49→50/83. Caja existente ampliada, identidad física y snapshot; migración aditiva aplicada en QA tras respaldo y ensayo. [Acta](docs/evidencias/QA_PHY_01_ACTA_CIERRE_2026-12-28.md). [ADR](docs/adr/QA_PHY01_CAJA_FISICA.md). Producción intacta.
 

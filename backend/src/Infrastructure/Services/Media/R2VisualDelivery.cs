@@ -86,6 +86,7 @@ public static class R2QaMediaRegistration
         services.AddScoped<IPerfilImagenStorageService,R2ProfileImageStorage>();
         services.AddScoped<ISucursalGaleriaStorage,R2SucursalGaleriaStorage>();
         services.AddScoped<IRegistroGaleriaStorage,R2RegistroGaleriaStorage>();
+        services.AddScoped<ILoteExpedienteStorage,R2LoteExpedienteStorage>();
         services.AddScoped<IR2VisualDelivery,R2VisualDelivery>();
         return services;
     }

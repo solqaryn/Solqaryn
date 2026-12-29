@@ -11,7 +11,7 @@ using Solqaryn.Infrastructure.Persistence;
 namespace Solqaryn.Infrastructure.Services;
 
 public sealed class TenantBackupAttachmentWriter(IImageStorageService imagenes,ICompraDocumentoStorageService documentos,
-    ISucursalGaleriaStorage sucursales,IRegistroGaleriaStorage registros):ITenantBackupAttachmentWriter
+    ISucursalGaleriaStorage sucursales,IRegistroGaleriaStorage registros,ILoteExpedienteStorage? expediente=null):ITenantBackupAttachmentWriter
 {
     private sealed record Foto(string Id,string? ContentType,string? Url,string? PublicId);
     private sealed record Referencia(int Registro,string Id,int Orden,string? Url,string? Mime);
@@ -19,6 +19,8 @@ public sealed class TenantBackupAttachmentWriter(IImageStorageService imagenes,I
         DbConnection c,DbTransaction tx,ZipArchive zip,long limite,CancellationToken ct)
     {
         if(!tenant.SoloLecturaRespaldo)throw new InvalidOperationException("Scope de respaldo exclusivo requerido.");
+        if(consulta.Adjuntos=="expediente-lote"&&consulta.Tabla=="LotesExpedienteEvidencias")
+            return await EscribirExpedienteLoteAsync(tenant,c,tx,zip,limite,ct);
         var (sql,galeria)=consulta.Adjuntos switch
         {
             "logo-empresa" when consulta.Tabla=="Empresas"=>("SELECT Id,LogoUrl,LogoPublicId FROM Empresas WHERE Id=@empresa",false),
@@ -104,4 +106,49 @@ public sealed class TenantBackupAttachmentWriter(IImageStorageService imagenes,I
         }
         return ret;
     }
+    private async Task<IReadOnlyList<TenantBackupSnapshotWriter.Adjunto>> EscribirExpedienteLoteAsync(
+        StorageTenantContext tenant,DbConnection c,DbTransaction tx,ZipArchive zip,long limite,CancellationToken ct)
+    {
+        var refs=new List<(int Variante,int Lote,int Evento,string Id,string Mime,long Bytes,string Hash)>();
+        await using(var cmd=c.CreateCommand())
+        {
+            cmd.Transaction=tx;cmd.CommandText="SELECT VarianteId,LoteId,EventoId,Id,Mime,Bytes,Sha256 FROM LotesExpedienteEvidencias WHERE EmpresaId=@empresa AND Estado=1 ORDER BY FechaRegistroUtc,Id";
+            cmd.CommandTimeout=120;var p=cmd.CreateParameter();p.ParameterName="@empresa";p.DbType=DbType.Int32;p.Value=tenant.EmpresaId;cmd.Parameters.Add(p);
+            await using var reader=await cmd.ExecuteReaderAsync(ct);
+            while(await reader.ReadAsync(ct))
+            {
+                var v=reader.GetInt32(0);var l=reader.GetInt32(1);var e=reader.GetInt32(2);var id=reader.GetString(3);var mime=reader.GetString(4);var bytes=reader.GetInt64(5);var hash=reader.GetString(6);
+                if(v<=0||l<=0||e<=0||!Guid.TryParseExact(id,"N",out var guid)||guid.ToString("N")!=id||
+                   mime is not ("application/pdf" or "image/jpeg" or "image/png" or "image/webp")||
+                   bytes is <=0 or >EvidenciaLoteUpload.MaxBytes||hash.Length!=64||!hash.All(Uri.IsHexDigit))
+                    throw new IOException("Metadatos de expediente inválidos.");
+                refs.Add((v,l,e,id,mime,bytes,hash));if(refs.Count>100000)throw new IOException("Cantidad de anexos excedida.");
+            }
+        }
+        var ret=new List<TenantBackupSnapshotWriter.Adjunto>();long total=0;
+        foreach(var r in refs)
+        {
+            if(expediente is null)throw new IOException("Adaptador privado de expediente no disponible.");
+            await using var source=await expediente.DescargarRespaldoAsync(tenant,r.Variante,r.Lote,r.Evento,r.Id,r.Mime,r.Hash,r.Bytes,ct)
+                ??throw new IOException("Anexo privado no disponible; la copia no se certificará.");
+            var route="adjuntos/LotesExpedienteEvidencias/"+r.Id+"/original.bin";
+            await using var dest=zip.CreateEntry(route,CompressionLevel.NoCompression).Open();
+            using var sha=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);var buffer=new byte[64*1024];long count=0;
+            try
+            {
+                int n;while((n=await source.ReadAsync(buffer.AsMemory(),ct))!=0)
+                {
+                    count=checked(count+n);total=checked(total+n);
+                    if(count>r.Bytes||total>limite)throw new IOException("Cuota de anexo excedida.");
+                    sha.AppendData(buffer,0,n);await dest.WriteAsync(buffer.AsMemory(0,n),ct);
+                }
+                var hash=Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
+                if(count!=r.Bytes||hash!=r.Hash)throw new IOException("Huella del anexo no coincide.");
+                ret.Add(new("LotesExpedienteEvidencias",r.Id,route,r.Mime,count,hash,0));
+            }
+            finally{CryptographicOperations.ZeroMemory(buffer);}
+        }
+        return ret;
+    }
+
 }
