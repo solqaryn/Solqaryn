@@ -1,0 +1,66 @@
+name: QA - PHY05 lectura de runtime optimizado sin nuevas operaciones
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy05-runtime-readback.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validar QA, evidencia previa y equivalencia de rutas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = c3abaa9361aef6e846930b3b08d6b82b78b01450
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-phy05-runtime-readback.yml .github/qa/qa-phy05/qa-phy05-runtime-readback.cjs | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git hash-object .github/qa/qa-phy05/qa-phy05-runtime-readback.cjs)" = 5ca928f686b550824bd0e1060208bde50fe1db7f
+          node --check .github/qa/qa-phy05/qa-phy05-runtime-readback.cjs
+          gh api repos/solqaryn/Solqaryn/actions/runs/52470741445 | jq -e '.head_sha=="1ca3c2ecbf9cfe4d91f4d90b6fa79617ab89cf25" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162321536875 | jq -e '.run_id==52470741445 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52470250898 | jq -e '.head_sha=="d0b60f2bb79ea154fd7a008a2ace3a8099164277" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52472595410 | jq -e ' .head_sha=="c3abaa9361aef6e846930b3b08d6b82b78b01450" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162327598171 | jq -e '.run_id==52472595410 and .conclusion=="success"' >/dev/null
+          git diff --exit-code 1412879a720731e373d9a900427c4ad595128816 c3abaa9361aef6e846930b3b08d6b82b78b01450 -- backend/src/ frontend/ ':!frontend/src/app/app.routes.ts' ':!frontend/src/app/app.routes.centros-costo.spec.ts' ':!frontend/src/app/testing/qa-responsive-catalog.ts' ':!frontend/src/app/features/activos-fijos/activos-fijos.component.html' ':!frontend/src/app/features/activos-fijos/activos-fijos.component.scss'
+          git diff --exit-code c3abaa9361aef6e846930b3b08d6b82b78b01450 HEAD -- frontend/
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium
+        working-directory: frontend
+        run: |
+          npm install -g npm@11.19.0
+          npm ci
+          bash ../.github/qa/install-chromium.sh
+      - name: Lectura autenticada A B y lector, sin mutaciones patrimoniales
+        working-directory: frontend
+        env:
+          QA_PHY05_EPHEMERAL: ${{ secrets.QA_PHY05_EPHEMERAL }}
+          PHY05_BACKEND_SHA: 1412879a720731e373d9a900427c4ad595128816
+          PHY05_FRONTEND_SHA: c3abaa9361aef6e846930b3b08d6b82b78b01450
+          PHY05_EVIDENCE: ${{ runner.temp }}/phy05-runtime
+        run: |
+          set -euo pipefail
+          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 6m node ../.github/qa/qa-phy05/qa-phy05-runtime-readback.cjs
+          jq -e '.preflight and .postflight and .auth==3 and .visual==22 and .tenantIsolation and .readerReadOnly and .spanishPicker' "$PHY05_EVIDENCE/result.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-phy05-runtime-readback
+          path: ${{ runner.temp }}/phy05-runtime/
+          retention-days: 14
+          if-no-files-found: warn
