@@ -79,7 +79,9 @@ public class ConciliacionBancariaServiceTests
                 {
                     IdentificadorExternoTransaccion = "EXT-1",
                     Monto = 100,
-                    FechaOperacion = DateTime.Today
+                    FechaOperacion = DateTime.Today,
+                    Descripcion = "Desc",
+                    ReferenciaExterna = "Ref"
                 }
             }
         };
@@ -88,6 +90,33 @@ public class ConciliacionBancariaServiceTests
 
         Assert.Equal(1, response.MovimientosDuplicadosIgnorados);
         Assert.Equal(0, response.MovimientosImportados);
+        Assert.Empty(response.Errores);
+        _conciliacionRepoMock.Verify(r => r.Update(It.IsAny<ConciliacionBancaria>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ImportarEstadoCuentaAsync_RechazaDuplicadoConContenidoDiferente()
+    {
+        var conciliacion = new ConciliacionBancaria(1, DateTime.Today, DateTime.Today, 0, 100, "Ref");
+        conciliacion.AgregarMovimiento(new MovimientoEstadoCuenta("EXT-1", DateTime.Today, "Desc", "Ref",
+            TipoMovimientoEstadoCuenta.Credito, 100));
+        _conciliacionRepoMock.Setup(r => r.GetActivaByCuentaAsync(1, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(conciliacion);
+        var request = new ImportarEstadoCuentaRequestDto
+        {
+            CuentaBancariaId = 1,
+            Movimientos = new[] { new MovimientoEstadoCuentaDto
+            {
+                IdentificadorExternoTransaccion="EXT-1", Monto=101, FechaOperacion=DateTime.Today,
+                Descripcion="Desc", ReferenciaExterna="Ref"
+            } }
+        };
+        var response = await _service.ImportarEstadoCuentaAsync(request, 1);
+        Assert.Equal(0, response.MovimientosImportados);
+        Assert.Equal(0, response.MovimientosDuplicadosIgnorados);
+        Assert.Contains("conflicto",Assert.Single(response.Errores),StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(100m,Assert.Single(conciliacion.Movimientos).Monto);
+        _conciliacionRepoMock.Verify(r => r.Update(It.IsAny<ConciliacionBancaria>()), Times.Never);
     }
 
     [Fact]

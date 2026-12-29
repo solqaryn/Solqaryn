@@ -1,6 +1,10 @@
+## QA INT-05 — recuperación causal del contrato de importación
+
+- Run 52618384081: 63/65, dos regresiones de contrato: la prueba previa llamaba duplicado a una fila sin concepto/referencia, y el lote vacío tenía obligación de auditoría de rechazo. Se completa el fixture del replay exacto y se agrega caso explícito de conflicto sin mutación; se conserva auditoría de lote vacío/excesivo sin consultar ni modificar cuenta. Se conserva evidencia de 63 pruebas y se reejecuta únicamente lo afectado; no certificado.
+
 ## QA INT-05 — importación de extracto sin confundir referencias (candidato)
 
-- [ADR INT05](docs/adr/QA_INT05_IDENTIDAD_EXTRACTO_BANCARIO.md): identidad externa estable por cuenta/empresa; replay exacto, conflicto con distinto contenido visible sin sobrescribir datos, grupo ambiguo rechazado. Validar fecha, importe, precisión, moneda declarada y límites; account lock sobre período activo en transacción y contadores por intento. Errores no exponen identificadores. Prueba MySQL descartable A/B, concurrencia, conciliación y saldo sin crear operaciones bancarias. Sin DDL/frontend. BAC API Center requiere habilitación y contrato; extracto sintético no acredita proveedor externo. Pendiente CI, no certificado.
+- [ADR INT05](docs/adr/QA_INT05_IDENTIDAD_EXTRACTO_BANCARIO.md): identidad externa stable por cuenta/empresa; replay exacto, conflicto con distinto contenido visible sin sobrescribir datos, grupo ambiguo rechazado. Validar fecha, importe, precisión, moneda declarada y límites; account lock sobre período activo en transacción y contadores por intento. Errores no exponen identificadores. Prueba MySQL descartable A/B, concurrencia, conciliación y saldo sin crear operaciones bancarias. Sin DDL/frontend. BAC API Center requiere habilitación y contrato; extracto sintético no acredita proveedor externo. Pendiente CI, no certificado.
 
 ## QA INT-04 — tarifa interna acreditada; diferimiento externo
 

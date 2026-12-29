@@ -85,7 +85,21 @@ public class ConciliacionBancariaService : IConciliacionBancariaService
         // conservando la idempotencia por movimiento externo.
         var filas = request.Movimientos.Take(5001).ToList();
         if (filas.Count is <1 or >5000)
-            throw new BusinessRuleException("El extracto debe contener de 1 a 5000 movimientos.");
+        {
+            // Aun un lote rechazado debe dejar auditoría de intento, sin
+            // consultar ni modificar una cuenta ni exponer filas privadas.
+            await RegistrarAuditoriaAsync(AccionPermiso.Importar,
+                "Importación de estado de cuenta para conciliación bancaria.",
+                request.CuentaBancariaId,
+                new { request.CuentaBancariaId, UsuarioId = usuarioId, TotalMovimientos = filas.Count,
+                    MovimientosImportados = 0, MovimientosDuplicadosIgnorados = 0 },
+                "Fallo", ErrorAuditoria(1));
+            return new ImportarEstadoCuentaResponseDto
+            {
+                CuentaBancariaId = request.CuentaBancariaId,
+                Errores = new[] { "El extracto debe contener de 1 a 5000 movimientos." }
+            };
+        }
 
         var errores = new List<string>();
         int importados = 0;

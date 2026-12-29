@@ -1,0 +1,74 @@
+name: QA - INT05 recuperación exacta de contrato
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-int05-extracto-recuperacion.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  recuperacion:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance y conciliación de evidencia previa
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD^)" = 4a7f19c1e953671e1c22f2ee4cde8f8e78ba6e16
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' backend/src/Application/Services/ConciliacionBancariaService.cs backend/tests/Solqaryn.Tests/Application/Bancos/ConciliacionBancariaServiceTests.cs CHANGELOG_AI.md .github/workflows/qa-int05-extracto-recuperacion.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          diff -u <(printf '%s\n' backend/src/Application/DTOs/Bancos/ConciliacionBancariaDtos.cs backend/src/Application/Services/ConciliacionBancariaService.cs backend/src/Infrastructure/Repositories/ConciliacionBancariaRepository.cs backend/tests/Solqaryn.Tests/QaInt05ExtractoSinteticoMySqlTests.cs docs/adr/QA_INT05_IDENTIDAD_EXTRACTO_BANCARIO.md ARCHITECTURE.md PROJECT_INDEX.md PROJECT_CONTEXT.md CHANGELOG_AI.md .github/workflows/qa-int05-extracto-sintetico.yml backend/tests/Solqaryn.Tests/Application/Bancos/ConciliacionBancariaServiceTests.cs .github/workflows/qa-int05-extracto-recuperacion.yml | sort -u) <(git diff --name-only 09028ef11c349808fdb842f600e3aa767d4dd270 HEAD | sort)
+          git diff --exit-code HEAD^ HEAD -- backend/src/Infrastructure backend/src/Domain backend/ops frontend backend/tests/Solqaryn.Tests/QaInt05ExtractoSinteticoMySqlTests.cs
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162826264224 | jq -e '.run_id==52618384081 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18186321514 | jq -e '.digest=="sha256:a1eb1db1d8e60c48ad06745e85356a977fe2a981639f43b9910ec6d36fc1c792" and .expired==false' >/dev/null
+          mkdir -p "$RUNNER_TEMP/int05"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18186321514/zip > "$RUNNER_TEMP/int05/previo.zip"
+          echo "a1eb1db1d8e60c48ad06745e85356a977fe2a981639f43b9910ec6d36fc1c792  $RUNNER_TEMP/int05/previo.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import os,pathlib,zipfile,xml.etree.ElementTree as E
+          z=zipfile.ZipFile(pathlib.Path(os.environ['RUNNER_TEMP'],'int05','previo.zip'))
+          names=[n for n in z.namelist() if n.endswith('.trx')]
+          assert len(names)==1,names
+          root=E.fromstring(z.read(names[0]))
+          c=root.find('.//{*}Counters').attrib
+          assert c['total']=='65' and c['passed']=='63' and c['failed']=='2' and c['notExecuted']=='0',c
+          results=root.findall('.//{*}UnitTestResult')
+          failed=[x.attrib['testName'] for x in results if x.attrib['outcome']=='Failed']
+          assert len(failed)==2 and any('IgnoresDuplicateMovimiento' in n for n in failed) and any('RegistraAuditoriaImportar_SinExponerPayload' in n for n in failed),failed
+          assert any('ExtractoSintetico_AB_Replay_Conflicto_Moneda_Conciliacion_Sin_Operacion' in x.attrib['testName'] and x.attrib['outcome']=='Passed' for x in results)
+          print('QA_INT05_PREVIO_MYSQL_A_B=PASS 63 existentes preservados')
+          PY
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Reejecutar solo los dos contratos y caso negativo ampliado
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet tool restore
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~ImportarEstadoCuentaAsync_IgnoresDuplicateMovimiento|FullyQualifiedName~ImportarEstadoCuentaAsync_RegistraAuditoriaImportar_SinExponerPayload|FullyQualifiedName~ImportarEstadoCuentaAsync_RechazaDuplicadoConContenidoDiferente' --logger 'trx;LogFileName=int05-recuperacion.trx' --results-directory "$RUNNER_TEMP/int05"
+          python3 - <<'PY'
+          import os,pathlib,xml.etree.ElementTree as E
+          root=E.parse(pathlib.Path(os.environ['RUNNER_TEMP'],'int05','int05-recuperacion.trx'))
+          c=root.find('.//{*}Counters').attrib
+          assert c['total']==c['passed']==c['executed']=='3' and c['failed']=='0' and c['notExecuted']=='0',c
+          print('QA_INT05_RECUPERACION=PASS',c)
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-int05-recuperacion-contrato
+          path: ${{ runner.temp }}/int05/*.trx
+          if-no-files-found: warn
+          retention-days: 14
