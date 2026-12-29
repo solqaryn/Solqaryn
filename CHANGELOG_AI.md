@@ -1,3 +1,6 @@
+## 2026-12-29 HN — QA PHY08 conciliación final
+- LIVE 52561389040 SUCCESS; 3 cotizaciones y 4 snapshots, 6 negativas, 17 capturas, limpieza verificada. EF exacto y galerías 4/4 recuperadas 52563526712; SQL y datos no cambiaron. Acta técnica y gate de cierre, matriz V84 solamente al aprobar. Para próximas DDL, EF model-vs-snapshot y SQL antes del ensayo. Sin producción.
+
 ## 2026-12-29 HN — QA PHY08 conciliación del snapshot Oracle
 - QA real 52561389040 SUCCESS y limpieza verificada; CI adicional detectó HasPendingModelChanges en galerías V8/V9 y control EF FN05, aunque propiedad física 51/51 pasó. Agregar al snapshot Oracle las 18 columnas e índices exactos ya homologados, sin cambiar migración, DDL, aplicación, ni datos. Recuperación estricta pendiente; no certificación todavía.
 

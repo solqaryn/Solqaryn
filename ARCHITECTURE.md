@@ -1,4 +1,6 @@
-# QA PHY-08 — clasificación al documento (candidato)
+# QA PHY-08 — clasificación al documento (cierre técnico acreditado; gate final)
+- [Acta PHY08](docs/evidencias/QA_PHY_08_ACTA_CIERRE_2026-12-29.md): LIVE 52561389040 SUCCESS, limpieza completa, snapshot Oracle recuperado 52563526712; matriz V84 tras gate exacto. En futuras migraciones verificar modelo y SQL antes de aplicar.
+
 
 [ADR](docs/adr/QA_PHY08_HISTORIAL_CATEGORIA.md). Snapshots por línea en las 18 fuentes de historial, DDL aditiva y autoridad física de tenant; no backfill. Reutilizar query GET y permisos maestro/fuente; clasificación vigente y original separadas, legado no determinable; ubicación exacta sin cambios. Matriz V83; controles causales, restore y LIVE antes de certificar. MAPA_ARQUITECTURA: ACTUALIZADO.
 

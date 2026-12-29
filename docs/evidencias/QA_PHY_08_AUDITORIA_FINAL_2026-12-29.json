@@ -1,0 +1,79 @@
+{
+  "qa_runtime": "84fc40c46c4c710de1de2af5778aab885f00d3fe",
+  "qa_frontend": "84fc40c46c4c710de1de2af5778aab885f00d3fe",
+  "schema": {
+    "tables": 207,
+    "migrations": 160,
+    "triggers": 179
+  },
+  "schema_rehearsal": {
+    "sql_sha256": "9616aafa5b03caeb20ccaf5ea4587a5088127af1789151b90865d5feb63346b2",
+    "original_data_hashes_equal": 206,
+    "no_backfill": true,
+    "iam_unchanged": true,
+    "encrypted_backup": true,
+    "clone_removed": true,
+    "no_business_writes": true
+  },
+  "fixture": {
+    "quotes": 3,
+    "lines": 4,
+    "snapshot_counts": {
+      "A_X": 2,
+      "A_Y": 1,
+      "B_X": 1
+    },
+    "no_business_side_effects": true,
+    "current_A": "Y",
+    "current_B": "X",
+    "auth": 3,
+    "negative": 6,
+    "visual": 17
+  },
+  "cleanup": {
+    "users_active": 0,
+    "tenants_active": 0,
+    "grants_active": 0,
+    "lease_exists": false,
+    "timer_active": false,
+    "secret_exists": false,
+    "history_preserved": true
+  },
+  "artifacts": [
+    {
+      "run": 52558288599,
+      "job": 162618497003,
+      "id": 18159358535,
+      "sha256": "15daced6108cdc26728dc8781775217e68a05c74a211cb95257860f56d8bc573",
+      "tests": 3441
+    },
+    {
+      "run": 52558288250,
+      "job": 162618495100,
+      "id": 18162280018,
+      "sha256": "655de16adc4f9242eb25aa5ef152b4e77d34b42b8b74a17779b75e9a21d45873",
+      "tests": 18
+    },
+    {
+      "run": 52561389040,
+      "job": 162629256839,
+      "id": 18162193586,
+      "sha256": "7955b1adf79b8eceefe69c84f8788c628dc72ddaf2635bb1454e5ec707ceb37e",
+      "visual": 17
+    },
+    {
+      "run": 52563526712,
+      "job": 162636698576,
+      "id": 18163447543,
+      "sha256": "ff2bf46ed524c4fd25a814194c0f799296a08414140654522ca88ad182c372d1",
+      "tests": 4
+    }
+  ],
+  "model_snapshot_sha": "56db45520b8ac7722f4ef000f9a30f6add0cdd9d",
+  "model_recovery": {
+    "pending_model_changes": false,
+    "tests": 4,
+    "migration_sql_unchanged": true,
+    "runtime_equivalence": "design snapshot only, no change to runtime logic, schema or DDL"
+  }
+}

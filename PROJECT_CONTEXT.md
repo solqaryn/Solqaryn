@@ -1,4 +1,6 @@
-## QA PHY-08 — clasificación histórica de categoría (candidato)
+## QA PHY-08 — clasificación histórica de categoría (cierre técnico acreditado; gate final)
+- [Acta PHY08](docs/evidencias/QA_PHY_08_ACTA_CIERRE_2026-12-29.md): LIVE 52561389040 SUCCESS, limpieza completa, snapshot Oracle recuperado 52563526712; matriz V84 tras gate exacto. En futuras migraciones verificar modelo y SQL antes de aplicar.
+
 - Matriz V83: 56/83 certificados; PHY07 [acta](docs/evidencias/QA_PHY_07_ACTA_CIERRE_2026-12-29.md), cierre 52555125021 PASS. PHY08 conserva asociación actual P14, registra clasificación al origen en 18 fuentes y distingue legado no determinable. CI, ensayo exacto, LIVE y cierre pendientes. [ADR](docs/adr/QA_PHY08_HISTORIAL_CATEGORIA.md).
 
 # PROJECT_CONTEXT — SOLQARYN

@@ -1,0 +1,72 @@
+name: QA - PHY08 conciliación y cierre institucional
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy08-cierre.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cierre:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance y equivalencia causal
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 56db45520b8ac7722f4ef000f9a30f6add0cdd9d
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code 84fc40c46c4c710de1de2af5778aab885f00d3fe HEAD -- backend frontend ':!backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs'
+          test "$(git diff --name-only 84fc40c46c4c710de1de2af5778aab885f00d3fe HEAD -- backend)" = backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs
+          test "$(git diff --numstat 84fc40c46c4c710de1de2af5778aab885f00d3fe HEAD -- backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs | cut -f1,2)" = "$(printf '108\t0')"
+          test "$(grep -c 'b.Property<int?>("CategoriaOrigenId")' backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs)" = 18
+          test "$(grep -c 'HasDatabaseName("IX_QAHC_' backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs)" = 18
+          diff -u <(printf '%s\n' .github/workflows/qa-phy08-cierre.yml docs/evidencias/QA_PHY_08_ACTA_CIERRE_2026-12-29.md docs/evidencias/QA_PHY_08_AUDITORIA_FINAL_2026-12-29.json ARCHITECTURE.md PROJECT_CONTEXT.md PROJECT_INDEX.md CHANGELOG_AI.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+      - name: Conciliar evidencia, hashes y limpieza
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/phy08-cierre"
+          mkdir -p "$dir"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162616169325 | jq -e '.run_id==52557627493 and .conclusion=="success"'
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162618497003 | jq -e '.run_id==52558288599 and .conclusion=="success"'
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162618495100 | jq -e '.run_id==52558288250 and .conclusion=="success"'
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162636698576 | jq -e '.run_id==52563526712 and .conclusion=="success"'
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162636697889 | jq -e '.run_id==52563526427 and .conclusion=="success"'
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162629256839 | jq -e '.run_id==52561389040 and .conclusion=="success"'
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18159358535/zip > "$dir/regresion.zip"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18162280018/zip > "$dir/mysql.zip"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18163447543/zip > "$dir/model.zip"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18162193586/zip > "$dir/live.zip"
+          printf '%s  %s\n' 15daced6108cdc26728dc8781775217e68a05c74a211cb95257860f56d8bc573 "$dir/regresion.zip" 655de16adc4f9242eb25aa5ef152b4e77d34b42b8b74a17779b75e9a21d45873 "$dir/mysql.zip" 7955b1adf79b8eceefe69c84f8788c628dc72ddaf2635bb1454e5ec707ceb37e "$dir/live.zip" ff2bf46ed524c4fd25a814194c0f799296a08414140654522ca88ad182c372d1 "$dir/model.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import os,pathlib,xml.etree.ElementTree as ET,json,zipfile
+          d=pathlib.Path(os.environ['RUNNER_TEMP'],'phy08-cierre')
+          for f,n in [('regresion.zip',3441),('mysql.zip',18),('model.zip',4)]:
+            with zipfile.ZipFile(d/f) as z:
+              t=ET.fromstring(z.read(next(x for x in z.namelist() if x.endswith('.trx'))))
+              c=t.find('.//{*}Counters').attrib
+              assert c['total']==c['executed']==c['passed']==str(n) and c['failed']=='0' and c['notExecuted']=='0',c
+          with zipfile.ZipFile(d/'live.zip') as z:
+            j=json.loads(z.read('result.json'))
+            assert j['sha']=='84fc40c46c4c710de1de2af5778aab885f00d3fe'
+            assert j['preflight'] and j['postflight'] and j['auth']==3 and j['quotesA']==2 and j['quotesB']==1 and j['history'] and j['pagination'] and j['readerDenied'] and j['negative']==6 and j['visual']==17
+            assert len([x for x in z.namelist() if x.endswith('.png')])==17
+          a=json.loads(pathlib.Path('docs/evidencias/QA_PHY_08_AUDITORIA_FINAL_2026-12-29.json').read_text())
+          assert a['model_snapshot_sha']=='56db45520b8ac7722f4ef000f9a30f6add0cdd9d' and a['qa_runtime']=='84fc40c46c4c710de1de2af5778aab885f00d3fe' and a['schema']=={'tables':207,'migrations':160,'triggers':179}
+          assert a['schema_rehearsal']['original_data_hashes_equal']==206 and a['schema_rehearsal']['no_backfill'] and a['schema_rehearsal']['iam_unchanged']
+          assert a['fixture']['quotes']==3 and a['fixture']['lines']==4 and a['fixture']['snapshot_counts']=={'A_X':2,'A_Y':1,'B_X':1} and a['fixture']['no_business_side_effects']
+          assert a['cleanup']=={'users_active':0,'tenants_active':0,'grants_active':0,'lease_exists':False,'timer_active':False,'secret_exists':False,'history_preserved':True}
+          print('QA_PHY08_CONCILIACION=PASS')
+          PY
+          curl -fsS --retry 2 --retry-delay 2 --retry-all-errors --max-time 60 https://solqaryn.onrender.com/health/ready | jq -e '.status=="ready" and .database=="connected"'
+          curl -fsS --retry 2 --retry-delay 2 --retry-all-errors --max-time 60 -D "$dir/headers" -o /dev/null https://solqarynqa-nu.vercel.app/api/health
+          test "$(grep -ci '^x-solqaryn-.*commit: 84fc40c46c4c710de1de2af5778aab885f00d3fe' "$dir/headers")" = 2
+          grep -i '^x-solqaryn-environment: QA' "$dir/headers"
