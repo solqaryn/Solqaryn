@@ -243,11 +243,17 @@ async function tabTo(page:Page,target:Locator,max=150,reverse=false){
   await page.keyboard.press(reverse?'Shift+Tab':'Tab');
   if(await target.evaluate(x=>document.activeElement===x)){
    await expect(target).toBeFocused();
-   const probe=await target.evaluate(x=>{
+   // Native Tab can initiate the browser's smooth focus-scroll. Observe the
+   // settled result without changing scroll position or forcing focus.
+   let diagnostic:unknown;
+   const medir=async()=>target.evaluate(x=>{
     const b=x.getBoundingClientRect(),hit=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);
-    return {visible:x.matches(':focus-visible')||x.classList.contains('cdk-keyboard-focused'),uncovered:!!hit&&(hit===x||x.contains(hit)),inViewport:b.left>=-1&&b.top>=-1&&b.right<=innerWidth+1&&b.bottom<=innerHeight+1};
+    return {checks:{focused:document.activeElement===x,visible:x.matches(':focus-visible')||x.classList.contains('cdk-keyboard-focused'),uncovered:!!hit&&(hit===x||x.contains(hit)),inViewport:b.left>=-1&&b.top>=-1&&b.right<=innerWidth+1&&b.bottom<=innerHeight+1},rect:{left:b.left,right:b.right,top:b.top,bottom:b.bottom},viewport:{w:innerWidth,h:innerHeight},scrollY,hit:hit?{tag:hit.tagName,classes:String(hit.className),label:hit.getAttribute('aria-label')}:null};
    });
-   expect(probe).toEqual({visible:true,uncovered:true,inViewport:true});return;
+   try{
+    await expect.poll(async()=>{const p=await medir();diagnostic=p;return p.checks;},{timeout:2500,intervals:[50,100,200,300]}).toEqual({focused:true,visible:true,uncovered:true,inViewport:true});
+   }finally{console.log('AUD02_FOCUS_SETTLED',JSON.stringify(diagnostic));}
+   return;
   }
  }
  throw Error('No se alcanzó el control mediante Tab/Shift+Tab');

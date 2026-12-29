@@ -1,3 +1,7 @@
+## QA AUD-02 — barrido completo y último recorrido de foco
+
+- Catálogos 6/6 aprobados (run 52639962692; 288 casos), suma exacta 480/480 con activos, roles y expedientes; causa de bloqueo acreditada en contextos de ejecución: alerta por fixture de políticas inválido. Native 52639962783 acreditó Roles completo y zoom genuino 200% en dos pantallas; editor geográfico alcanzado mediante Tab pero botón aún fuera de viewport en medición inmediata. Se observa el foco al terminar desplazamiento nativo, sin forzar scroll/foco ni flexibilizar comprobación; diagnóstico de geometría y elemento cubriente. Reejecutar sólo editor geográfico; preservar 6/6, Roles y resto de geometrías por ZIP exacto. Pendiente cierre, sin cambios producto.
+
 ## QA AUD-02 — recuperar catálogos y navegación tras zoom nativo
 
 - Corridas 52638995394 y 52638995343: 144 geometrías nuevas (roles, lote y serie), más 48 de activos preservadas; zoom nativo 200% acreditado dos veces por DPR 1→2 y ancho 1280→640 con ventana física constante. Los seis catálogos se bloquearon fuera del viewport por el overlay de alerta de la tarjeta de políticas, cuyo DTO sintético incompleto provocaba Consulta no confirmada; el primer modal de Roles fue confundido con la alerta inmediata. Responder sólo lecturas sintéticas con las cuatro políticas del contrato, iniciar fallo dirigido tras carga inicial, identificar modal de negocio sin alertas. Reintentar seis catálogos y dos recorridos incompletos de teclado sin repetir 192 geometrías aprobadas. Preservar ZIPs exactos, sin tocar producto ni datos.

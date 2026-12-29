@@ -25,10 +25,10 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/qa
-          test "$(git rev-parse HEAD^)" = 7f5c697d027466d63b6dc01abe0528bfef151192
+          test "$(git rev-parse HEAD^)" = 210234955f3d843f036da479b3b654b96528cb8a
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          diff -u <(printf '%s\n' .github/workflows/qa-aud02-native.yml .github/workflows/qa-aud02-residual.yml CHANGELOG_AI.md frontend/e2e/qa-aud02-residual.qa.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          diff -u <(printf '%s\n' .github/workflows/qa-aud02-native.yml CHANGELOG_AI.md frontend/e2e/qa-aud02-residual.qa.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
           gh api repos/solqaryn/Solqaryn/actions/jobs/162883489725 | jq -e '.run_id==52635307551 and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/162889304539 | jq -e '.run_id==52637045953 and .conclusion=="failure"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/162891895928 | jq -e '.run_id==52637843172 and .conclusion=="failure"' >/dev/null
@@ -45,6 +45,35 @@ jobs:
                       for line in z.read(p).decode().splitlines():
                           if 'Consulta no confirmada' in line or 'verificar las políticas' in line: print('AUD02_PREVIOUS_MODAL:',line.strip()[:220])
               print('AUD02_NATIVE_ZOOM_PREVIOUS=2')
+          PY
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162899029972 | jq -e '.run_id==52639962692 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18194717180/zip > "$RUNNER_TEMP/aud02-native-roles.zip"
+          echo "890229e5c83f477b30c53a64ace45d22ec1b6601f2066d9ba3e615b95f1944ea  $RUNNER_TEMP/aud02-native-roles.zip" | sha256sum -c -
+          python3 - "$RUNNER_TEMP/aud02-native-roles.zip" <<'PY'
+          import json,sys,zipfile,xml.etree.ElementTree as ET
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              root=ET.fromstring(z.read(next(p for p in z.namelist() if p.endswith('/aud02-native-junit.xml'))))
+              cs=[c for c in root.iter('testcase') if 'AUD02 native zoom 200: roles' in c.attrib.get('name','')]
+              assert len(cs)==1 and not list(cs[0].iter('failure')) and not list(cs[0].iter('error')) and not list(cs[0].iter('skipped'))
+              proof=json.loads(z.read(next(p for p in z.namelist() if p.endswith('roles-zoom.json'))))
+              assert proof['after']['dpr']==2*proof['before']['dpr'] and proof['after']['w']*2==proof['before']['w']
+              for nm in ('roles-focus-retry.png','roles-focus-cerrar.png'):
+                  assert sum(p.endswith(nm) for p in z.namelist())==1
+              print('AUD02_NATIVE_ROLES_PRESERVED=PASS')
+          PY
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18194323072/zip > "$RUNNER_TEMP/aud02-catalogs.zip"
+          echo "2fd491edc1ee1097f5a0099404fad35f762c08a8872542c10811418e8711a7ae  $RUNNER_TEMP/aud02-catalogs.zip" | sha256sum -c -
+          python3 - "$RUNNER_TEMP/aud02-catalogs.zip" <<'PY'
+          import json,sys,zipfile,xml.etree.ElementTree as ET
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              root=ET.fromstring(z.read(next(p for p in z.namelist() if p.endswith('/aud02-junit.xml'))))
+              cs=list(root.iter('testcase'))
+              assert len(cs)==6 and all(not list(c.iter('failure')) and not list(c.iter('error')) and not list(c.iter('skipped')) for c in cs)
+              metrics=[m for p in z.namelist() if p.endswith('/geometry.json') for m in json.loads(z.read(p))]
+              assert len(metrics)==288 and len({(m['case'],m['width']) for m in metrics})==288
+              for m in metrics:
+                  r=m['result'];assert r['bounds'] and r['rootOverflow']<=2 and r['contentOverflow']<=2 and not r['outside'] and not r['targets'] and not r['clipped']
+              print('AUD02_CATALOGS_PRESERVED=288')
           PY
           git diff --exit-code HEAD^ HEAD -- backend frontend/src
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
@@ -78,12 +107,12 @@ jobs:
             sleep 1
           done
           curl -fsS --max-time 5 "$PLAYWRIGHT_TEST_BASE_URL/login" >/dev/null
-          xvfb-run -a --server-args='-screen 0 1600x1000x24' npx playwright test --config playwright.qa-aud02-native.config.ts --retries=0 --fail-on-flaky-tests
+          xvfb-run -a --server-args='-screen 0 1600x1000x24' npx playwright test --config playwright.qa-aud02-native.config.ts --grep 'AUD02 native zoom 200: editor geográfico' --retries=0 --fail-on-flaky-tests
           echo QA_AUD02_NATIVE_ZOOM_KEYBOARD=PASS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: qa-aud02-native-keyboard-recovery
+          name: qa-aud02-native-geo-final
           path: |
             frontend/test-results/aud02-native
             frontend/test-results/aud02-native-junit.xml
