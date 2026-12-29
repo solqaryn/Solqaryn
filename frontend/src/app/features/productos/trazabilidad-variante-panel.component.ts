@@ -5,6 +5,7 @@ import { confirmarCambioIdentidadRuta } from '../../shared/modal-institucional/d
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { CommonModule } from '@angular/common';
 import { LoteExpedienteComponent } from '../inventario/lote-expediente.component';
+import { SerieExpedienteComponent } from '../inventario/serie-expediente.component';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { Component, DestroyRef, Input, OnChanges, SimpleChanges, inject, signal, viewChild, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -39,7 +40,7 @@ import { TrazabilidadInventarioService } from '../../services/trazabilidad-inven
     MatIconModule,
     MatInputModule,
     MatProgressSpinnerModule,
-    MatSelectModule, LoteExpedienteComponent
+    MatSelectModule, LoteExpedienteComponent, SerieExpedienteComponent
   ],
   template: `
     <section class="trace-card" [attr.aria-busy]="loading()">
@@ -185,8 +186,17 @@ import { TrazabilidadInventarioService } from '../../services/trazabilidad-inven
                               <strong>{{ serie.numeroSerie }}</strong>
                               <p>{{ loteCodigo(serie.loteInventarioId) }}</p>
                             </div>
-                            <span class="status">{{ etiquetaEstado(serie.estado) }}</span>
+                            <div class="record-actions">
+                              <span class="status">{{ etiquetaEstado(serie.estado) }}</span>
+                              @if(puedeExpedienteSerie(serie)) {
+                                <button mat-icon-button type="button" (click)="abrirExpedienteSerie(serie.id)" [attr.aria-label]="expedienteSerieId()===serie.id?'Cerrar expediente privado de unidad':'Abrir expediente privado de unidad'"
+                                  [matTooltip]="expedienteSerieId()===serie.id?'Cerrar expediente privado de unidad':'Abrir expediente privado de unidad'" [disabled]="saving()||savingLote()||savingSerie()||descartando()"><mat-icon aria-hidden="true">{{expedienteSerieId()===serie.id?'close':'folder_open'}}</mat-icon></button>
+                              }
+                            </div>
                           </article>
+                          @if(expedienteSerieId()===serie.id&&puedeExpedienteSerie(serie)) {
+                            <app-serie-expediente [varianteId]="productoVarianteId" [serieId]="serie.id"></app-serie-expediente>
+                          }
                         }
                       </div>
                     }
@@ -213,6 +223,8 @@ export class TrazabilidadVariantePanelComponent implements OnChanges {
   readonly contexto = crearContextoListadoInventario('MovimientosInventario');
   private readonly permisosExpediente=inject(PermisosRuntimeService);
   private readonly expedienteChild=viewChild(LoteExpedienteComponent);
+  private readonly expedienteSerieChild=viewChild(SerieExpedienteComponent);
+  readonly expedienteSerieId=signal<number|null>(null);
   readonly expedienteId=signal<number|null>(null);
   puedeExpediente():boolean {
     return this.puede('Ver')&&this.permisosExpediente.puede('Compras','Ver');
@@ -220,10 +232,29 @@ export class TrazabilidadVariantePanelComponent implements OnChanges {
   async abrirExpediente(id:number):Promise<void> {
     if(!this.puedeExpediente()||this.saving()||this.savingLote()||this.savingSerie()||this.descartando()||
        !this.lotes().some(l=>l.id===id))return;
-    const anterior=this.expedienteId();
-    if(this.expedienteChild()&&!await this.expedienteChild()!.confirmarDescarte())return;
-    if(!this.puedeExpediente()||this.expedienteId()!==anterior)return;
+    const anterior=this.expedienteId(),serieAnterior=this.expedienteSerieId();
+    if(!await this.confirmarExpedienteAbierto())return;
+    if(!this.puedeExpediente()||this.expedienteId()!==anterior||this.expedienteSerieId()!==serieAnterior)return;
+    this.expedienteSerieId.set(null);
     this.expedienteId.set(anterior===id?null:id);
+  }
+
+  puedeExpedienteSerie(serie:SerieInventario):boolean {
+    return this.puedeExpediente()&&(![4,5,7].includes(serie.estado)||this.permisosExpediente.puede('Ventas','Ver'));
+  }
+  private async confirmarExpedienteAbierto():Promise<boolean> {
+    const lote=this.expedienteChild(),serie=this.expedienteSerieChild();
+    if(lote&&!await lote.confirmarDescarte())return false;
+    if(serie&&!await serie.confirmarDescarte())return false;
+    return true;
+  }
+  async abrirExpedienteSerie(id:number):Promise<void> {
+    const serie=this.series().find(s=>s.id===id);
+    if(!serie||!this.puedeExpedienteSerie(serie)||this.saving()||this.savingLote()||this.savingSerie()||this.descartando())return;
+    const anterior=this.expedienteSerieId(),loteAnterior=this.expedienteId();
+    if(!await this.confirmarExpedienteAbierto())return;
+    if(!this.puedeExpedienteSerie(serie)||this.expedienteSerieId()!==anterior||this.expedienteId()!==loteAnterior||!this.series().includes(serie))return;
+    this.expedienteId.set(null);this.expedienteSerieId.set(anterior===id?null:id);
   }
 
   private readonly destroyRef = inject(DestroyRef);
@@ -268,7 +299,7 @@ export class TrazabilidadVariantePanelComponent implements OnChanges {
   }
 
   async confirmarDescarte(): Promise<boolean> {
-    if(this.expedienteChild()&&!await this.expedienteChild()!.confirmarDescarte())return false;
+    if(!await this.confirmarExpedienteAbierto())return false;
     const id=this.productoVarianteId,version=this.version;
     const disponible=()=>!this.saving()&&!this.savingLote()&&!this.savingSerie()&&this.vigente(id,version);
     if(!disponible()||this.descartando())return false;
@@ -318,6 +349,7 @@ export class TrazabilidadVariantePanelComponent implements OnChanges {
 
   private invalidar(mensaje: string): void {
     this.expedienteId.set(null);
+    this.expedienteSerieId.set(null);
     this.configuracion.set(null);
     this.lotes.set([]); this.series.set([]);
     this.success.set(''); this.error.set(mensaje);

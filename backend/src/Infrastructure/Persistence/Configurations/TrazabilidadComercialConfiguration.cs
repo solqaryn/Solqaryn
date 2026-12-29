@@ -34,7 +34,7 @@ public sealed class TransicionTrazabilidadComercialConfiguration : IEntityTypeCo
     public void Configure(EntityTypeBuilder<TransicionTrazabilidadComercial> b)
     {
         b.ToTable("TransicionesTrazabilidadComercial", t => t.HasCheckConstraint("CK_TransicionTraza_Origen",
-            "Cantidad > 0 AND DetalleOrigenId > 0 AND ((Etapa IN (1, 4, 5, 6, 7, 8, 9, 10, 11, 12) AND MovimientoInventarioId IS NOT NULL) OR (Etapa IN (2, 3) AND MovimientoInventarioId IS NULL)) AND (Etapa NOT IN (9, 10, 11, 12) OR (DetalleSalidaOriginalId IS NOT NULL AND DetalleReservaId IS NULL))"));
+            "Cantidad > 0 AND DetalleOrigenId > 0 AND ((Etapa IN (1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15) AND MovimientoInventarioId IS NOT NULL) OR (Etapa IN (2, 3) AND MovimientoInventarioId IS NULL)) AND (Etapa NOT IN (9, 10, 11, 12) OR (DetalleSalidaOriginalId IS NOT NULL AND DetalleReservaId IS NULL)) AND (Etapa NOT IN (13, 14, 15) OR (Cantidad = 1 AND DetalleReservaId IS NULL AND DetalleSalidaOriginalId IS NULL))"));
         b.Ignore(x => x.Evento);
         b.Property(x => x.CreadoPorNombreUsuario).HasMaxLength(150);
         b.Property(x => x.ActualizadoPorNombreUsuario).HasMaxLength(150);

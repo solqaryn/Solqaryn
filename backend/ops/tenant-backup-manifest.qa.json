@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "schemaBase": "20261229015000_QaLoteExpediente",
-  "expectedTables": 198,
+  "schemaBase": "20261229035500_QaSerieExpediente",
+  "expectedTables": 199,
   "frequency": "weekly",
   "rules": {
     "AgendasRespaldoEmpresa": {
@@ -5681,6 +5681,64 @@
         "CreadoPorUsuarioId"
       ]
     },
+    "SeriesExpedienteEvidencias": {
+      "kind": "tenant",
+      "predicate": "t.EmpresaId=@empresa AND t.Estado IN (1,3)",
+      "attachments": "expediente-serie",
+      "physicalColumns": [
+        "Bytes",
+        "DetalleOrigenId",
+        "EmpresaId",
+        "Estado",
+        "Etapa",
+        "EventoId",
+        "FechaEventoUtc",
+        "FechaRegistroUtc",
+        "Id",
+        "LoteId",
+        "Mime",
+        "NumeroRecepcion",
+        "PartidaId",
+        "RecepcionDetalleId",
+        "RecepcionId",
+        "ResponsableUsuarioId",
+        "RetencionDias",
+        "RetenerHastaUtc",
+        "RetiradoUtc",
+        "SerieId",
+        "Sha256",
+        "Tipo",
+        "VarianteId"
+      ],
+      "columns": [
+        "Bytes",
+        "DetalleOrigenId",
+        "EmpresaId",
+        "Estado",
+        "Etapa",
+        "EventoId",
+        "FechaEventoUtc",
+        "FechaRegistroUtc",
+        "Id",
+        "LoteId",
+        "Mime",
+        "NumeroRecepcion",
+        "PartidaId",
+        "RecepcionDetalleId",
+        "RecepcionId",
+        "RetencionDias",
+        "RetenerHastaUtc",
+        "RetiradoUtc",
+        "SerieId",
+        "Sha256",
+        "Tipo",
+        "VarianteId"
+      ],
+      "omit": [
+        "ResponsableUsuarioId"
+      ],
+      "restore": "Conservar identidad de serie/partida/evento y lote histórico opcional, fechas, hash y retención; responsable global omitido, no reconstruir identidades; anexos disponibles sólo del titular, no exportar cargas/retiros pendientes. No inferir una serie desde la variante."
+    },
     "SeriesInventario": {
       "kind": "tenant",
       "predicate": "EXISTS(SELECT 1 FROM ProductoVariantes v WHERE v.Id=t.ProductoVarianteId AND v.EmpresaId=@empresa)",
@@ -7136,6 +7194,7 @@
     "Inventario físico QA 25/12/2026; sólo metadatos. Ningún dato ni credencial leído. El exportador debe negar cualquier tabla/columna o relación no reconciliada.",
     "Lista explícita de columnas derivada del contrato EF y migraciones. El trabajador debe comparar el esquema físico completo en CI y al iniciar, antes de exportar. Cualquier agregado o divergencia falla cerrado.",
     "Metadatos de actores globales, credenciales, idempotencia, desafíos y locators privados no se incluyen; binarios se resuelven por el adaptador tenant y se reescriben a rutas internas. El respaldo no es autorización para restaurar sobre QA viva.",
-    "PHY02: reconciliación de agregados QA posteriores; calendario solo tenant (historial omitido por privacidad), campañas y relaciones tenant, identidad de caja y foto privada mediante adaptador; ningún locator ni retiro pendiente se exporta."
+    "PHY02: reconciliación de agregados QA posteriores; calendario solo tenant (historial omitido por privacidad), campañas y relaciones tenant, identidad de caja y foto privada mediante adaptador; ningún locator ni retiro pendiente se exporta.",
+    "PHY04: expediente de unidad serializada con relación a evento y lote opcional; adjuntos verificados únicamente del titular y sin identificadores de objeto R2."
   ]
 }

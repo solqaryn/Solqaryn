@@ -42,6 +42,7 @@ public sealed class DespacharTransferenciaInventarioDetalleDto
 {
     public int DetalleId { get; set; }
     public int CantidadDespachada { get; set; }
+    public List<int> PartidasSerieIds { get; set; } = [];
 }
 
 public sealed class DespacharTransferenciaInventarioDto
@@ -56,6 +57,7 @@ public sealed class RecibirTransferenciaInventarioDetalleDto
     public int CantidadFaltante { get; set; }
     public int CantidadDanada { get; set; }
     public int CantidadSobrante { get; set; }
+    public List<int> PartidasSerieIds { get; set; } = [];
 }
 
 public sealed class RecibirTransferenciaInventarioDto
@@ -86,6 +88,7 @@ public sealed class TransferenciaInventarioFiltroDto : PagedRequest
 
 public sealed class TransferenciaInventarioDetalleDto
 {
+    public bool ControlaNumeroSerie { get; set; }
     public int Id { get; set; }
     public int ProductoVarianteId { get; set; }
     public int? UbicacionOrigenId { get; set; }
@@ -122,3 +125,5 @@ public sealed class TransferenciaInventarioDto
     public string? MotivoCancelacion { get; set; }
     public List<TransferenciaInventarioDetalleDto> Detalles { get; set; } = new();
 }
+
+public sealed record OpcionSerieTransferencia(int PartidaId,int SerieId,string SerieVisible);

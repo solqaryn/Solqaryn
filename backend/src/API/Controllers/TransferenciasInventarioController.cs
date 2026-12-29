@@ -17,15 +17,17 @@ public sealed class TransferenciasInventarioController : ControllerBase
     private readonly ITransferenciaInventarioService _service;
     private readonly ITransferenciaInventarioMovimientoService _movimientos;
     private readonly IAuditoriaService? _auditoria;
+    private readonly ITransferenciaSerieCustodia? _series;
 
     public TransferenciasInventarioController(
         ITransferenciaInventarioService service,
         ITransferenciaInventarioMovimientoService movimientos,
-        IAuditoriaService? auditoria = null)
+        IAuditoriaService? auditoria = null, ITransferenciaSerieCustodia? series = null)
     {
         _service = service;
         _movimientos = movimientos;
         _auditoria = auditoria;
+        _series = series;
     }
 
     [HttpGet]
@@ -45,6 +47,15 @@ public sealed class TransferenciasInventarioController : ControllerBase
             return NotFound(ApiResponse<object>.Fail("Transferencia de inventario no encontrada."));
 
         return Ok(ApiResponse<TransferenciaInventarioDto>.Ok(transferencia));
+    }
+
+    [HttpGet("{id:int}/detalles/{detalleId:int}/series")]
+    [RequierePermiso(ModuloSistema.MovimientosInventario, AccionPermiso.Ver)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Series(int id,int detalleId,[FromQuery]int despuesDe=0,CancellationToken ct=default)
+    {
+        if(_series is null)return StatusCode(503);
+        return Ok(ApiResponse<IReadOnlyList<OpcionSerieTransferencia>>.Ok(await _series.OpcionesAsync(id,detalleId,despuesDe,ct)));
     }
 
     [HttpPost]
@@ -187,3 +198,4 @@ public sealed class TransferenciasInventarioController : ControllerBase
             motivo: motivo);
     }
 }
+

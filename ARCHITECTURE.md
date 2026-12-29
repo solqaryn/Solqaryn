@@ -1,3 +1,7 @@
+## QA — PHY-04 expediente privado de unidad serializada (candidato)
+
+[ADR](docs/adr/QA_PHY04_EXPEDIENTE_SERIE.md). Extensión de custodia individual con partida original inmutable, transferencia explícita y Kardex real en la misma transacción; consulta de ubicación vigente separada. Expediente privado, retención y respaldo tenant, sin duplicar autoridad física ni derivar evidencia de fotos comerciales. MAPA_ARQUITECTURA: ACTUALIZADO. CI/DDL/LIVE pendientes.
+
 ## QA — PHY-01 Caja física (certificado en QA, 2026-12-28 HN)
 
 ## QA — PHY-03 expediente privado de lote (candidato)

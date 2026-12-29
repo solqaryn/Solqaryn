@@ -1,5 +1,8 @@
 # PROJECT_CONTEXT — SOLQARYN
 
+## QA PHY-04 — expediente individual (candidato)
+- Matriz oficial 52/83; PHY-03 certificado por [acta](docs/evidencias/QA_PHY_03_ACTA_CIERRE_2026-12-28.md). PHY-04 amplía evidencia individual, custodia, transferencia explícita, permisos y respaldo privado. CI y prueba real pendientes; no producción. [ADR](docs/adr/QA_PHY04_EXPEDIENTE_SERIE.md).
+
 ## QA PHY-03 — expediente privado de lote (candidato)
 - Contrato de evidencia ligado a lote/variante/partida/evento, recepción de origen, actor y UTC, retención mínima explícita e historial inmutable; storage R2 privado y permisos de la fuente. No se modifica saldo, Kardex ni galería comercial. [ADR](docs/adr/QA_PHY03_EXPEDIENTE_LOTE.md). CI/ensayo/LIVE pendientes. Matriz oficial 51/83, producción intacta.
 

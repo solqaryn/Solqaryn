@@ -17,7 +17,7 @@ export interface ExpedienteLote { eventos:EventoLote[]; evidencias:EvidenciaLote
 export const evidenciaIdValido=(id:string)=>/^[a-f0-9]{32}$/.test(id);
 export const expedienteIdValido=(id:number)=>Number.isSafeInteger(id)&&id>0&&id<=2147483647;
 export const tiposEvidencia=['','Recepción','Inspección','Etiqueta / fabricación','Etiqueta / vencimiento','Daños','Control de calidad'];
-export const etapasEvidencia=['','Entrada','Reserva','Liberación','Salida','Reversión','Anulación de entrada','Devolución a proveedor','Anulación devolución a proveedor','Devolución cliente apta','Anulación de devolución apta','Devolución cliente cuarentena','Anulación de devolución en cuarentena'];
+export const etapasEvidencia=['','Entrada','Reserva','Liberación','Salida','Reversión','Anulación de entrada','Devolución a proveedor','Anulación devolución a proveedor','Devolución cliente apta','Anulación de devolución apta','Devolución cliente cuarentena','Anulación de devolución en cuarentena','Despacho de transferencia','Recepción de transferencia','Cancelación de transferencia'];
 export const mimesEvidencia=new Set(['image/jpeg','image/png','image/webp','application/pdf']);
 export function archivoEvidenciaValido(f:File):boolean {
   const ext:Record<string,RegExp>={'image/jpeg':/\.jpe?g$/i,'image/png':/\.png$/i,'image/webp':/\.webp$/i,'application/pdf':/\.pdf$/i};
@@ -30,11 +30,11 @@ export function expedienteValido(data:ExpedienteLote|undefined,empresa:number,va
      !(data.siguienteDesdeEvento===null||expedienteIdValido(data.siguienteDesdeEvento)))return false;
   if(!data.eventos.every(e=>e&&e.empresaId===empresa&&e.varianteId===variante&&e.loteId===lote&&
      [e.partidaId,e.eventoId,e.detalleOrigenId,e.recepcionId,e.recepcionDetalleId].every(expedienteIdValido)&&
-     e.etapa>=1&&e.etapa<=12&&Number.isInteger(e.etapa)&&typeof e.numeroRecepcion==='string'&&fechaValida(e.fechaEventoUtc)))return false;
+     e.etapa>=1&&e.etapa<=15&&Number.isInteger(e.etapa)&&typeof e.numeroRecepcion==='string'&&fechaValida(e.fechaEventoUtc)))return false;
   return new Set(data.eventos.map(e=>e.eventoId)).size===data.eventos.length&&
     (evento!==null||data.evidencias.length===0)&&data.evidencias.every(e=>e&&e.eventoId===evento&&evidenciaIdValido(e.id)&&
       [e.partidaId,e.detalleOrigenId,e.recepcionId,e.recepcionDetalleId,e.responsableUsuarioId].every(expedienteIdValido)&&
-      Number.isInteger(e.tipo)&&e.tipo>=1&&e.tipo<=6&&Number.isInteger(e.etapa)&&e.etapa>=1&&e.etapa<=12&&
+      Number.isInteger(e.tipo)&&e.tipo>=1&&e.tipo<=6&&Number.isInteger(e.etapa)&&e.etapa>=1&&e.etapa<=15&&
       [0,1,2,3].includes(e.estado)&&Number.isInteger(e.bytes)&&e.bytes>0&&e.bytes<=10*1024*1024&&mimesEvidencia.has(e.mime)&&
       typeof e.numeroRecepcion==='string'&&[e.fechaRegistroUtc,e.fechaEventoUtc,e.retenerHastaUtc].every(fechaValida)&&
       Number.isInteger(e.retencionDias)&&e.retencionDias>=0&&e.retencionDias<=3650&&

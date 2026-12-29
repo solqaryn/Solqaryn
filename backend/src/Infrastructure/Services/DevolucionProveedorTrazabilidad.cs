@@ -73,7 +73,8 @@ public sealed class DevolucionProveedorTrazabilidad(AppDbContext db) : IDevoluci
                         && e.DetalleOrigenId == linea.DetalleId
                         && e.MovimientoInventarioId == salidasOriginales![linea.DetalleId].Id)
                     .Select(e => e.Cantidad).SingleOrDefault();
-                disponibles.Add((p, c, original));
+                if(await UbicacionCustodiaSerie.CoincideAsync(db,p,d.AlmacenId,d.UbicacionAlmacenId))
+                    disponibles.Add((p, c, original));
             }
 
             if (anular)

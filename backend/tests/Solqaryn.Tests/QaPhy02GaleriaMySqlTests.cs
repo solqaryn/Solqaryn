@@ -132,7 +132,7 @@ public sealed class QaPhy02GaleriaMySqlTests
             }
             var migrations=await verify.Database.GetAppliedMigrationsAsync();
             var consultas=contract.Preparar(physical,migrations.Last());
-            Assert.Equal(198,contract.Tablas);
+            Assert.Equal(199,contract.Tablas);
             var gal=Assert.Single(consultas.Where(q=>q.Tabla=="CajasGalerias"));
             Assert.Equal("galeria-caja",gal.Adjuntos);Assert.Equal(new[]{"CajaId","EmpresaId"},gal.Columnas);
             Assert.DoesNotContain("ImagenesJson",gal.Sql);

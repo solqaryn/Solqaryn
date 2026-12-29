@@ -13,7 +13,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { defaultIfEmpty, finalize, type Subscription } from 'rxjs';
 import { documentoInventarioValido } from './contexto-listado-inventario';
-import { TransferenciaInventario } from '../../core/models/transferencia-inventario.model';
+import { TransferenciaInventario, OpcionSerieTransferencia } from '../../core/models/transferencia-inventario.model';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { TransferenciaInventarioService } from '../../services/transferencia-inventario.service';
 
@@ -147,6 +147,31 @@ type RecepcionLinea = {
             </div>
           </section>
         }
+        @if (transferencia.estado === 'Aprobada' || transferencia.estado === 'EnTransito' || transferencia.estado === 'Recibida' || transferencia.estado === 'Cancelada') {
+          @for (detalle of transferencia.detalles; track detalle.id) {
+            @if (detalle.controlaNumeroSerie) {
+              <section class="seriales" aria-label="Unidades serializadas">
+                <h3>Unidades serializadas · {{ detalle.productoSkuSnapshot || ('#' + detalle.productoVarianteId) }}</h3>
+                @if (transferencia.estado === 'Aprobada' || transferencia.estado === 'EnTransito') {
+                  <p>Selecciona físicamente cada unidad. {{ seleccionSeries[detalle.id]?.length || 0 }} / {{ transferencia.estado === 'Aprobada' ? detalle.cantidadAprobada : detalle.cantidadDespachada }}.</p>
+                }
+                @if (seriesError[detalle.id]) { <p role="alert" class="error">{{ seriesError[detalle.id] }}</p> }
+                @for (opcion of opcionesSeries[detalle.id] || []; track opcion.partidaId) {
+                  <label class="serie-opcion">
+                    @if (transferencia.estado === 'Aprobada' || transferencia.estado === 'EnTransito') {
+                      <input type="checkbox" [checked]="serieSeleccionada(detalle.id,opcion.partidaId)" (change)="cambiarSerie(detalle.id,opcion.partidaId,$event)" [disabled]="busy || editor.pendiente() || !puedeConfirmar">
+                    }
+                    <span>{{ opcion.serieVisible }} · partida #{{ opcion.partidaId }}</span>
+                  </label>
+                }
+                @if (seriesCargando[detalle.id]) { <mat-spinner diameter="24"></mat-spinner> }
+                @if (!seriesCargando[detalle.id] && (seriesMas[detalle.id] || seriesError[detalle.id] || !opcionesSeries[detalle.id])) {
+                  <button mat-icon-button type="button" (click)="cargarSeries(detalle.id)" [disabled]="busy || editor.pendiente()" aria-label="Cargar unidades serializadas" matTooltip="Cargar unidades serializadas"><mat-icon aria-hidden="true">refresh</mat-icon></button>
+                }
+              </section>
+            }
+          }
+        }
         <section class="lifecycle">
           <h2>Acciones de la transferencia</h2>
           <div class="actions">
@@ -157,7 +182,7 @@ type RecepcionLinea = {
               <button mat-icon-button color="primary" type="button" (click)="aprobar()" [disabled]="busy || editor.pendiente()" aria-label="Aprobar" title="Aprobar" matTooltip="Aprobar"><mat-icon aria-hidden="true">check_circle</mat-icon></button>
             }
             @if (transferencia.estado === 'Aprobada' && puedeConfirmar) {
-              <button mat-icon-button color="primary" type="button" (click)="despachar()" [disabled]="busy || editor.pendiente()" aria-label="Despachar" title="Despachar" matTooltip="Despachar"><mat-icon aria-hidden="true">local_shipping</mat-icon></button>
+              <button mat-icon-button color="primary" type="button" (click)="despachar()" [disabled]="busy || editor.pendiente() || !despachoSeriesValido" aria-label="Despachar" title="Despachar" matTooltip="Despachar"><mat-icon aria-hidden="true">local_shipping</mat-icon></button>
             }
             @if (transferencia.estado === 'EnTransito' && puedeConfirmar) {
               <button mat-icon-button color="primary" type="button" (click)="recibir()" [disabled]="busy || editor.pendiente() || !recepcionValida" aria-label="Registrar recepción" title="Registrar recepción" matTooltip="Registrar recepción"><mat-icon aria-hidden="true">save</mat-icon></button>
@@ -182,7 +207,7 @@ type RecepcionLinea = {
     `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`.modal-page{padding:0;min-width:0}
-    .page{padding:24px;display:grid;gap:20px}.header{display:flex;justify-content:space-between;gap:16px}.header-actions,.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.eyebrow{text-transform:uppercase;letter-spacing:.08em;font-size:12px;font-weight:700;margin:0}.header h1{margin:4px 0}.header p,.section-heading p{margin:0;color:var(--text-secondary,#667085)}.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.summary div,.timeline,.details,.recepcion,.lifecycle{padding:18px;border:1px solid rgba(0,0,0,.12);border-radius:12px}.summary span{display:block;color:var(--text-secondary,#667085);font-size:12px}.summary strong{display:block;margin-top:6px}.dates{display:flex;gap:14px;flex-wrap:wrap}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse}th,td{padding:12px;text-align:left;border-bottom:1px solid rgba(0,0,0,.08);white-space:nowrap}.quantity{width:76px;padding:8px;border:1px solid rgba(0,0,0,.2);border-radius:8px}.state{min-height:160px;display:flex;justify-content:center;align-items:center;gap:12px}.error{color:#b42318}.ok{color:#027a48;font-weight:700}@media(max-width:800px){.summary{grid-template-columns:1fr 1fr}.header{flex-direction:column}}@media(max-width:520px){.page{padding:16px}.summary{grid-template-columns:1fr}}
+    .page{padding:24px;display:grid;gap:20px}.header{display:flex;justify-content:space-between;gap:16px}.header-actions,.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.eyebrow{text-transform:uppercase;letter-spacing:.08em;font-size:12px;font-weight:700;margin:0}.header h1{margin:4px 0}.header p,.section-heading p{margin:0;color:var(--text-secondary,#667085)}.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.summary div,.timeline,.details,.recepcion,.lifecycle{padding:18px;border:1px solid rgba(0,0,0,.12);border-radius:12px}.summary span{display:block;color:var(--text-secondary,#667085);font-size:12px}.summary strong{display:block;margin-top:6px}.dates{display:flex;gap:14px;flex-wrap:wrap}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse}th,td{padding:12px;text-align:left;border-bottom:1px solid rgba(0,0,0,.08);white-space:nowrap}.seriales{border:1px solid var(--border-color,rgba(0,0,0,.12));padding:16px;border-radius:12px;min-width:0}.serie-opcion{display:flex;align-items:center;gap:12px;min-height:44px;overflow-wrap:anywhere}.serie-opcion input{width:20px;height:20px;flex:none}.quantity{width:76px;padding:8px;border:1px solid rgba(0,0,0,.2);border-radius:8px}.state{min-height:160px;display:flex;justify-content:center;align-items:center;gap:12px}.error{color:#b42318}.ok{color:#027a48;font-weight:700}@media(max-width:800px){.summary{grid-template-columns:1fr 1fr}.header{flex-direction:column}}@media(max-width:520px){.page{padding:16px}.summary{grid-template-columns:1fr}}
   `]
 })
 export class TransferenciaDetailComponent implements OnInit {
@@ -193,6 +218,11 @@ export class TransferenciaDetailComponent implements OnInit {
   private consulta?: Subscription;
   private readonly estadosValidos = ['Borrador', 'Solicitada', 'Aprobada', 'EnTransito', 'Recibida', 'Cancelada'];
   recepcion: Record<number, RecepcionLinea> = {};
+  opcionesSeries: Record<number,OpcionSerieTransferencia[]> = {};
+  seleccionSeries: Record<number,number[]> = {};
+  seriesError: Record<number,string> = {};
+  seriesMas: Record<number,boolean> = {};
+  seriesCargando: Record<number,boolean> = {};
   loading = false;
   busy = false;
   error = '';
@@ -216,7 +246,50 @@ export class TransferenciaDetailComponent implements OnInit {
   get puedeAnular(): boolean { return this.editor.valido('Ver') && this.permisos.puede('MovimientosInventario', 'Anular'); }
   get recepcionValida(): boolean {
     const transferencia = this.item;
-    return !!transferencia && transferencia.detalles.length > 0 && transferencia.detalles.every(d => this.lineaRecepcionValida(d.id, d.cantidadDespachada));
+    return !!transferencia && transferencia.detalles.length > 0 && transferencia.detalles.every(d => this.lineaRecepcionValida(d.id, d.cantidadDespachada) &&
+      (!d.controlaNumeroSerie || ((this.seleccionSeries[d.id]?.length || 0) === d.cantidadDespachada &&
+        this.recepcion[d.id].recibida === d.cantidadDespachada && !this.recepcion[d.id].faltante && !this.recepcion[d.id].danada && !this.recepcion[d.id].sobrante)));
+  }
+
+  get despachoSeriesValido(): boolean {
+    return !!this.item && this.item.detalles.every(d => !d.controlaNumeroSerie || (this.seleccionSeries[d.id]?.length || 0) === d.cantidadAprobada);
+  }
+  serieSeleccionada(detalleId:number,partidaId:number):boolean {
+    return this.seleccionSeries[detalleId]?.includes(partidaId) === true;
+  }
+  cambiarSerie(detalleId:number,partidaId:number,event:Event):void {
+    if (this.busy || !this.puedeConfirmar || !['Aprobada','EnTransito'].includes(this.item?.estado || '')) return;
+    const d = this.item?.detalles.find(x => x.id === detalleId && x.controlaNumeroSerie);
+    const input = event.target as HTMLInputElement;
+    if (!d || !this.opcionesSeries[detalleId]?.some(x=>x.partidaId===partidaId)) return;
+    const lista=this.seleccionSeries[detalleId] || [];
+    const limite=this.item?.estado==='Aprobada'?d.cantidadAprobada:d.cantidadDespachada;
+    if (input.checked && !lista.includes(partidaId) && lista.length >= limite) { input.checked=false; return; }
+    this.seleccionSeries[detalleId]=input.checked?[...new Set([...lista,partidaId])]:lista.filter(x=>x!==partidaId);
+  }
+  cargarSeries(detalleId:number):void {
+    const actual=this.item;
+    if (!actual || !this.editor.valido('Ver') || this.seriesCargando[detalleId] || !actual.detalles.some(d=>d.id===detalleId && d.controlaNumeroSerie)) return;
+    const anteriores=this.opcionesSeries[detalleId] || [];
+    const cursor=anteriores.at(-1)?.partidaId || 0;
+    this.seriesError[detalleId]='';this.seriesCargando[detalleId]=true;
+    this.service.series(this.id,detalleId,cursor).pipe(defaultIfEmpty(null),takeUntilDestroyed(this.editor.destroyRef),
+      finalize(()=>{if(this.item===actual)this.seriesCargando[detalleId]=false;})).subscribe({
+      next:r=>{
+        if(this.item!==actual || !this.editor.valido('Ver'))return;
+        const filas=r?.data;
+        if(!r?.success || !Array.isArray(filas) || filas.some((o,i)=>!o || !Number.isSafeInteger(o.partidaId) || o.partidaId<=(i===0?cursor:filas[i-1].partidaId) || !Number.isSafeInteger(o.serieId) || typeof o.serieVisible!=='string')){
+          this.seriesError[detalleId]='No se pudieron verificar las unidades.';return;
+        }
+        this.opcionesSeries[detalleId]=[...anteriores,...filas];this.seriesMas[detalleId]=filas.length===100;
+      },
+      error:()=>{if(this.item===actual)this.seriesError[detalleId]='No se pudieron consultar las unidades.';}
+    });
+  }
+  private prepararSeries(t:TransferenciaInventario):void {
+    this.opcionesSeries={};this.seleccionSeries={};this.seriesError={};this.seriesMas={};this.seriesCargando={};
+    if(['Aprobada','EnTransito','Recibida','Cancelada'].includes(t.estado))
+      for(const d of t.detalles.filter(x=>x.controlaNumeroSerie))this.cargarSeries(d.id);
   }
 
   cargar(): void {
@@ -224,6 +297,7 @@ export class TransferenciaDetailComponent implements OnInit {
     this.consulta?.unsubscribe();
     this._item = null;
     this.recepcion = {};
+    this.opcionesSeries={};this.seleccionSeries={};this.seriesError={};this.seriesMas={};this.seriesCargando={};
     this.actionError = '';
     this.error = '';
     if (!this.editor.valido('Ver') || !Number.isSafeInteger(this.id) || this.id <= 0) {
@@ -238,6 +312,7 @@ export class TransferenciaDetailComponent implements OnInit {
         }
         this._item = response.data;
         this.prepararRecepcion(response.data);
+        this.prepararSeries(response.data);
       },
       error: () => { if (this.editor.valido('Ver')) this.error = 'No se pudo cargar la transferencia.'; }
     });
@@ -283,7 +358,7 @@ export class TransferenciaDetailComponent implements OnInit {
   }
 
   async despachar(): Promise<void> {
-    if (this.busy || this.loading || this.editor.pendiente() || !(this.item?.estado === 'Aprobada')) return;
+    if (this.busy || this.loading || this.editor.pendiente() || !(this.item?.estado === 'Aprobada') || !this.despachoSeriesValido) return;
     const transferencia = this.item;
     if (!transferencia) return;
     const confirmado = await this.editor.confirmar('Confirmar', {
@@ -292,9 +367,9 @@ export class TransferenciaDetailComponent implements OnInit {
       tipo: 'advertencia',
       confirmarTexto: 'Despachar'
     });
-    if (!confirmado || this.item !== transferencia || transferencia.estado !== 'Aprobada') return;
+    if (!confirmado || this.item !== transferencia || transferencia.estado !== 'Aprobada' || !this.despachoSeriesValido) return;
     this.runAction(() => this.service.despachar(this.id, {
-      detalles: transferencia.detalles.map(d => ({ detalleId: d.id, cantidadDespachada: d.cantidadAprobada }))
+      detalles: transferencia.detalles.map(d => ({ detalleId: d.id, cantidadDespachada: d.cantidadAprobada, ...(d.controlaNumeroSerie ? {partidasSerieIds:[...(this.seleccionSeries[d.id] || [])]} : {}) }))
     }), 'EnTransito', 'Confirmar');
   }
 
@@ -305,7 +380,7 @@ export class TransferenciaDetailComponent implements OnInit {
     const detalles = transferencia.detalles.map(d => {
       const linea = this.recepcion[d.id];
       return { detalleId: d.id, cantidadRecibida: linea.recibida, cantidadFaltante: linea.faltante,
-        cantidadDanada: linea.danada, cantidadSobrante: linea.sobrante };
+        cantidadDanada: linea.danada, cantidadSobrante: linea.sobrante, ...(d.controlaNumeroSerie ? {partidasSerieIds:[...(this.seleccionSeries[d.id] || [])]} : {}) };
     });
     const confirmado = await this.editor.confirmar('Confirmar', {
       titulo: 'Registrar recepción',
@@ -317,7 +392,7 @@ export class TransferenciaDetailComponent implements OnInit {
     if (detalles.some(d => {
       const actual = this.recepcion[d.detalleId];
       return !actual || actual.recibida !== d.cantidadRecibida || actual.faltante !== d.cantidadFaltante ||
-        actual.danada !== d.cantidadDanada || actual.sobrante !== d.cantidadSobrante;
+        actual.danada !== d.cantidadDanada || actual.sobrante !== d.cantidadSobrante || JSON.stringify(d.partidasSerieIds || [])!==JSON.stringify(this.seleccionSeries[d.detalleId] || []);
     })) {
       this.actionError = 'Las cantidades cambiaron durante la confirmación. Revísalas y confirma nuevamente.';
       return;
@@ -376,6 +451,7 @@ export class TransferenciaDetailComponent implements OnInit {
         }
         this._item = response.data;
         this.prepararRecepcion(response.data);
+        this.prepararSeries(response.data);
       },
       error: () => this.invalidarOperacion()
     });

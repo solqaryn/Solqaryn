@@ -5,6 +5,7 @@ import { environment } from '../../environments/environment';
 import { ApiResponse, PagedResult } from '../core/models/api-response.model';
 import {
   AprobarTransferenciaInventario,
+  OpcionSerieTransferencia,
   CancelarTransferenciaInventario,
   DespacharTransferenciaInventario,
   RecibirTransferenciaInventario,
@@ -39,6 +40,10 @@ export class TransferenciaInventarioService {
 
   getById(id: number): Observable<ApiResponse<TransferenciaInventario>> {
     return this.http.get<ApiResponse<TransferenciaInventario>>(`${this.apiUrl}/${id}`);
+  }
+
+  series(id: number, detalleId: number, despuesDe: number): Observable<ApiResponse<OpcionSerieTransferencia[]>> {
+    return this.http.get<ApiResponse<OpcionSerieTransferencia[]>>(`${this.apiUrl}/${id}/detalles/${detalleId}/series`, { params: new HttpParams().set('despuesDe', despuesDe) });
   }
 
   create(value: TransferenciaInventarioFormValue): Observable<ApiResponse<TransferenciaInventario>> {

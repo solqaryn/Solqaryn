@@ -17,19 +17,22 @@ public sealed class TransferenciaInventarioMovimientoService : ITransferenciaInv
     private readonly TransferenciaKardexMovimientoRegistrar _kardex;
     private readonly ICurrentUserService _currentUser;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly ITransferenciaSerieCustodia? _series;
 
     public TransferenciaInventarioMovimientoService(
         ITransferenciaInventarioRepository repository,
         TransferenciaInventarioExistenciaService existencias,
         IKardexMovimientoWriter kardexWriter,
         ICurrentUserService currentUser,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        ITransferenciaSerieCustodia? series = null)
     {
         _repository = repository;
         _existencias = existencias;
         _kardex = new TransferenciaKardexMovimientoRegistrar(kardexWriter);
         _currentUser = currentUser;
         _unitOfWork = unitOfWork;
+        _series = series;
     }
 
     public async Task<TransferenciaInventarioDto?> DespacharAsync(
@@ -47,6 +50,8 @@ public sealed class TransferenciaInventarioMovimientoService : ITransferenciaInv
             if (transferencia is null) return;
             if (transferencia.Estado == EstadoTransferenciaInventario.EnTransito)
             {
+                if (_series is not null) await _series.VerificarReintentoAsync(transferencia, dto, null);
+                else ExigirCustodiaSiSerializada(transferencia);
                 resultado = transferencia;
                 return;
             }
@@ -63,6 +68,8 @@ public sealed class TransferenciaInventarioMovimientoService : ITransferenciaInv
                 usuarioId,
                 _currentUser.NombreUsuario);
 
+            ExigirCustodiaSiSerializada(transferencia);
+            if (_series is not null) await _series.DespacharAsync(transferencia, dto);
             transferencia.MarcarEnTransito(usuarioId, DateTime.UtcNow);
             MarcarActualizacion(transferencia, usuarioId);
             _repository.Update(transferencia);
@@ -88,6 +95,8 @@ public sealed class TransferenciaInventarioMovimientoService : ITransferenciaInv
             if (transferencia is null) return;
             if (transferencia.Estado == EstadoTransferenciaInventario.Recibida)
             {
+                if (_series is not null) await _series.VerificarReintentoAsync(transferencia, null, dto);
+                else ExigirCustodiaSiSerializada(transferencia);
                 resultado = transferencia;
                 return;
             }
@@ -107,6 +116,8 @@ public sealed class TransferenciaInventarioMovimientoService : ITransferenciaInv
                 usuarioId,
                 _currentUser.NombreUsuario);
 
+            ExigirCustodiaSiSerializada(transferencia);
+            if (_series is not null) await _series.RecibirAsync(transferencia, dto);
             transferencia.Recibir(usuarioId, DateTime.UtcNow);
             MarcarActualizacion(transferencia, usuarioId);
             _repository.Update(transferencia);
@@ -147,6 +158,8 @@ public sealed class TransferenciaInventarioMovimientoService : ITransferenciaInv
                     transiciones,
                     usuarioId,
                     _currentUser.NombreUsuario);
+                ExigirCustodiaSiSerializada(transferencia);
+                if (_series is not null) await _series.CancelarAsync(transferencia);
             }
 
             try
@@ -169,6 +182,12 @@ public sealed class TransferenciaInventarioMovimientoService : ITransferenciaInv
         });
 
         return resultado is null ? null : Map(resultado);
+    }
+
+    private void ExigirCustodiaSiSerializada(TransferenciaInventario transferencia)
+    {
+        if (_series is null && transferencia.Detalles.Any(d => d.ProductoVariante?.ControlaNumeroSerie==true))
+            throw new BusinessRuleException("La custodia individual de series no está habilitada.");
     }
 
     private static void ValidarQueNoLiberaCuarentena(TransferenciaInventario transferencia)
@@ -252,6 +271,7 @@ public sealed class TransferenciaInventarioMovimientoService : ITransferenciaInv
         {
             Id = x.Id,
             ProductoVarianteId = x.ProductoVarianteId,
+            ControlaNumeroSerie = x.ProductoVariante?.ControlaNumeroSerie==true,
             UbicacionOrigenId = x.UbicacionOrigenId,
             UbicacionDestinoId = x.UbicacionDestinoId,
             CantidadSolicitada = x.CantidadSolicitada,

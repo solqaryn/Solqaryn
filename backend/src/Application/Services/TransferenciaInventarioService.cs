@@ -191,6 +191,8 @@ public sealed class TransferenciaInventarioService : ITransferenciaInventarioSer
         {
             var transferencia = await _repository.GetByIdForUpdateAsync(id);
             if (transferencia is null) return;
+            if (transferencia.Detalles.Any(d=>d.ProductoVariante?.ControlaNumeroSerie==true))
+                throw new BusinessRuleException("La transferencia serializada exige el servicio físico de custodia.");
             if (transferencia.Estado == EstadoTransferenciaInventario.EnTransito)
             {
                 resultado = transferencia;
@@ -221,6 +223,8 @@ public sealed class TransferenciaInventarioService : ITransferenciaInventarioSer
         {
             var transferencia = await _repository.GetByIdForUpdateAsync(id);
             if (transferencia is null) return;
+            if (transferencia.Detalles.Any(d=>d.ProductoVariante?.ControlaNumeroSerie==true))
+                throw new BusinessRuleException("La transferencia serializada exige el servicio físico de custodia.");
             if (transferencia.Estado == EstadoTransferenciaInventario.Recibida)
             {
                 resultado = transferencia;
@@ -251,6 +255,8 @@ public sealed class TransferenciaInventarioService : ITransferenciaInventarioSer
         {
             var transferencia = await _repository.GetByIdForUpdateAsync(id);
             if (transferencia is null) return;
+            if (transferencia.Detalles.Any(d=>d.ProductoVariante?.ControlaNumeroSerie==true))
+                throw new BusinessRuleException("La transferencia serializada exige el servicio físico de custodia.");
             if (transferencia.Estado == EstadoTransferenciaInventario.Cancelada)
             {
                 resultado = transferencia;
@@ -420,6 +426,7 @@ public sealed class TransferenciaInventarioService : ITransferenciaInventarioSer
         {
             Id = x.Id,
             ProductoVarianteId = x.ProductoVarianteId,
+            ControlaNumeroSerie = x.ProductoVariante?.ControlaNumeroSerie==true,
             UbicacionOrigenId = x.UbicacionOrigenId,
             UbicacionDestinoId = x.UbicacionDestinoId,
             CantidadSolicitada = x.CantidadSolicitada,

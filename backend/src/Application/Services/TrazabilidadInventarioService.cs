@@ -286,7 +286,7 @@ public sealed class TrazabilidadInventarioService : ITrazabilidadInventarioServi
         var (items, total) = await _repository.GetSeriesPagedAsync(query);
         return new PagedResult<SerieInventarioDto>
         {
-            Items = items.Select(MapSerie).ToList(),
+            Items = items.Select(x=>MapSerie(x,enmascarar:true)).ToList(),
             Page = Math.Max(1, query.Page),
             PageSize = Math.Clamp(query.PageSize, 1, 200),
             TotalCount = total
@@ -297,7 +297,7 @@ public sealed class TrazabilidadInventarioService : ITrazabilidadInventarioServi
     {
         if (id <= 0) return null;
         var serie = await _repository.GetSerieByIdAsync(id);
-        return serie is null ? null : MapSerie(serie);
+        return serie is null ? null : MapSerie(serie,enmascarar:true);
     }
 
     public async Task<SerieInventarioDto> CrearSerieAsync(CrearSerieInventarioRequest request)
@@ -384,7 +384,7 @@ public sealed class TrazabilidadInventarioService : ITrazabilidadInventarioServi
                 ?? throw new BusinessRuleException("La serie indicada no existe.");
             if (serie.Estado == EstadoSerieInventario.Baja)
             {
-                resultado = MapSerie(serie);
+                resultado = MapSerie(serie,enmascarar:true);
                 return;
             }
 
@@ -399,7 +399,7 @@ public sealed class TrazabilidadInventarioService : ITrazabilidadInventarioServi
             }
             MarcarActualizacion(serie);
             await _repository.SaveChangesAsync();
-            resultado = MapSerie(serie);
+            resultado = MapSerie(serie,enmascarar:true);
 
             await _auditoria.RegistrarEstrictoAsync(
                 ModuloSistema.MovimientosInventario,
@@ -527,12 +527,13 @@ public sealed class TrazabilidadInventarioService : ITrazabilidadInventarioServi
         Activo = lote.Activo
     };
 
-    private static SerieInventarioDto MapSerie(SerieInventario serie) => new()
+    private static SerieInventarioDto MapSerie(SerieInventario serie,bool enmascarar=false) => new()
     {
         Id = serie.Id,
         ProductoVarianteId = serie.ProductoVarianteId,
         LoteInventarioId = serie.LoteInventarioId,
-        NumeroSerie = serie.NumeroSerie,
+        NumeroSerie = enmascarar && serie.Estado is (EstadoSerieInventario.Vendida or EstadoSerieInventario.Baja or EstadoSerieInventario.EnCuarentena or EstadoSerieInventario.DevueltaProveedor)
+            ? SerieExpedienteService.Enmascarar(serie.NumeroSerie) : serie.NumeroSerie,
         Estado = serie.Estado
     };
 }

@@ -27,17 +27,23 @@ public sealed class ConsultaTrazabilidadComercial(AppDbContext db) : IConsultaTr
         var partidas = await db.Database.SqlQuery<SaldoPartidaFila>($"""
             SELECT p.Id, p.RecepcionCompraDetalleId, p.LoteInventarioId, p.SerieInventarioId,
                    CAST(p.CantidadInicial + COALESCE(SUM(CASE
-                       WHEN e.Etapa IN (5, 8, 9) THEN e.Cantidad
-                       WHEN e.Etapa IN (4, 6, 7, 10) THEN -e.Cantidad ELSE 0 END), 0) AS SIGNED) AS Fisico,
+                       WHEN e.Etapa IN (5, 8, 9, 14, 15) THEN e.Cantidad
+                       WHEN e.Etapa IN (4, 6, 7, 10, 13) THEN -e.Cantidad ELSE 0 END), 0) AS SIGNED) AS Fisico,
                    CAST(COALESCE(SUM(CASE
                        WHEN e.Etapa = 2 THEN e.Cantidad
                        WHEN e.Etapa IN (3, 4) THEN -e.Cantidad ELSE 0 END), 0) AS SIGNED) AS Reservado
             FROM (
-                SELECT Id, EmpresaId, RecepcionCompraDetalleId, LoteInventarioId, SerieInventarioId, CantidadInicial
-                FROM PartidasTrazabilidadComercial
-                WHERE EmpresaId = {empresa} AND ProductoVarianteId = {varianteId}
-                    AND AlmacenId = {almacenId} AND UbicacionAlmacenId <=> {ubicacionId} AND Id > {despuesDe}
-                ORDER BY Id LIMIT 100
+                SELECT q.Id, q.EmpresaId, q.RecepcionCompraDetalleId, q.LoteInventarioId, q.SerieInventarioId, q.CantidadInicial
+                FROM PartidasTrazabilidadComercial q
+                LEFT JOIN TransicionesTrazabilidadComercial u ON u.Id=(
+                    SELECT MAX(z.Id) FROM TransicionesTrazabilidadComercial z
+                    WHERE z.EmpresaId=q.EmpresaId AND z.PartidaTrazabilidadComercialId=q.Id AND z.Etapa IN (13,14,15))
+                    AND u.EmpresaId=q.EmpresaId AND u.PartidaTrazabilidadComercialId=q.Id
+                LEFT JOIN MovimientosInventario m ON m.Id=u.MovimientoInventarioId AND m.EmpresaId=q.EmpresaId
+                WHERE q.EmpresaId = {empresa} AND q.ProductoVarianteId = {varianteId} AND q.Id > {despuesDe}
+                    AND ((u.Id IS NULL AND q.AlmacenId={almacenId} AND q.UbicacionAlmacenId <=> {ubicacionId})
+                      OR (u.Etapa IN (14,15) AND m.AlmacenId={almacenId} AND m.UbicacionAlmacenId <=> {ubicacionId}))
+                ORDER BY q.Id LIMIT 100
             ) p
             LEFT JOIN TransicionesTrazabilidadComercial e
               ON e.EmpresaId = p.EmpresaId AND e.PartidaTrazabilidadComercialId = p.Id

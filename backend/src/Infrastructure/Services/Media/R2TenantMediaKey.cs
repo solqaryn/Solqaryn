@@ -10,7 +10,7 @@ namespace Solqaryn.Infrastructure.Services.Media;
 // No caller-supplied URL, prefix, host or arbitrary object key is accepted.
 internal sealed class R2TenantMediaKey
 {
-    internal enum MediaKind { GaleriaPrivada, DocumentoPrivado, EvidenciaLotePrivada, ImagenEmpresa, LogoPlataforma, Perfil }
+    internal enum MediaKind { GaleriaPrivada, DocumentoPrivado, EvidenciaLotePrivada, ImagenEmpresa, LogoPlataforma, Perfil, EvidenciaSeriePrivada }
     private R2TenantMediaKey(string value, MediaKind kind, int? tenantId = null, int? userId = null)
     { Value = value; Kind = kind; TenantId = tenantId; UserId = userId; }
     public string Value { get; }
@@ -20,11 +20,11 @@ internal sealed class R2TenantMediaKey
     public int MaxBytes => Kind switch
     {
         MediaKind.GaleriaPrivada => 4 * 1024 * 1024,
-        MediaKind.DocumentoPrivado or MediaKind.EvidenciaLotePrivada => 10 * 1024 * 1024,
+        MediaKind.DocumentoPrivado or MediaKind.EvidenciaLotePrivada or MediaKind.EvidenciaSeriePrivada => 10 * 1024 * 1024,
         _ => 15 * 1024 * 1024
     };
     public bool PermiteMime(string mime) => mime is "image/jpeg" or "image/png" or "image/webp" ||
-        ((Kind is MediaKind.DocumentoPrivado or MediaKind.EvidenciaLotePrivada) && mime == "application/pdf");
+        ((Kind is MediaKind.DocumentoPrivado or MediaKind.EvidenciaLotePrivada or MediaKind.EvidenciaSeriePrivada) && mime == "application/pdf");
     public const string VisualReference = "r2:v1:";
     public const string DocumentReference = "r2-private:v1:";
 
@@ -62,6 +62,16 @@ internal sealed class R2TenantMediaKey
         var ext=mime switch { "application/pdf"=>"pdf","image/jpeg"=>"jpg","image/png"=>"png","image/webp"=>"webp",_=>throw Denied() };
         return new($"qa/v1/empresas/{Number(tenant.EmpresaId)}/privado/lotes/{Number(variante)}/{Number(lote)}/eventos/{Number(evento)}/{id}.{ext}",
             MediaKind.EvidenciaLotePrivada,tenant.EmpresaId);
+    }
+
+    public static R2TenantMediaKey EvidenciaSerie(StorageTenantContext tenant,int variante,int serie,int evento,string id,string mime)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        if(tenant.EmpresaId<=0||variante<=0||serie<=0||evento<=0)throw Denied();
+        CheckId(id);
+        var ext=mime switch { "application/pdf"=>"pdf","image/jpeg"=>"jpg","image/png"=>"png","image/webp"=>"webp",_=>throw Denied() };
+        return new($"qa/v1/empresas/{Number(tenant.EmpresaId)}/privado/series/{Number(variante)}/{Number(serie)}/eventos/{Number(evento)}/{id}.{ext}",
+            MediaKind.EvidenciaSeriePrivada,tenant.EmpresaId);
     }
 
     // Closed parser for persisted references. The transport is never called with

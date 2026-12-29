@@ -35,6 +35,7 @@ export interface AprobarTransferenciaInventario {
 export interface DespacharTransferenciaInventarioDetalle {
   detalleId: number;
   cantidadDespachada: number;
+  partidasSerieIds?: number[];
 }
 
 export interface DespacharTransferenciaInventario {
@@ -47,6 +48,7 @@ export interface RecibirTransferenciaInventarioDetalle {
   cantidadFaltante: number;
   cantidadDanada: number;
   cantidadSobrante: number;
+  partidasSerieIds?: number[];
 }
 
 export interface RecibirTransferenciaInventario {
@@ -57,7 +59,10 @@ export interface CancelarTransferenciaInventario {
   motivo: string;
 }
 
+export interface OpcionSerieTransferencia { partidaId: number; serieId: number; serieVisible: string; }
+
 export interface TransferenciaInventarioDetalle {
+  controlaNumeroSerie?: boolean;
   id: number;
   productoVarianteId: number;
   ubicacionOrigenId?: number | null;

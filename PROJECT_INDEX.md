@@ -1,5 +1,8 @@
 # PROJECT_INDEX — Solqaryn
 
+## QA PHY-04 — expediente individual (candidato)
+- Application `SerieExpedienteContracts`, `SerieExpedienteService`, `ITransferenciaSerieCustodia`; Infrastructure `SerieExpedienteRepository`, `TransferenciaSerieCustodia`, `QaSerieExpedientePhysicalContract`, `R2SerieExpedienteStorage`; API `SerieExpedienteController`; Angular `serie-expediente`, panel de trazabilidad y selección de unidades de transferencia. [ADR](docs/adr/QA_PHY04_EXPEDIENTE_SERIE.md). Respaldo manifest 199 tablas.
+
 ## QA PHY-03 — expediente privado de lote (candidato)
 - Application: LoteExpedienteContracts/LoteExpedienteService; Infrastructure: LoteExpedienteRepository, QaLoteExpedientePhysicalContract y R2LoteExpedienteStorage; API LoteExpedienteController; Angular lote-expediente dentro de trazabilidad-variante-panel; respaldo manifest 198. [ADR](docs/adr/QA_PHY03_EXPEDIENTE_LOTE.md). Sin cambios en autoridad de inventario.
 

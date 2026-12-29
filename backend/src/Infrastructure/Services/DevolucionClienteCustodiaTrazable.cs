@@ -25,8 +25,7 @@ public sealed class DevolucionClienteCustodiaTrazable(AppDbContext db)
         foreach (var origen in originales)
         {
             var p = await BloquearPartidaAsync(empresa, origen.PartidaTrazabilidadComercialId);
-            if (p.ProductoVarianteId != salida.ProductoVarianteId || p.AlmacenId != salida.AlmacenId ||
-                p.UbicacionAlmacenId != salida.UbicacionAlmacenId)
+            if (p.ProductoVarianteId != salida.ProductoVarianteId || !await UbicacionCustodiaSerie.CoincideAsync(db,p,salida.AlmacenId,salida.UbicacionAlmacenId,origen.Id))
                 throw new BusinessRuleException("La partida original no coincide con el producto y ubicación de la salida.");
             var (_, custodia) = await LeerCustodiaAsync(empresa, p);
             var restante = custodia.CantidadReingresableDeSalida(origen.DetalleOrigenId);
@@ -65,8 +64,7 @@ public sealed class DevolucionClienteCustodiaTrazable(AppDbContext db)
             if (origen is null)
                 throw new BusinessRuleException("El lote o serie seleccionado no pertenece a esta salida.");
             var partida = await BloquearPartidaAsync(empresa, s.PartidaSalidaId);
-            if (partida.ProductoVarianteId != salida.ProductoVarianteId || partida.AlmacenId != salida.AlmacenId ||
-                partida.UbicacionAlmacenId != salida.UbicacionAlmacenId)
+            if (partida.ProductoVarianteId != salida.ProductoVarianteId || !await UbicacionCustodiaSerie.CoincideAsync(db,partida,salida.AlmacenId,salida.UbicacionAlmacenId,origen.Id))
                 throw new BusinessRuleException("La ubicación o variante de la partida no coincide con la salida.");
             var (_, custodia) = await LeerCustodiaAsync(empresa, partida);
             var transicion = new EventoCustodiaComercial(cuarentena ? EtapaCustodiaComercial.DevolucionClienteCuarentena :
@@ -95,7 +93,7 @@ public sealed class DevolucionClienteCustodiaTrazable(AppDbContext db)
             if (!cuarentena && historial.Any(e => e.Id > f.Id &&
                 (e.Etapa == EtapaCustodiaComercial.Salida ||
                  e.Etapa == EtapaCustodiaComercial.DevolucionProveedor ||
-                 e.Etapa == EtapaCustodiaComercial.Reserva)))
+                 e.Etapa == EtapaCustodiaComercial.Reserva || e.Etapa == EtapaCustodiaComercial.DespachoTransferencia)))
                 throw new BusinessRuleException("El lote tuvo movimientos posteriores; no se acredita la custodia de las unidades devueltas.");
             var evento = new EventoCustodiaComercial(cuarentena ? EtapaCustodiaComercial.AnulacionDevolucionClienteCuarentena :
                 EtapaCustodiaComercial.AnulacionDevolucionClienteApta, detalleId, f.Cantidad,
@@ -112,11 +110,12 @@ public sealed class DevolucionClienteCustodiaTrazable(AppDbContext db)
         var empresa = Empresa();
         if (tramos.Count == 0) return;
         if (kardex.Id <= 0 || tramos.Sum(t => (long)t.Evento.Cantidad) != kardex.Cantidad ||
-            tramos.Any(t => t.Partida.EmpresaId != empresa || t.Partida.ProductoVarianteId != kardex.ProductoVarianteId ||
-                (!t.Cuarentena && (t.Partida.AlmacenId != kardex.AlmacenId || t.Partida.UbicacionAlmacenId != kardex.UbicacionAlmacenId))))
+            tramos.Any(t => t.Partida.EmpresaId != empresa || t.Partida.ProductoVarianteId != kardex.ProductoVarianteId))
             throw new BusinessRuleException("La transición trazable no cuadra con el movimiento de devolución.");
         foreach (var t in tramos)
         {
+            if(!t.Cuarentena && !await UbicacionCustodiaSerie.CoincideAsync(db,t.Partida,kardex.AlmacenId,kardex.UbicacionAlmacenId))
+                throw new BusinessRuleException("La ubicación vigente no corresponde al movimiento de devolución.");
             if (t.Serie is not null)
             {
                 if (anular) t.Serie.RevertirReingresoPorDevolucionCliente(t.Cuarentena);

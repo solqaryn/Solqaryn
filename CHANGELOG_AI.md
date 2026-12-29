@@ -1,3 +1,7 @@
+## 2026-12-28 HN — PHY-04 expediente privado por serie (candidato QA)
+
+Matriz 52/83; PHY03 cerrado. Contrato individual con lote opcional, recibo y evento acreditados, máscara, retención e historial inmutable, R2 independiente y respaldo tenant. Transferencia serial explícita unida al Kardex; conserva origen y posición vigente distinta, evita inferir identidad por variante. Migración aditiva 20261229035500_QaSerieExpediente; rollback aplicación por revert/flag sin borrar histórico; ensayo y pruebas pendientes. MAPA_ARQUITECTURA: ACTUALIZADO. [ADR](docs/adr/QA_PHY04_EXPEDIENTE_SERIE.md). Producción intacta.
+
 ## 2026-12-28 HN — PHY-03 expediente privado de lote (candidato QA)
 
 Se integra expediente documental ligado por claves compuestas a lote, variante, partida y evento acreditado; origen de recepción, fechas UTC, responsable, tipo y retención, auditoría estricta, historial no eliminable, retiro controlado y R2 privado. UI de trazabilidad, adjuntos y fotos separados de variante/stock/Kardex. Migración aditiva 20261229015000_QaLoteExpediente y respaldo manifest 198; CI/ensayo/LIVE pendientes. [ADR](docs/adr/QA_PHY03_EXPEDIENTE_LOTE.md). MAPA_ARQUITECTURA: ACTUALIZADO; rollback por revert y flag deshabilitado, sin DDL destructivo. 51/83 certificados; PHY-03 aún no certificado. Producción intacta.

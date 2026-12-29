@@ -23,9 +23,8 @@ public sealed class PedidoTrazabilidadComercial(AppDbContext db, ITrazabilidadIn
         d.ProductoVarianteId == dto.ProductoVarianteId && d.AlmacenId == dto.AlmacenId &&
         d.UbicacionAlmacenId == dto.UbicacionAlmacenId;
 
-    private static bool MismaUbicacion(ReservaInventarioDetalle d, PartidaTrazabilidadComercial p) =>
-        d.ProductoVarianteId == p.ProductoVarianteId && d.AlmacenId == p.AlmacenId &&
-        d.UbicacionAlmacenId == p.UbicacionAlmacenId;
+    private async Task<bool> MismaUbicacionAsync(ReservaInventarioDetalle d, PartidaTrazabilidadComercial p) =>
+        d.ProductoVarianteId == p.ProductoVarianteId && await UbicacionCustodiaSerie.CoincideAsync(db,p,d.AlmacenId,d.UbicacionAlmacenId);
 
     private static Dictionary<int, int> Pedidas(ReservaInventarioDetalle d, IReadOnlyCollection<AsignacionReservaPedidoDto> solicitudes)
     {
@@ -83,7 +82,7 @@ public sealed class PedidoTrazabilidadComercial(AppDbContext db, ITrazabilidadIn
         foreach (var a in asignaciones.OrderBy(x => x.PartidaId))
         {
             var (p,c) = await BloquearAsync(a.PartidaId,empresa);
-            if (!MismaUbicacion(a.Detalle,p))
+            if (!await MismaUbicacionAsync(a.Detalle,p))
                 throw new BusinessRuleException("La partida tiene distinta variante o ubicación física.");
             if (p.LoteInventarioId is int loteId)
             {
@@ -150,7 +149,7 @@ public sealed class PedidoTrazabilidadComercial(AppDbContext db, ITrazabilidadIn
         TransicionTrazabilidadComercial reserva, EtapaCustodiaComercial etapa, int? movimiento)
     {
         var (p,c) = await BloquearAsync(reserva.PartidaTrazabilidadComercialId,empresa);
-        if (!MismaUbicacion(d,p)) throw new BusinessRuleException("La reserva no coincide con su partida física.");
+        if (!await MismaUbicacionAsync(d,p)) throw new BusinessRuleException("La reserva no coincide con su partida física.");
         var origen = movimiento ?? d.Id;
         var evento = new EventoCustodiaComercial(etapa,origen,reserva.Cantidad,DetalleReservaId:d.Id);
         if (!c.Aplicar(p.Identidad,evento)) return;
@@ -185,7 +184,7 @@ public sealed class PedidoTrazabilidadComercial(AppDbContext db, ITrazabilidadIn
         foreach (var e in filas)
         {
             var (p,c) = await BloquearAsync(e.PartidaTrazabilidadComercialId,empresa);
-            if (!MismaUbicacion(reserva,p)) throw new BusinessRuleException("Partida de reversión fuera de ubicación.");
+            if (!await MismaUbicacionAsync(reserva,p)) throw new BusinessRuleException("Partida de reversión fuera de ubicación.");
             var evento = new EventoCustodiaComercial(EtapaCustodiaComercial.Reversion,movimiento.Id,e.Cantidad,
                 DetalleSalidaOriginalId:original.Id);
             if (!c.Aplicar(p.Identidad,evento)) continue;

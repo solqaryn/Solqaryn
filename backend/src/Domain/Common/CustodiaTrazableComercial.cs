@@ -4,7 +4,7 @@ public readonly record struct IdentidadCustodiaComercial(int EmpresaId, int Vari
     int? UbicacionId, int? LoteId, int? SerieId);
 public enum EtapaCustodiaComercial { Entrada = 1, Reserva, Liberacion, Salida, Reversion, AnulacionEntrada, DevolucionProveedor, AnulacionDevolucionProveedor,
     DevolucionClienteApta, AnulacionDevolucionClienteApta,
-    DevolucionClienteCuarentena, AnulacionDevolucionClienteCuarentena }
+    DevolucionClienteCuarentena, AnulacionDevolucionClienteCuarentena, DespachoTransferencia, RecepcionTransferencia, CancelacionTransferencia }
 public readonly record struct EventoCustodiaComercial(EtapaCustodiaComercial Etapa, int DetalleOrigenId,
     int Cantidad, int? DetalleReservaId = null, int? DetalleSalidaOriginalId = null);
 
@@ -15,6 +15,7 @@ public sealed class CustodiaTrazableComercial
     private readonly List<EventoCustodiaComercial> _historial = [];
     private readonly Dictionary<(EtapaCustodiaComercial, int), EventoCustodiaComercial> _eventos = [];
     private readonly Dictionary<int, int> _reservas = [];
+    private int? _trasladoPendiente;
     private readonly Dictionary<int, int> _salidasReversibles = [];
     private readonly Dictionary<int, int> _devolucionesProveedorReversibles = [];
 
@@ -52,6 +53,21 @@ public sealed class CustodiaTrazableComercial
         }
         switch (evento.Etapa)
         {
+            case EtapaCustodiaComercial.DespachoTransferencia:
+                if (!Identidad.SerieId.HasValue || _trasladoPendiente.HasValue || Disponible != 1 ||
+                    evento.DetalleReservaId.HasValue || evento.DetalleSalidaOriginalId.HasValue)
+                    throw new InvalidOperationException("La unidad serializada no está disponible para transferir.");
+                _trasladoPendiente = evento.DetalleOrigenId;
+                Fisico -= 1;
+                break;
+            case EtapaCustodiaComercial.RecepcionTransferencia:
+            case EtapaCustodiaComercial.CancelacionTransferencia:
+                if (!Identidad.SerieId.HasValue || _trasladoPendiente != evento.DetalleOrigenId ||
+                    evento.DetalleReservaId.HasValue || evento.DetalleSalidaOriginalId.HasValue || Fisico != 0 || Reservado != 0)
+                    throw new InvalidOperationException("No existe el despacho exacto pendiente para esta unidad.");
+                _trasladoPendiente = null;
+                Fisico += 1;
+                break;
             case EtapaCustodiaComercial.Reserva:
                 if (evento.DetalleReservaId.HasValue || evento.DetalleSalidaOriginalId.HasValue || Disponible < evento.Cantidad)
                     throw new InvalidOperationException("No hay unidades trazables suficientes para reservar.");
