@@ -1,0 +1,71 @@
+name: QA - FUT01 diferimiento sandbox y protección activa
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fut01-diferido.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cierre:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance documental y candidato sin activar
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD^)" = d07cf0438b79127b88890b15a432ca1e4c323888
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- backend frontend
+          git diff --exit-code 63003d3426dc0f894c005c1eca7f01899cd6102d HEAD -- backend/src/API backend/src/Application backend/src/Infrastructure.Migrations backend/ops frontend backend/src/Infrastructure/Persistence/AppDbContext.cs
+          diff -u <(printf '%s\n' docs/evidencias/QA_FUT_01_ACTA_DIFERIDO_2026-12-29.md docs/evidencias/QA_FUT_01_AUDITORIA_2026-12-29.json docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md PROJECT_CONTEXT.md PROJECT_INDEX.md ARCHITECTURE.md CHANGELOG_AI.md .github/workflows/qa-fut01-diferido.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          if git grep -n -E 'PagoSandbox(Intencion|Evento)Repository|PagaditoSandbox(ReadGateway|WebhookVerifier)' -- backend/src/API backend/src/Application frontend; then exit 1; fi
+      - name: Conciliar artefacto exacto y pruebas únicas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162853998228 | jq -e '.run_id==52626547057 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18190450294 | jq -e '.digest=="sha256:49cc12ea3517134eddeb3a47996f58a6dd632674e2ab880893f6077bd18c9ed0" and .expired==false' >/dev/null
+          mkdir -p "$RUNNER_TEMP/fut01"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18190450294/zip > "$RUNNER_TEMP/fut01/contrato.zip"
+          echo "49cc12ea3517134eddeb3a47996f58a6dd632674e2ab880893f6077bd18c9ed0  $RUNNER_TEMP/fut01/contrato.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import os,pathlib,zipfile,json,xml.etree.ElementTree as E
+          z=zipfile.ZipFile(pathlib.Path(os.environ['RUNNER_TEMP'],'fut01','contrato.zip'))
+          names=[n for n in z.namelist() if n.endswith('.trx')]
+          assert len(names)==2,names
+          counts={}
+          for n in names:
+              root=E.fromstring(z.read(n)); c=root.find('.//{*}Counters').attrib
+              assert c['total']==c['passed']==c['executed'] and c['failed']=='0' and c['notExecuted']=='0',c
+              counts[pathlib.Path(n).name]=int(c['passed'])
+              if n.endswith('fut01-fisico.trx'):
+                  assert any('ContratoFisicoDescartable_AB_Idempotencia_CAS_EventoAtomico_SinPagosERP' in v.attrib['testName'] for v in root.findall('.//{*}UnitTestResult'))
+          assert counts=={'fut01-unit.trx':47,'fut01-fisico.trx':1},counts
+          a=json.loads(pathlib.Path('docs/evidencias/QA_FUT_01_AUDITORIA_2026-12-29.json').read_text())
+          assert a['estado']=='Diferido autorizado' and not a['certificado']
+          assert all(a['scope'][k]==0 for k in ['ddl_qa','compras','cargos_reales','pagos_erp','otros_entornos','cuentas_sandbox_creadas_por_asistente','dato_tarjeta_real'])
+          assert not a['scope']['deploy_fut01'] and not a['scope']['live_pasarela']
+          assert a['pruebas']['sha']=='d07cf0438b79127b88890b15a432ca1e4c323888' and a['pruebas']['unicas']==48 and a['pruebas']['concurrencia_reserva'] and a['pruebas']['concurrencia_evento']
+          assert a['continuidad']=={'certificados':61,'diferidos':9,'pendientes':13,'siguiente':'INT-06'}
+          assert not a['proveedor']['cuenta_acreditada'] and not a['proveedor']['credenciales_acreditadas']
+          print('QA_FUT01_HASH_TRX_DIFERIDO=PASS',counts)
+          PY
+      - name: Comprobar Render QA activo sin mover revisión ni DB
+        run: |
+          set -euo pipefail
+          d="$(mktemp -d)"; trap 'rm -rf "$d"' EXIT
+          base='https://solqaryn.onrender.com'
+          curl -fsS --retry 3 --retry-all-errors --retry-delay 3 --connect-timeout 10 --max-time 70 -D "$d/h" "$base/health" > "$d/health"
+          jq -e '.status=="ok"' "$d/health" >/dev/null
+          test "$(awk 'tolower($1)=="x-solqaryn-backend-commit:" {gsub(/\r/,"",$2); print $2}' "$d/h")" = 63003d3426dc0f894c005c1eca7f01899cd6102d
+          curl -fsS --retry 2 --retry-all-errors --retry-delay 3 --connect-timeout 10 --max-time 70 "$base/health/ready" | jq -e '.status=="ready" and .database=="connected"' >/dev/null
+          echo QA_FUT01_QA_ACTIVA_PRESERVADA=PASS sin_despliegue_fut01=YES

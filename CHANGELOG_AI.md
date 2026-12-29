@@ -1,3 +1,7 @@
+## QA FUT-01 — candidato sandbox aprobado en CI y diferimiento externo
+
+- [Acta FUT01](docs/evidencias/QA_FUT_01_ACTA_DIFERIDO_2026-12-29.md) y [auditoría](docs/evidencias/QA_FUT_01_AUDITORIA_2026-12-29.json): 47 unitarias + 1 MySQL A/B, 48 únicas, concurrencia, replay, cifrado, firma y consulta autenticada preparada. Candidato inactivo sin integración a rutas/DI ni DDL o despliegue QA activo. Pagadito exige alta legítima; falta acceso sandbox, contrato del proveedor, migración/backup y LIVE. Diferido autorizado, no certificado; matriz 61/83, nueve diferidos, siguiente INT-06 después del gate.
+
 ## QA FUT-01 — recuperación compilación de fixture de clave
 
 - Run 52626006646 no ejecutó pruebas: CS7036 en el fixture de constructor negativo tras incorporar identificador de versión de clave. Se actualiza exclusivamente el fixture al contrato de clave versionada, sin modificar lógica ni garantías. Reejecutar las pruebas causales de la revisión porque ninguna se ejecutó.

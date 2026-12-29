@@ -1,0 +1,67 @@
+{
+  "estado": "Diferido autorizado",
+  "certificado": false,
+  "scope": {
+    "rama": "qa",
+    "runtime_backend": "63003d3426dc0f894c005c1eca7f01899cd6102d",
+    "runtime_frontend": "cd1d33a42f837ac87b6b99d496f880c636ef91d5",
+    "render_deploy": "dep-dcq2icdg1s2s73et0s60",
+    "deploy_fut01": false,
+    "ddl_qa": 0,
+    "compras": 0,
+    "cargos_reales": 0,
+    "pagos_erp": 0,
+    "otros_entornos": 0,
+    "live_pasarela": false,
+    "cuentas_sandbox_creadas_por_asistente": 0,
+    "dato_tarjeta_real": 0
+  },
+  "pruebas": {
+    "run": 52626547057,
+    "job": 162853998228,
+    "sha": "d07cf0438b79127b88890b15a432ca1e4c323888",
+    "artifact": 18190450294,
+    "digest": "sha256:49cc12ea3517134eddeb3a47996f58a6dd632674e2ab880893f6077bd18c9ed0",
+    "unitarias": 47,
+    "mysql": 1,
+    "unicas": 48,
+    "fallos": 0,
+    "omitidas": 0,
+    "advertencias": 0,
+    "empresas": 2,
+    "tablas_candidatas": 4,
+    "concurrencia_reserva": true,
+    "concurrencia_evento": true,
+    "limpieza_descartable": true,
+    "inicial": {
+      "run": 52623718689,
+      "passed": 41
+    },
+    "fisico_recuperado": {
+      "run": 52625312193,
+      "passed": 1
+    }
+  },
+  "proveedor": {
+    "sandbox_oficial": "https://sandbox.pagadito.com/",
+    "cuenta_acreditada": false,
+    "credenciales_acreditadas": false,
+    "wsdl_retorno_acreditado": false,
+    "reembolso_real_sandbox": false,
+    "moneda_candidata": "USD",
+    "fx_implicito": false
+  },
+  "pendientes": [
+    "cuenta oficial gratuita y credencial QA",
+    "WSDL/redirect/token/firma reales",
+    "acceso QA para respaldo/restauración y migración",
+    "API/UI/RBAC, operación LIVE A/B y reembolso sandbox",
+    "retirar fixtures/secretos tras LIVE"
+  ],
+  "continuidad": {
+    "certificados": 61,
+    "diferidos": 9,
+    "pendientes": 13,
+    "siguiente": "INT-06"
+  }
+}
