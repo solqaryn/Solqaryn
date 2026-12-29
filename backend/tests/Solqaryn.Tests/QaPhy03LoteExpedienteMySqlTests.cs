@@ -146,8 +146,8 @@ public sealed class QaPhy03LoteExpedienteMySqlTests
                 await Assert.ThrowsAsync<MySqlException>(()=>verify.Database.ExecuteSqlInterpolatedAsync($"UPDATE LotesExpedienteEvidencias SET FechaRegistroUtc=UTC_TIMESTAMP(6) WHERE EmpresaId={a.Empresa} AND Id={u.Id}"));
                 await Assert.ThrowsAsync<MySqlException>(()=>verify.Database.ExecuteSqlInterpolatedAsync($"UPDATE LotesExpedienteEvidencias SET LoteId={a.LoteHermano!.Value} WHERE EmpresaId={a.Empresa} AND Id={u.Id}"));
                 await Assert.ThrowsAsync<MySqlException>(()=>verify.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM LotesExpedienteEvidencias WHERE EmpresaId={a.Empresa} AND Id={inmediata.Id}"));
-                var contrato=TenantBackupContract.Cargar();Assert.Equal(205,contrato.Tablas);
-                var consulta=Assert.Single(contrato.Preparar(contrato.EsquemaEsperado(),contrato.MigracionBase).Where(x=>x.Tabla=="LotesExpedienteEvidencias"));
+                var consultas=await QaPhy11BackupPhysicalContract.VerificarAsync(verify);
+                var consulta=Assert.Single(consultas.Where(x=>x.Tabla=="LotesExpedienteEvidencias"));
                 Assert.Equal("expediente-lote",consulta.Adjuntos);Assert.DoesNotContain("ResponsableUsuarioId",consulta.Columnas);Assert.Contains("t.EmpresaId=@empresa",consulta.Sql);
             }
             Assert.Equal(beforeA,await Snap(a));Assert.Equal(beforeB,await Snap(b));

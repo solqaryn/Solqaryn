@@ -121,18 +121,7 @@ public sealed class QaPhy02GaleriaMySqlTests
             Assert.False(await Gallery(a,ua,(p,r,t)=>r.IntentarGuardarAsync(t,new RegistroGaleriaEstado{EmpresaId=a,Clave=clave,Version=newVersion,ImagenesJson="[]"},version,1,0,default)));
             await Assert.ThrowsAsync<MySqlException>(()=>verify.Database.ExecuteSqlInterpolatedAsync($"UPDATE CajasGalerias SET Version={newVersion} WHERE EmpresaId={a} AND CajaId={ca.Id}"));
             await Assert.ThrowsAsync<MySqlException>(()=>verify.Database.ExecuteSqlInterpolatedAsync($"UPDATE CajasGalerias SET CajaId={ca2.Id} WHERE EmpresaId={a} AND CajaId={ca.Id}"));
-            var all=await verify.Database.SqlQueryRaw<string>("SELECT CONCAT(TABLE_NAME,':',COLUMN_NAME) AS Value FROM information_schema.columns WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME<>'__EFMigrationsHistory'").ToListAsync();
-            var physical=all.GroupBy(x=>x.Split(':')[0],StringComparer.Ordinal).ToDictionary(g=>g.Key,g=>(IReadOnlyList<string>)g.Select(x=>x.Split(':')[1]).ToArray(),StringComparer.Ordinal);
-            var contract=TenantBackupContract.Cargar();
-            // La tabla de migraciones está inventariada como excluida cuando aparece en el contrato.
-            if(contract.EsquemaEsperado().ContainsKey("__EFMigrationsHistory"))
-            {
-                var cols=await verify.Database.SqlQueryRaw<string>("SELECT COLUMN_NAME AS Value FROM information_schema.columns WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='__EFMigrationsHistory'").ToListAsync();
-                physical.Add("__EFMigrationsHistory",cols);
-            }
-            var migrations=await verify.Database.GetAppliedMigrationsAsync();
-            var consultas=contract.Preparar(physical,migrations.Last());
-            Assert.Equal(205,contract.Tablas);
+            var consultas=await QaPhy11BackupPhysicalContract.VerificarAsync(verify);
             var gal=Assert.Single(consultas.Where(q=>q.Tabla=="CajasGalerias"));
             Assert.Equal("galeria-caja",gal.Adjuntos);Assert.Equal(new[]{"CajaId","EmpresaId"},gal.Columnas);
             Assert.DoesNotContain("ImagenesJson",gal.Sql);
