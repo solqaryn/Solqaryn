@@ -2,7 +2,7 @@ name: QA - PHY10 integración Caja y Activos
 on:
   push:
     branches: [qa]
-    paths: ['.github/workflows/qa-phy10-validacion.yml']
+    paths: ['.github/workflows/qa-phy10-validacion.yml', 'docs/adr/QA_PHY10_HISTORIAL_CAJA_ACTIVOS.md']
 permissions:
   contents: read
 jobs:
@@ -31,7 +31,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/qa
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          git diff --check HEAD^ HEAD
+          git diff --check 9c3c51887df07b33064d2ee0656540b963bbee6d HEAD
           node scripts/verify-project-scope.mjs
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
@@ -79,7 +79,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/qa
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          git diff --check HEAD^ HEAD
+          git diff --check 9c3c51887df07b33064d2ee0656540b963bbee6d HEAD
           node scripts/verify-project-scope.mjs
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -114,7 +114,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/qa
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          git diff --check HEAD^ HEAD
+          git diff --check 9c3c51887df07b33064d2ee0656540b963bbee6d HEAD
           node scripts/verify-project-scope.mjs
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
