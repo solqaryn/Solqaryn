@@ -26,11 +26,11 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 3af3c9c0f9f94137a04b7ae5cc4b7cdb722d5ebc
+          test "$(git rev-parse HEAD^)" = 611481c730372c5ade1230671ae618c8d06fce1b
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           diff -u <(printf '%s\n' .github/workflows/qa-phy05-live.yml .github/qa/qa-phy05/qa-phy05-live.cjs | sort) <(git diff --name-only HEAD^ HEAD | sort)
-          test "$(git hash-object .github/qa/qa-phy05/qa-phy05-live.cjs)" = 68a63bb88f111fdae51b269ebba921e015d935ff
+          test "$(git hash-object .github/qa/qa-phy05/qa-phy05-live.cjs)" = ad8914d8993c4849ae4a77483d9d3cdd38f4d4df
           node --check .github/qa/qa-phy05/qa-phy05-live.cjs
           gh api repos/solqaryn/Solqaryn/actions/runs/52465297716 | jq -e '.head_sha=="ffb8fc32ecd9a660e989e3741b1bfa3531be6b98" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/162303706820 | jq -e '.run_id==52465297716 and .conclusion=="success"' >/dev/null
@@ -62,7 +62,7 @@ jobs:
         run: |
           set -euo pipefail
           NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 15m node ../.github/qa/qa-phy05/qa-phy05-live.cjs
-          jq -e '.preflight and .postflight and .auth==3 and .purchases==2 and .assets==2 and .negative>=15 and .documents==2 and .galleries==2 and .visual==6 and .stockUnchanged' "$PHY05_EVIDENCE/result.json"
+          jq -e '.preflight and .postflight and .auth==3 and .purchases==2 and .assets==2 and .negative>=15 and .documents==2 and .galleries==2 and .visual==20 and .stockUnchanged' "$PHY05_EVIDENCE/result.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

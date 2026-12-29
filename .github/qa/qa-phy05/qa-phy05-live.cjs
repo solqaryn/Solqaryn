@@ -74,7 +74,7 @@ const hash=b=>createHash('sha256').update(b).digest('hex');
 const base=t=>'/api/empresas/'+t.empresa+'/activos-fijos';
 const fp=(t,a,kind)=>'/api/activos-fijos/'+a.id+'/'+kind+'/empresas/'+t.empresa;
 async function acquire(a){
- const t=a.t;const code='PHY05-EFECTIVO-'+t.empresa;
+ const t=a.t;const code='PHY05_EFECTIVO_'+t.empresa;
  const metodo=await post(a,'/api/metodos-pago',{codigo:code,nombre:'Efectivo sintético QA PHY05',tipo:'Efectivo',activo:true,orden:0,requiereReferencia:false,requiereBanco:false,permiteCambio:true});need(metodo.codigo===code,'LOCAL_METHOD');
  const c=await post(a,'/api/compras',{proveedorId:t.proveedor,proveedorNombre:mark+' PROVEEDOR '+(a.k==='companyA'?'A':'B'),documentoReferencia:'QA-PHY05-'+t.empresa,metodoPago:code,estadoPago:'Pendiente',descuento:0,impuesto:0,notas:mark,detalles:[{productoId:t.producto,productoVarianteId:t.variante,almacenId:t['1'].almacen,ubicacionAlmacenId:t['1'].ubicacion,cantidad:1,costoUnitario:200}]});need(pos(c.id),'PURCHASE_DRAFT');purchaseIds.add(c.id);
  const cn=await post(a,'/api/compras/'+c.id+'/confirmar',{});need(cn.id===c.id&&cn.estado==='Confirmada'&&cn.estadoPago==='Pendiente','PURCHASE_CONFIRMED');result.purchases++;return cn;
@@ -125,7 +125,7 @@ async function ui(a,w){const p=a.p;await p.setViewportSize({width:w,height:900})
  const x=await create(a,b,ca,cb);step('ASSET_ORIGIN_TENANT_SECURITY');await deny(reader,'POST',base(a.t)+'/tipos',{codigo:'READER',nombre:'Reader',clase:1,exigeSerie:true,exigePlaca:true,version:0});
  await privateMedia(a,b,reader,x.a,x.b);await privateMedia(b,a,null,x.b,x.a);step('R2_PRIVATE_A_B');
  need(await snapshot(a)===sa&&await snapshot(b)===sb,'STOCK_UNCHANGED');result.stockUnchanged=true;
- await ui(a,320);await ui(a,390);await ui(b,1280);await ui(reader,390);step('RESPONSIVE_READER');
+ await ui(a,320);for(const w of [360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560]){await a.p.setViewportSize({width:w,height:900});await a.p.getByText('AF-01',{exact:true}).waitFor();await capturar(a.p,'companyA-'+w,w);}await ui(b,1280);await ui(reader,390);step('RESPONSIVE_READER');
  await health();result.postflight=true;step('PASS');}
  catch(e){console.log('QA_PHY05_FAILURE '+checkpoint+' '+stage(e));process.exitCode=1;}
  finally{if(browser)await browser.close();writeFileSync(out+'/result.json',JSON.stringify(result,null,2));}
