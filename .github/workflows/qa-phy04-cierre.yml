@@ -1,0 +1,90 @@
+name: QA - PHY04 cierre documental y conciliación exacta
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy04-cierre.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cierre:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Alcance y conciliación de evidencia
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 1eb88a84357489111d5c73960469ba498959f2c6
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-phy04-cierre.yml docs/evidencias/QA_PHY_04_ACTA_CIERRE_2026-12-29.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code 95b556bf876474a05e04635bb83a0ed5ad7cbfe5 HEAD -- backend/
+          git diff --exit-code a2b345dd60a1f0582e58179eab60dcaf2ca15abe HEAD -- frontend/
+          gh api repos/solqaryn/Solqaryn/actions/runs/52446711348 | jq -e '.head_sha=="dd9bccde2c91b20aa916ca2890955362e4f7acd1" and .head_branch=="qa"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162242597391 | jq -e '.run_id==52446711348 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52446898515 | jq -e '.head_sha=="c438ac4947a6f5eea3d40abc4beb4d0e37504a9e" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52447599284 | jq -e '.head_sha=="a2b345dd60a1f0582e58179eab60dcaf2ca15abe" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52450173468 | jq -e '.head_sha=="ec9a3050eb7ca384ef943576dda29074205db53a" and .head_branch=="qa" and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52452855351 | jq -e '.head_sha=="c42fe8e48557848870d1d2fe4289b620fb2c83e5" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162262939363 | jq -e '.run_id==52452855351 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52451584485 | jq -e '.head_sha=="b692c44d3b4bc4a9aa6bca9c1be4844ab03fe2e5" and .head_branch=="qa" and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52456097276 | jq -e '.head_sha=="95b556bf876474a05e04635bb83a0ed5ad7cbfe5" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162273563683 | jq -e '.run_id==52456097276 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52453736962 | jq -e '.head_sha=="f260b3581f4a5b73df8dec6ff30e591032d9ce3d" and .head_branch=="qa" and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52459594142 | jq -e '.head_sha=="1eb88a84357489111d5c73960469ba498959f2c6" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162284996910 | jq -e '.run_id==52459594142 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18115202985/zip > "$RUNNER_TEMP/phy04-prior.zip"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18116427226/zip > "$RUNNER_TEMP/phy04-private.zip"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18118005031/zip > "$RUNNER_TEMP/phy04-transfer.zip"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18119592986/zip > "$RUNNER_TEMP/phy04-live.zip"
+          printf '%s  %s\n' ff1dfdc731ec22a0a03a1b18d18bbebac77709cb2055a379dcb7e816b5a42c02 "$RUNNER_TEMP/phy04-prior.zip" 6919957d1f5ecd18cb3277b03407a25042031e81e8ddd6b6cd9c201bda133b3e "$RUNNER_TEMP/phy04-private.zip" 74eb1c4954e0d1b9e46ef6eb11e601b575b945c27b9fed216ea8182142c77f5e "$RUNNER_TEMP/phy04-transfer.zip" 86df0204deb3573899f401988c74e0451c49ee873f136876c14cd0331c9a62bf "$RUNNER_TEMP/phy04-live.zip" | sha256sum -c
+          python3 - <<'PY'
+          import os,pathlib,zipfile,json,struct
+          base=pathlib.Path(os.environ['RUNNER_TEMP'])
+          with zipfile.ZipFile(base/'phy04-prior.zip') as z:
+            assert z.testzip() is None
+            d=json.loads(z.read('result.json'))
+            assert d['preflight'] and d['auth']==3 and d['receipts']==2 and d['events']==3 and d['negative']>=9 and not d['objects']
+          with zipfile.ZipFile(base/'phy04-private.zip') as z:
+            assert z.testzip() is None
+            prior=json.loads(z.read('result.json'))
+            assert prior['backend']==prior['frontend']=='a2b345dd60a1f0582e58179eab60dcaf2ca15abe'
+            assert prior['auth']==3 and prior['receipts']==2 and prior['events']==3 and prior['negative']==7 and prior['unchanged'] and prior['retired'] and prior['visual']==3 and len(prior['objects'])==2
+            for n,w in [('A-mobile.png',320),('B-desktop.png',1280),('reader-desktop.png',1280)]:
+              b=z.read(n);assert b[:8]==b'\x89PNG\r\n\x1a\n' and struct.unpack('>I',b[16:20])[0]==w
+          with zipfile.ZipFile(base/'phy04-transfer.zip') as z:
+            assert z.testzip() is None
+            tr=json.loads(z.read('result.json'))
+            assert tr['backend']=='c42fe8e48557848870d1d2fe4289b620fb2c83e5' and tr['frontend']==prior['frontend']
+            assert tr['transfer'] and tr['unchanged'] and tr['retired'] and not tr['sale']
+            assert tr['negative']==5 and tr['visual']==1 and tr['priorObjects']==prior['objects'] and len(tr['objects'])==2
+            b=z.read('A-transferencia.png');assert b[:8]==b'\x89PNG\r\n\x1a\n' and struct.unpack('>I',b[16:20])[0]==1280
+          with zipfile.ZipFile(base/'phy04-live.zip') as z:
+            assert z.testzip() is None
+            d=json.loads(z.read('result.json'))
+            assert d['backend']=='fbfaea72ba060cd3064ea9f73577cb35f86a41db' and d['frontend']=='a2b345dd60a1f0582e58179eab60dcaf2ca15abe'
+            assert all(d[k] for k in ('preflight','postflight','transfer','sale','return','cancel','evidenceStockUnchanged','bUnchanged'))
+            assert (d['auth'],d['receipts'],d['events'])==(3,2,3) and d['negative']>=7 and d['visual']>=1
+            combined=prior['objects']+tr['objects']+d['objects']
+            assert len(combined)==6 and len({o['id'] for o in combined})==6
+            assert {o['mime'] for o in combined}=={'image/png','application/pdf'} and {o['empresa'] for o in combined}=={250,251,252}
+            b=z.read('A-transferencia.png');assert b[:8]==b'\x89PNG\r\n\x1a\n' and struct.unpack('>I',b[16:20])[0]==1280
+          PY
+          echo QA_PHY04_EVIDENCE_RECONCILED=PASS
+      - name: Revisión publicada QA sin escritura
+        run: |
+          set -euo pipefail
+          curl -fsS --max-time 65 --retry 2 --retry-delay 3 https://solqaryn.onrender.com/health/ready > "$RUNNER_TEMP/phy04-health.json"
+          jq -e '.status=="ready" and .database=="connected"' "$RUNNER_TEMP/phy04-health.json"
+          curl -fsS --max-time 65 --retry 2 --retry-delay 3 -D "$RUNNER_TEMP/phy04-headers" https://solqarynqa-nu.vercel.app/api/health >/dev/null
+          tr -d '\r' < "$RUNNER_TEMP/phy04-headers" | grep -iFx 'x-solqaryn-backend-commit: fbfaea72ba060cd3064ea9f73577cb35f86a41db'
+          tr -d '\r' < "$RUNNER_TEMP/phy04-headers" | grep -iFx 'x-solqaryn-frontend-commit: a2b345dd60a1f0582e58179eab60dcaf2ca15abe'
+          test "$(curl --max-time 45 -sS -o /dev/null -w '%{http_code}' https://solqarynqapublica.vercel.app/inventario/trazabilidad/1)" = 404
+          echo QA_PHY04_RUNTIME_MATCH=PASS
