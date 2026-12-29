@@ -1,0 +1,71 @@
+name: QA - PHY03 reanudar recepción sin duplicar documento
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy03-live-detail.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-phy03-live
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance exacto QA y evidencia dirigida
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 373089ac366f42dc75d4d310024ffd2ada4844ac
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-phy03/qa-phy03-live-detail.cjs .github/workflows/qa-phy03-live-detail.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git hash-object .github/qa/qa-phy03/qa-phy03-live-detail.cjs)" = 1ae208c901feaff7d4e5f42a644c98b45f641303
+          node --check .github/qa/qa-phy03/qa-phy03-live-detail.cjs
+          gh api repos/solqaryn/Solqaryn/actions/runs/52440244527 | jq -e '.head_sha=="373089ac366f42dc75d4d310024ffd2ada4844ac" and .head_branch=="qa" and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162221250980 | jq -e '.run_id==52440244527 and .conclusion=="failure" and any(.steps[]; .name=="Alcance exacto QA y evidencia dirigida" and .conclusion=="success") and any(.steps[]; .name=="Expediente, recepciones reales A/B, seguridad y conservación" and .conclusion=="failure")' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18111655334/zip > "$RUNNER_TEMP/phy03-live-auth.zip"
+          printf '%s  %s\n' 41aba068079782bda1fdf508378875d39d792117fcdaa034e39ecbef0772bd08 "$RUNNER_TEMP/phy03-live-auth.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/phy03-live-auth.zip" result.json | jq -e '.preflight and .auth==3 and .receipts==0 and .events==0 and (.objects|length)==0'
+          echo QA_PHY03_PRIOR_EVIDENCE=PASS
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium sin recompilar
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.19.0
+          hash -r
+          npm ci
+          bash ../.github/qa/install-chromium.sh
+      - name: Expediente, recepciones reales A/B, seguridad y conservación
+        working-directory: frontend
+        env:
+          QA_PHY03_EPHEMERAL: ${{ secrets.SOLQARYN_QA_PHY03_LIVE_M_EPHEMERAL }}
+          PHY03_BACKEND_SHA: 786e43fb29b42b48d294f4a3345953d2ae39816b
+          PHY03_FRONTEND_SHA: 786e43fb29b42b48d294f4a3345953d2ae39816b
+          PHY03_EVIDENCE: ${{ runner.temp }}/phy03-live
+        run: |
+          set -euo pipefail
+          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 10m node ../.github/qa/qa-phy03/qa-phy03-live-detail.cjs
+          jq -e '.preflight and .postflight and .auth==3 and .receipts==2 and .events==3 and .negative>=10 and .unchanged and .retired and .reversed and .visual==3 and (.objects|length)==2' "$PHY03_EVIDENCE/result.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-phy03-live-detail-sin-pii
+          path: ${{ runner.temp }}/phy03-live/
+          if-no-files-found: warn
+          retention-days: 14
