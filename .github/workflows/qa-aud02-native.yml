@@ -25,13 +25,27 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/qa
-          test "$(git rev-parse HEAD^)" = b459dd7d6e0cee6d35a7da7eb2d7b09641aedf99
+          test "$(git rev-parse HEAD^)" = 7f5c697d027466d63b6dc01abe0528bfef151192
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           diff -u <(printf '%s\n' .github/workflows/qa-aud02-native.yml .github/workflows/qa-aud02-residual.yml CHANGELOG_AI.md frontend/e2e/qa-aud02-residual.qa.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
           gh api repos/solqaryn/Solqaryn/actions/jobs/162883489725 | jq -e '.run_id==52635307551 and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/162889304539 | jq -e '.run_id==52637045953 and .conclusion=="failure"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/162891895928 | jq -e '.run_id==52637843172 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18194666783/zip > "$RUNNER_TEMP/aud02-native-recovery.zip"
+          echo "89c402897ffd863f5813d6d2fb2d3ca8d26205ba45945684bb8c31a573d7dd3b  $RUNNER_TEMP/aud02-native-recovery.zip" | sha256sum -c -
+          python3 - "$RUNNER_TEMP/aud02-native-recovery.zip" <<'PY'
+          import json,sys,zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              proofs=[json.loads(z.read(p)) for p in z.namelist() if p.endswith('-zoom.json')]
+              assert len(proofs)==2
+              for x in proofs: assert x['after']['dpr']==2*x['before']['dpr'] and x['after']['w']*2==x['before']['w'] and x['before']['outerW']==x['after']['outerW']
+              for p in z.namelist():
+                  if p.endswith('error-context.md'):
+                      for line in z.read(p).decode().splitlines():
+                          if 'Consulta no confirmada' in line or 'verificar las políticas' in line: print('AUD02_PREVIOUS_MODAL:',line.strip()[:220])
+              print('AUD02_NATIVE_ZOOM_PREVIOUS=2')
+          PY
           git diff --exit-code HEAD^ HEAD -- backend frontend/src
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -69,7 +83,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: qa-aud02-native-recovery
+          name: qa-aud02-native-keyboard-recovery
           path: |
             frontend/test-results/aud02-native
             frontend/test-results/aud02-native-junit.xml

@@ -1,3 +1,7 @@
+## QA AUD-02 — recuperar catálogos y navegación tras zoom nativo
+
+- Corridas 52638995394 y 52638995343: 144 geometrías nuevas (roles, lote y serie), más 48 de activos preservadas; zoom nativo 200% acreditado dos veces por DPR 1→2 y ancho 1280→640 con ventana física constante. Los seis catálogos se bloquearon fuera del viewport por el overlay de alerta de la tarjeta de políticas, cuyo DTO sintético incompleto provocaba Consulta no confirmada; el primer modal de Roles fue confundido con la alerta inmediata. Responder sólo lecturas sintéticas con las cuatro políticas del contrato, iniciar fallo dirigido tras carga inicial, identificar modal de negocio sin alertas. Reintentar seis catálogos y dos recorridos incompletos de teclado sin repetir 192 geometrías aprobadas. Preservar ZIPs exactos, sin tocar producto ni datos.
+
 ## QA AUD-02 — recuperación de arneses y accesos a catálogos
 
 - Geometría original 52637045953: Activos Fijos 1 caso y 48 combinaciones aprobadas; seis entradas a catálogos quedaron fuera del viewport, tres casos no acreditaron el foco por modalidad programática. El runner de zoom 52637843172 falló al referenciar una variable Node dentro del contexto navegador; no hubo acreditación. Se conserva el resultado verde mediante ZIP exacto, se reintentan sólo nueve casos incompletos más dos de zoom, con desplazamiento normal comprobado, Tab real, límites de espera y diagnóstico de geometría. No se modifican tolerancias ni productos; certificación pendiente.

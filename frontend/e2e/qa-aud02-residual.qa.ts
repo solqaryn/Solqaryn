@@ -43,11 +43,16 @@ async function entorno(page:Page,global:boolean,fixture:Fixture){
   if(path==='/empresa-configuracion/plataforma/capacidades')return route.fulfill({json:ok({ver:true,editar:true,crear:true,activar:true,desactivar:true})});
   if(path==='/empresa-configuracion/publica'||path==='/empresa-configuracion')return route.fulfill({json:ok(publica)});
   if(path==='/tema-visual'||path===`/tenant-context/${empresa}/tema`)return route.fulfill({json:ok(colores)});
+  if(path==='/seguridad/politicas-intentos/plataforma'){
+    const valores={umbral:5,ventanaSegundos:300,bloqueoBaseSegundos:60,bloqueoMaximoSegundos:600};
+    return route.fulfill({json:ok(['Login','SolicitudRecuperacion','ComprobanteRecuperacion','VerificacionContacto'].map(proposito=>({proposito,valores,limitesPlataforma:valores,revisionGlobal:1,revisionEmpresa:null,heredada:false,ajustadaPorLimites:false,actualizadaUtc:'2026-12-29T00:00:00Z'})))});
+  }
   if(path==='/automatizaciones/configuracion')return route.fulfill({json:ok({diasBorradorVentaAlerta:2,diasBorradorCompraAlerta:7,diasCargaPendienteAlerta:7,diasMovimientoFinancieroPendienteAlerta:7,limiteSugerencias:20,limiteAutocompletado:10,mostrarRecordatoriosDashboard:true,versionReglas:'M12.1',revision:'a1'})});
   if(path===`/tenant-context/${empresa}`)return route.fulfill({json:ok({usuarioId:2,empresaId:empresa,rolId:1,rolNombre:'Administrador',esAdministrador:true,esRevisionPlataforma:false})});
   if(path===`/tenant-context/${empresa}/identidad`)return route.fulfill({json:ok({empresaId:empresa,nombre:'Empresa QA'})});
   if(path===`/permisos/mis-permisos/empresa/${empresa}`)return route.fulfill({json:ok({rol:'Administrador',esAdministrador:true,permisos:['Configuracion:Ver','ActivosFijos:Ver','MovimientosInventario:Ver','Compras:Ver','Ventas:Ver']})});
   if(path===`/empresa-configuracion/tenant/${empresa}`)return route.fulfill({json:ok({empresaId:empresa,version:1,nombre:'Empresa QA',moneda:'HNL',zonaHoraria:'America/Tegucigalpa',impuestosJson:'{}',emisionJson:'{}',correoConfigurado:false,plantillasCorreo:[],identidadVisual:{tema:colores}})});
+  if(path.startsWith('/geografia/') && !path.endsWith('/resumen'))return route.fulfill({json:ok(pag([]))});
   return route.fulfill({json:ok({})});
  });
  return ()=>expect(forbidden,'ninguna escritura real o simulada de negocio').toBe(0);
@@ -99,7 +104,7 @@ async function afterError(page:Page,target:Locator){
  await Promise.race([target.waitFor({state:'visible',timeout:15000}),page.locator('app-alert-dialog').waitFor({state:'visible',timeout:15000})]);
  await notify(page);await expect(target).toBeVisible();
 }
-async function modal(page:Page){const d=page.locator('mat-dialog-container').last();await expect(d).toBeVisible();const id=await d.getAttribute('id');if(!id)throw Error('modal sin identidad');return page.locator('#'+id);}
+async function modal(page:Page){const d=page.locator('mat-dialog-container:not(:has(app-alert-dialog))').last();await expect(d).toBeVisible();const id=await d.getAttribute('id');if(!id)throw Error('modal sin identidad');return page.locator('#'+id);}
 async function keyboard(scope:Locator,target:Locator){
  // Tab, not programmatic focus: preserve the browser's keyboard input modality.
  await tabTo(scope.page(),target);
@@ -109,6 +114,8 @@ async function abrirCatalogoVisible(page:Page,target:Locator){
  await expect(target).toBeEnabled();
  // Wait for router focus management before the user's scroll and click.
  await expect(page.locator('#main-content')).toBeFocused();
+ await expect(page.getByRole('heading',{name:'Verificación de contactos',exact:true})).toBeVisible();
+ await expect(page.locator('app-alert-dialog')).toHaveCount(0);
  await target.evaluate(x=>x.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
  const probe=await target.evaluate(x=>{
   const r=x.getBoundingClientRect(),scrolls=[];let p=x.parentElement;
@@ -151,10 +158,10 @@ const catalogos=[
  {id:'fx',button:'Tipos de cambio',path:'/geografia/tipos-cambio/plataforma',retry:'Actualizar tasas',empty:'Sin tasas registradas.'}
 ];
 for(const c of catalogos)test(`AUD02 catálogo ${c.id}: carga, error y vacío en 16 anchos`,async({page},info)=>{
- test.setTimeout(180000);let mode:'hold'|'empty'='hold';const wait=espera(),metrics:Metric[]=[];
+ test.setTimeout(180000);let mode:'hold'|'empty'='empty';const wait=espera(),metrics:Metric[]=[];
  const finish=await entorno(page,true,async path=>{if(path===c.path){if(mode==='hold'){await wait.pending;return fail;}return success(pag([]));}return null;});
  try{
-  await page.goto('/plataforma/configuracion');await abrirCatalogoVisible(page,page.getByRole('button',{name:c.button,exact:true}));const d=await modal(page);
+  await page.goto('/plataforma/configuracion');await expect(page.getByRole('heading',{name:'Verificación de contactos',exact:true})).toBeVisible();mode='hold';await abrirCatalogoVisible(page,page.getByRole('button',{name:c.button,exact:true}));const d=await modal(page);
   await expect(d.getByText('Procesando…',{exact:true})).toBeVisible();await geometry(page,d,c.id+'-carga',metrics,info);
   wait.release();await afterError(page,d.getByRole('alert').first());
   await geometry(page,d,c.id+'-error',metrics,info);
@@ -164,7 +171,7 @@ for(const c of catalogos)test(`AUD02 catálogo ${c.id}: carga, error y vacío en
 });
 
 test('AUD02 búsqueda geográfica: carga, error y ausencia confirmada',async({page},info)=>{
- test.setTimeout(180000);let mode:'hold'|'empty'='hold';const wait=espera(),metrics:Metric[]=[];
+ test.setTimeout(180000);let mode:'hold'|'empty'='empty';const wait=espera(),metrics:Metric[]=[];
  const finish=await entorno(page,true,async path=>{
   if(path==='/geografia/plataforma/paises')return success(pag([]));
   if(path==='/geografia/plataforma/fuentes'){if(mode==='hold'){await wait.pending;return fail;}return success(pag([]));}
@@ -172,7 +179,7 @@ test('AUD02 búsqueda geográfica: carga, error y ausencia confirmada',async({pa
  });
  try{
   await page.goto('/plataforma/configuracion');await abrirCatalogoVisible(page,page.getByRole('button',{name:'Abrir catálogo geográfico',exact:true}));const d=await modal(page);
-  await d.getByRole('button',{name:'Crear registro geográfico',exact:true}).click();
+  mode='hold';await d.getByRole('button',{name:'Crear registro geográfico',exact:true}).click();
   await expect(d.getByText('Consultando referencias…',{exact:true})).toBeVisible();await geometry(page,d,'geo-carga',metrics,info);
   wait.release();await afterError(page,d.getByText('No se pudo consultar la referencia. Reintenta la búsqueda.',{exact:true}));
   await geometry(page,d,'geo-error',metrics,info);
@@ -275,7 +282,7 @@ test('AUD02 native zoom 200: roles, reintento y retorno de foco',async({page},in
  await page.keyboard.press('Enter');await expect(d).toBeHidden();await expect(trigger).toBeFocused();finish();
 });
 test('AUD02 native zoom 200: editor geográfico largo, búsqueda y cancelación',async({page},info)=>{
- test.setTimeout(180000);let error=true;
+ test.setTimeout(180000);let error=false;
  const finish=await entorno(page,true,async path=>{
   if(path==='/geografia/plataforma/paises')return success(pag([]));
   if(path==='/geografia/plataforma/fuentes')return error?fail:success(pag([]));
@@ -283,10 +290,10 @@ test('AUD02 native zoom 200: editor geográfico largo, búsqueda y cancelación'
  });
  await page.goto('/plataforma/configuracion');
  const trigger=page.getByRole('button',{name:'Abrir catálogo geográfico',exact:true});
- await expect(trigger).toBeEnabled();await nativeZoom(page,5,info,'editor-geo');
+ await expect(trigger).toBeEnabled();await expect(page.getByRole('heading',{name:'Verificación de contactos',exact:true})).toBeVisible();await expect(page.locator('app-alert-dialog')).toHaveCount(0);await nativeZoom(page,5,info,'editor-geo');
  await tabTo(page,trigger);await page.keyboard.press('Enter');const d=await modal(page);
  const crear=d.getByRole('button',{name:'Crear registro geográfico',exact:true});
- await tabTo(page,crear);await page.keyboard.press('Enter');
+ await tabTo(page,crear);error=true;await page.keyboard.press('Enter');
  const editor=d.getByRole('region',{name:'Editor de catálogo geográfico'});
  await expect(editor).toBeVisible();
  await afterError(page,d.getByText('No se pudo consultar la referencia. Reintenta la búsqueda.',{exact:true}));
