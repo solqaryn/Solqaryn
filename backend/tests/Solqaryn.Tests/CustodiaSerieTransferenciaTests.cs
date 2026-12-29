@@ -1,4 +1,6 @@
 using Solqaryn.Domain.Common;
+using Solqaryn.Domain.Entities;
+using Solqaryn.Domain.Enums;
 using Xunit;
 
 namespace Solqaryn.Tests;
@@ -23,6 +25,14 @@ public sealed class CustodiaSerieTransferenciaTests
         Assert.True(c.Aplicar(identidad,new(EtapaCustodiaComercial.DevolucionClienteApta,14,1,DetalleSalidaOriginalId:13)));
         Assert.Equal(1,c.Disponible);
         Assert.Equal(identidad,c.Identidad);Assert.Equal(10,c.Historial[0].DetalleOrigenId);
+    }
+    [Fact]
+    public void BajaNoInterrumpeCustodiaNiReserva()
+    {
+        var s = new SerieInventario { ProductoVarianteId = 1 };s.ConfigurarIdentidad("SINTETICA-QA");
+        s.Reservar();Assert.Throws<InvalidOperationException>(()=>s.DarDeBaja());
+        s.LiberarReserva();s.MarcarEnTransito();Assert.Throws<InvalidOperationException>(()=>s.DarDeBaja());
+        Assert.Equal(EstadoSerieInventario.EnTransito,s.Estado);s.RecibirDeTransito();Assert.Equal(EstadoSerieInventario.Disponible,s.Estado);
     }
     [Fact]
     public void Cancelacion_Exacta_NoDuplicada()

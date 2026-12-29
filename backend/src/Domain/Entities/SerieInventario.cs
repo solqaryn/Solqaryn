@@ -103,8 +103,8 @@ public class SerieInventario : AuditableEntity
 
     public void DarDeBaja()
     {
-        if (Estado is EstadoSerieInventario.Vendida or EstadoSerieInventario.DevueltaProveedor)
-            throw new InvalidOperationException("Una serie vendida o devuelta al proveedor no puede darse de baja como inventario disponible.");
+        if (Estado is EstadoSerieInventario.Vendida or EstadoSerieInventario.DevueltaProveedor or EstadoSerieInventario.Reservada or EstadoSerieInventario.EnTransito)
+            throw new InvalidOperationException("No se puede dar de baja una serie vendida, devuelta, reservada o en tránsito.");
         if (Estado == EstadoSerieInventario.Baja) throw new InvalidOperationException("La serie ya está dada de baja.");
         Estado = EstadoSerieInventario.Baja;
     }

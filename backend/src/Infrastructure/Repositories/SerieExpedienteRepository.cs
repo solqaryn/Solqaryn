@@ -85,7 +85,7 @@ public sealed class SerieExpedienteRepository(AppDbContext db,IAuditoriaService 
         await using var tx=await db.Database.BeginTransactionAsync(ct);
         // Lock the current unit plus its event before accepting metadata; no stock
         // or movement is mutated. Recheck post-sale permission in the transaction.
-        await ExigirUnidadParaAnexoAsync(tenant,evento.VarianteId,evento.SerieId,ct);
+        await ExigirUnidadAsync(tenant,evento.VarianteId,evento.SerieId,true,ct);
         // Serializa únicamente la reserva de metadata por evento.
         var lockIds=await db.Database.SqlQuery<int>($"""
             SELECT Id AS Value FROM TransicionesTrazabilidadComercial WHERE EmpresaId={empresa} AND Id={evento.EventoId}
@@ -129,7 +129,7 @@ public sealed class SerieExpedienteRepository(AppDbContext db,IAuditoriaService 
         // Lock only the reserved evidence row across the bounded provider call. No
         // withdrawal or concurrent retry can race a PUT into an already-retired key.
         await using var tx=await db.Database.BeginTransactionAsync(ct);
-        await ExigirUnidadParaAnexoAsync(tenant,e.VarianteId,e.SerieId,ct);
+        await ExigirUnidadAsync(tenant,e.VarianteId,e.SerieId,true,ct);
         var locked=await db.Database.SqlQuery<EvidenciaSerie>($"""
             SELECT * FROM SeriesExpedienteEvidencias WHERE EmpresaId={empresa} AND VarianteId={e.VarianteId}
             AND SerieId={e.SerieId} AND EventoId={e.EventoId} AND Id={e.Id} FOR UPDATE
@@ -165,6 +165,7 @@ public sealed class SerieExpedienteRepository(AppDbContext db,IAuditoriaService 
         var empresa=Scope(tenant);tenant.ExigirEscritura();
         tenant.ExigirEmpresa(e.EmpresaId);
         await using var tx=await db.Database.BeginTransactionAsync(ct);
+        await ExigirUnidadAsync(tenant,e.VarianteId,e.SerieId,false,ct);
         var changed=await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE SeriesExpedienteEvidencias SET Estado={hacia},
                 RetiradoUtc=CASE WHEN {hacia}=3 THEN UTC_TIMESTAMP(6) ELSE NULL END
@@ -177,7 +178,7 @@ public sealed class SerieExpedienteRepository(AppDbContext db,IAuditoriaService 
         if(changed==1)await Auditar(accion,motivo,actual);
         await tx.CommitAsync(ct);return actual;
     }
-    private async Task ExigirUnidadParaAnexoAsync(StorageTenantContext t,int variante,int serie,CancellationToken ct)
+    private async Task ExigirUnidadAsync(StorageTenantContext t,int variante,int serie,bool anexar,CancellationToken ct)
     {
         var empresa=Scope(t);
         var estados=await db.Database.SqlQuery<int>($"""
@@ -186,9 +187,10 @@ public sealed class SerieExpedienteRepository(AppDbContext db,IAuditoriaService 
             WHERE s.Id={serie} AND s.ProductoVarianteId={variante}
             FOR UPDATE
             """).ToListAsync(ct);
-        if(estados.Count!=1||(EstadoSerieInventario)estados[0] is EstadoSerieInventario.Baja or EstadoSerieInventario.DevueltaProveedor)
+        if(estados.Count!=1)throw new ForbiddenAccessException("Unidad no disponible en la empresa autorizada.");
+        if(anexar && ((EstadoSerieInventario)estados[0] is EstadoSerieInventario.Baja or EstadoSerieInventario.DevueltaProveedor))
             throw new ForbiddenAccessException("La unidad sólo admite consulta y retiro sujeto a retención.");
-        if((EstadoSerieInventario)estados[0] is EstadoSerieInventario.Vendida or EstadoSerieInventario.EnCuarentena)
+        if((EstadoSerieInventario)estados[0] is EstadoSerieInventario.Vendida or EstadoSerieInventario.EnCuarentena or EstadoSerieInventario.Baja)
             await permisos.VerificarPermisoAsync(empresa,ModuloSistema.Ventas,AccionPermiso.Ver);
     }
     private Task Auditar(AccionPermiso accion,string motivo,EvidenciaSerie e)=>auditoria.RegistrarEstrictoAsync(
