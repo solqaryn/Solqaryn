@@ -36,7 +36,7 @@ export const RUTAS_DETALLE_HISTORIAL = {
 } as const;
 export type FuenteHistorialComercial = keyof typeof RUTAS_DETALLE_HISTORIAL;
 export interface HistorialFuente { codigo: FuenteHistorialComercial; nombre: string; }
-export interface HistorialCatalogo { fuentes: HistorialFuente[]; }
+export interface HistorialCatalogo { fuentes: HistorialFuente[]; puedeDescendientes?: boolean; }
 export interface HistorialFila {
   id: number;
   documentoId?: number | null;
@@ -55,7 +55,8 @@ export interface HistorialFila {
   moneda?: string | null;
 }
 export type ModoCategoriaHistorial = "actual" | "origen" | "no-determinable";
-export interface HistorialPagina { modoCategoria?: ModoCategoriaHistorial; pagina: number; tamanoPagina: number; hayMas: boolean; items: HistorialFila[]; }
+export type AlcanceUbicacionHistorial = "exacto" | "descendientes";
+export interface HistorialPagina { modoCategoria?: ModoCategoriaHistorial; alcanceUbicacion?: AlcanceUbicacionHistorial; jerarquiaConsultadaUtc?: string | null; pagina: number; tamanoPagina: number; hayMas: boolean; items: HistorialFila[]; }
 export function fuenteHistorialValida(value: string): value is FuenteHistorialComercial {
   return Object.hasOwn(RUTAS_DETALLE_HISTORIAL, value);
 }
@@ -78,7 +79,7 @@ export class HistorialComercialService {
   }
 
   consultar(registro: RegistroHistorialComercial, empresa: number, fuente: FuenteHistorialComercial,
-    pagina: number, desde: string, hasta: string, tamanoPagina = 20, modoCategoria: ModoCategoriaHistorial = "actual") {
+    pagina: number, desde: string, hasta: string, tamanoPagina = 20, modoCategoria: ModoCategoriaHistorial = "actual", alcanceUbicacion: AlcanceUbicacionHistorial = "exacto") {
     if (!fuenteHistorialValida(fuente) || !Number.isInteger(pagina) || pagina < 1 || pagina > 10000 ||
         !Number.isInteger(tamanoPagina) || tamanoPagina < 1 || tamanoPagina > 100)
       throw new Error('Fuente o paginación no válida.');
@@ -90,6 +91,10 @@ export class HistorialComercialService {
         (modoCategoria !== "actual" && (registro.tipo !== "categorias" || fuente === "existencias")))
       throw new Error("Modo de categoría no válido.");
     if (modoCategoria !== "actual") params = params.set("modoCategoria", modoCategoria);
+    if (!["exacto","descendientes"].includes(alcanceUbicacion) ||
+        (alcanceUbicacion !== "exacto" && registro.tipo !== "ubicaciones-almacen"))
+      throw new Error("Alcance de ubicación no válido.");
+    if (alcanceUbicacion !== "exacto") params = params.set("alcanceUbicacion", alcanceUbicacion);
     if (desde) params = params.set('desde', desde);
     if (hasta) params = params.set('hasta', hasta);
     return this.http.get<ApiResponse<HistorialPagina>>(`${this.ruta(registro, empresa)}/${fuente}`, { params });

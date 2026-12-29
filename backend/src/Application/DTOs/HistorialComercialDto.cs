@@ -3,7 +3,7 @@ using Solqaryn.Domain.Enums;
 namespace Solqaryn.Application.DTOs;
 
 public sealed record FuenteHistorialComercial(string Codigo, string Nombre, ModuloSistema Modulo, string RutaDetalle);
-public sealed record HistorialComercialCatalogoDto(IReadOnlyList<FuenteHistorialComercial> Fuentes);
+public sealed record HistorialComercialCatalogoDto(IReadOnlyList<FuenteHistorialComercial> Fuentes, bool PuedeDescendientes = false);
 public sealed class HistorialComercialFila
 {
     public int Id { get; init; }
@@ -22,12 +22,16 @@ public sealed class HistorialComercialFila
     public decimal? Importe { get; init; }
     public string? Moneda { get; init; }
 }
-public sealed record HistorialComercialPagina(int Pagina, int TamanoPagina, bool HayMas, IReadOnlyList<HistorialComercialFila> Items, string ModoCategoria = "actual");
+public sealed record HistorialComercialPagina(int Pagina, int TamanoPagina, bool HayMas, IReadOnlyList<HistorialComercialFila> Items, string ModoCategoria = "actual",
+    string AlcanceUbicacion = "exacto", DateTime? JerarquiaConsultadaUtc = null);
 
 public static class HistorialComercialCatalogo
 {
     public static bool ModoCategoriaValido(string tipo, string fuente, string modo) =>
         modo == "actual" || (tipo == "categorias" && fuente != "existencias" && modo is "origen" or "no-determinable");
+
+    public static bool AlcanceUbicacionValido(string tipo, string alcance) =>
+        alcance == "exacto" || (tipo == "ubicaciones-almacen" && alcance == "descendientes");
 
     public static ModuloSistema? ModuloRegistro(string tipo) => tipo switch
     {

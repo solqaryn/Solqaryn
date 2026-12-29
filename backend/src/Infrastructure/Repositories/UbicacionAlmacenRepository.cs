@@ -8,7 +8,6 @@ namespace Solqaryn.Infrastructure.Repositories;
 
 public sealed class UbicacionAlmacenRepository : IUbicacionAlmacenRepository
 {
-    private const int ProfundidadJerarquiaMaxima = 512;
     private readonly AppDbContext _context;
 
     public UbicacionAlmacenRepository(AppDbContext context)
@@ -132,7 +131,7 @@ public sealed class UbicacionAlmacenRepository : IUbicacionAlmacenRepository
         var visitados = new HashSet<int> { ubicacionId };
         int? cursor = nuevoPadreId;
 
-        for (var profundidad = 0; cursor.HasValue && profundidad < ProfundidadJerarquiaMaxima; profundidad++)
+        for (var profundidad = 0; cursor.HasValue && profundidad < UbicacionAlmacen.ProfundidadJerarquiaMaxima; profundidad++)
         {
             if (!visitados.Add(cursor.Value))
                 return true;

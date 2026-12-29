@@ -11,6 +11,7 @@ namespace Solqaryn.Domain.Entities;
 /// </summary>
 public class UbicacionAlmacen : AuditableEntity
 {
+    public const int ProfundidadJerarquiaMaxima = 512;
     public int AlmacenId { get; set; }
     public Almacen Almacen { get; set; } = null!;
 

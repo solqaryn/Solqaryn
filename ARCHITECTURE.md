@@ -1,3 +1,7 @@
+# QA PHY-09 — historial de ubicación y alcance jerárquico (candidato)
+
+[ADR](docs/adr/QA_PHY09_HISTORIAL_UBICACION.md). Consulta exacta preservada, descendencia sólo explícita y autoridad de almacén/ubicación/fuente; jerarquía vigente de consulta, claves físicas persistidas, sin duplicar documentos ni saldos. Frontera GET privada y paginada; sin DDL. MAPA_ARQUITECTURA: ACTUALIZADO.
+
 # QA PHY-08 — clasificación al documento (cierre técnico acreditado; gate final)
 - [Acta PHY08](docs/evidencias/QA_PHY_08_ACTA_CIERRE_2026-12-29.md): LIVE 52561389040 SUCCESS, limpieza completa, snapshot Oracle recuperado 52563526712; matriz V84 tras gate exacto. En futuras migraciones verificar modelo y SQL antes de aplicar.
 

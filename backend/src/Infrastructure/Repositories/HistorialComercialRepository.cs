@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Exceptions;
@@ -49,12 +50,61 @@ public sealed class HistorialComercialRepository(AppDbContext db) : IHistorialCo
         };
     }
 
+    // Sólo el árbol vigente del almacén autorizado. No se deduce la
+    // jerarquía histórica de la fecha de los documentos ni de sus nombres.
+    private async Task<int[]> ResolverDescendientesAsync(IQueryable<UbicacionAlmacen> ubicaciones,
+        int raiz, CancellationToken ct)
+    {
+        var almacen = await ubicaciones.Where(u => u.Id == raiz)
+            .Select(u => (int?)u.AlmacenId).SingleOrDefaultAsync(ct);
+        if (!almacen.HasValue) return [];
+        const int maxNodosPorConsulta = 50000;
+        var nodos = await ubicaciones.Where(u => u.AlmacenId == almacen.Value)
+            .OrderBy(u => u.Id).Take(maxNodosPorConsulta + 1)
+            .Select(u => new { u.Id, u.UbicacionPadreId }).ToListAsync(ct);
+        if (nodos.Count > maxNodosPorConsulta)
+            throw new BusinessRuleException("El árbol supera el límite seguro de consulta. Utiliza un alcance exacto.");
+        var padres = nodos.ToDictionary(u => u.Id, u => u.UbicacionPadreId);
+        var hijos = nodos.Where(u => u.UbicacionPadreId.HasValue)
+            .ToLookup(u => u.UbicacionPadreId!.Value, u => u.Id);
+        if (!padres.ContainsKey(raiz)) return [];
+        BusinessRuleException JerarquiaInvalida() =>
+            new("La jerarquía vigente de esta ubicación no es determinable. Utiliza la consulta exacta.");
+        // Una cadena ancestral inconsistente o cíclica tampoco acredita
+        // un alcance válido. Nunca se busca fuera del almacén del titular.
+        var ascendentes = new HashSet<int>();
+        int? cursor = raiz;
+        while (cursor.HasValue)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!ascendentes.Add(cursor.Value) || ascendentes.Count > UbicacionAlmacen.ProfundidadJerarquiaMaxima ||
+                !padres.TryGetValue(cursor.Value, out var padre))
+                throw JerarquiaInvalida();
+            cursor = padre;
+        }
+        var visitados = new HashSet<int> { raiz };
+        var pendientes = new Queue<(int Id, int Profundidad)>();
+        pendientes.Enqueue((raiz, ascendentes.Count));
+        while (pendientes.TryDequeue(out var nodo))
+        {
+            ct.ThrowIfCancellationRequested();
+            foreach (var hijo in hijos[nodo.Id])
+            {
+                if (nodo.Profundidad >= UbicacionAlmacen.ProfundidadJerarquiaMaxima || !visitados.Add(hijo))
+                    throw JerarquiaInvalida();
+                pendientes.Enqueue((hijo, nodo.Profundidad + 1));
+            }
+        }
+        return visitados.OrderBy(x => x).ToArray();
+    }
+
     public async Task<HistorialComercialPagina> ConsultarAsync(int empresaId, string tipo, int id, string fuente,
-        int pagina, int tamanoPagina, DateOnly? desde, DateOnly? hasta, CancellationToken ct, string modoCategoria = "actual")
+        int pagina, int tamanoPagina, DateOnly? desde, DateOnly? hasta, CancellationToken ct, string modoCategoria = "actual", string alcanceUbicacion = "exacto")
     {
         ExigirEmpresa(empresaId);
         if (id <= 0 || !HistorialComercialCatalogo.Fuentes(tipo).Any(f => f.Codigo == fuente) ||
             !HistorialComercialCatalogo.ModoCategoriaValido(tipo, fuente, modoCategoria) ||
+            !HistorialComercialCatalogo.AlcanceUbicacionValido(tipo, alcanceUbicacion) ||
             pagina is < 1 or > 10000 || tamanoPagina is < 1 or > 100 ||
             hasta == DateOnly.MaxValue || (desde.HasValue && hasta.HasValue && desde.Value > hasta.Value))
             throw new BusinessRuleException("Consulta de historial no válida.");
@@ -66,14 +116,30 @@ public sealed class HistorialComercialRepository(AppDbContext db) : IHistorialCo
         var esProveedor = tipo == "proveedores";
         var esCliente = tipo == "clientes";
 
+        var incluirDescendientes = esUbicacion && alcanceUbicacion == "descendientes";
+        DateTime? jerarquiaConsultadaUtc = incluirDescendientes ? DateTime.UtcNow : null;
+        // La topología y la página se leen en el mismo snapshot. No se
+        // modifica el estado y no se abre una transacción para el modo exacto.
+        await using var lectura = incluirDescendientes && db.Database.IsRelational() && db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(db.Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite"
+                ? IsolationLevel.Serializable : IsolationLevel.RepeatableRead, ct) : null;
         var almacenes = Almacenes(empresaId);
         var ubicaciones = Ubicaciones(empresaId);
+        var idsJerarquia = incluirDescendientes ? await ResolverDescendientesAsync(ubicaciones, id, ct) : Array.Empty<int>();
+        if (incluirDescendientes && idsJerarquia.Length == 0)
+        {
+            if (lectura is not null) await lectura.CommitAsync(ct);
+            return new HistorialComercialPagina(pagina, tamanoPagina, false, [], modoCategoria, alcanceUbicacion, jerarquiaConsultadaUtc);
+        }
         var almacenesSeleccionados = almacenes.Where(a =>
             (tipo == "sucursales" && a.SucursalId == id) ||
             (tipo == "almacenes" && a.Id == id) ||
             (esUbicacion && ubicaciones.Any(u => u.Id == id && u.AlmacenId == a.Id)));
-        var ubicacionesSeleccionadas = ubicaciones.Where(u => almacenesSeleccionados.Any(a => a.Id == u.AlmacenId) &&
-            (!esUbicacion || u.Id == id));
+        var ubicacionesSeleccionadas = ubicaciones.Where(u => almacenesSeleccionados.Any(a => a.Id == u.AlmacenId));
+        if (esUbicacion)
+            ubicacionesSeleccionadas = incluirDescendientes
+                ? ubicacionesSeleccionadas.Where(u => idsJerarquia.Contains(u.Id))
+                : ubicacionesSeleccionadas.Where(u => u.Id == id);
         var categorias = Propios<Categoria>(empresaId).Where(c => !c.Eliminada);
         var productos = Propios<Producto>(empresaId).Where(p => !p.Eliminado);
         var variantes = Propios<ProductoVariante>(empresaId).Where(v => !v.Eliminado);
@@ -251,6 +317,7 @@ public sealed class HistorialComercialRepository(AppDbContext db) : IHistorialCo
             .Skip((pagina - 1) * tamanoPagina).Take(tamanoPagina + 1).ToListAsync(ct);
         var hayMas = items.Count > tamanoPagina;
         if (hayMas) items.RemoveAt(items.Count - 1);
-        return new HistorialComercialPagina(pagina, tamanoPagina, hayMas, items, modoCategoria);
+        if (lectura is not null) await lectura.CommitAsync(ct);
+        return new HistorialComercialPagina(pagina, tamanoPagina, hayMas, items, modoCategoria, alcanceUbicacion, jerarquiaConsultadaUtc);
     }
 }

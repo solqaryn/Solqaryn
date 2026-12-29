@@ -88,4 +88,43 @@ public sealed class HistorialComercialTests
         await Assert.ThrowsAsync<BusinessRuleException>(() => servicio.ConsultarAsync(1, "almacenes", 1, "existencias", 1, 20, new DateOnly(2026, 2, 1), new DateOnly(2026, 1, 1), default));
         repo.VerifyNoOtherCalls();
     }
+
+    [Theory]
+    [InlineData("ubicaciones-almacen","descendientes",true)]
+    [InlineData("ubicaciones-almacen","exacto",true)]
+    [InlineData("almacenes","descendientes",false)]
+    [InlineData("categorias","descendientes",false)]
+    [InlineData("ubicaciones-almacen","otro",false)]
+    public void AlcanceUbicacionCerrado(string tipo,string alcance,bool esperado) =>
+        Assert.Equal(esperado,HistorialComercialCatalogo.AlcanceUbicacionValido(tipo,alcance));
+
+    [Fact]
+    public async Task DescendientesExigenPermisoAlmacenAntesDeConsultar()
+    {
+        var repo=new Mock<IHistorialComercialRepository>(MockBehavior.Strict);
+        var permisos=new Mock<IPermisoService>(MockBehavior.Strict);
+        permisos.Setup(p=>p.VerificarPermisoAsync(1,ModuloSistema.UbicacionesAlmacen,AccionPermiso.Ver)).Returns(Task.CompletedTask);
+        permisos.Setup(p=>p.VerificarPermisoAsync(1,ModuloSistema.MovimientosInventario,AccionPermiso.Ver)).Returns(Task.CompletedTask);
+        permisos.Setup(p=>p.VerificarPermisoAsync(1,ModuloSistema.Almacenes,AccionPermiso.Ver)).ThrowsAsync(new ForbiddenAccessException("Sin permiso"));
+        var servicio=new HistorialComercialService(repo.Object,permisos.Object);
+        await Assert.ThrowsAsync<ForbiddenAccessException>(()=>servicio.ConsultarAsync(1,"ubicaciones-almacen",2,"movimientos",1,20,null,null,default,"actual","descendientes"));
+        repo.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task CatalogoNoConcedeDescendientesSinPermisoDeAlmacen()
+    {
+        var repo=new Mock<IHistorialComercialRepository>(MockBehavior.Strict);
+        repo.Setup(r=>r.ExisteAsync(1,"ubicaciones-almacen",2,default)).ReturnsAsync(true);
+        var permisos=new Mock<IPermisoService>();
+        permisos.Setup(p=>p.VerificarPermisoAsync(1,ModuloSistema.UbicacionesAlmacen,AccionPermiso.Ver)).Returns(Task.CompletedTask);
+        permisos.Setup(p=>p.TienePermisoAsync(1,ModuloSistema.MovimientosInventario,AccionPermiso.Ver)).ReturnsAsync(true);
+        var catalogo=await new HistorialComercialService(repo.Object,permisos.Object).CatalogoAsync(1,"ubicaciones-almacen",2,default);
+        Assert.NotNull(catalogo);
+        Assert.False(catalogo.PuedeDescendientes);
+        Assert.Contains(catalogo.Fuentes,x=>x.Codigo=="movimientos");
+        permisos.Setup(p=>p.TienePermisoAsync(1,ModuloSistema.Almacenes,AccionPermiso.Ver)).ReturnsAsync(true);
+        catalogo=await new HistorialComercialService(repo.Object,permisos.Object).CatalogoAsync(1,"ubicaciones-almacen",2,default);
+        Assert.True(catalogo!.PuedeDescendientes);
+    }
 }

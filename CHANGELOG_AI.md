@@ -1,3 +1,6 @@
+## 2026-12-29 HN — QA PHY09 alcance exacto o descendientes (candidato)
+- Reutiliza P14/PHY08. Modo exacto predeterminado, expansión autorizada de jerarquía actual en su almacén; fecha de consulta explícita, sin deducir padres históricos, sin duplicar filas ni escribir saldos. CI y prueba real pendientes; matriz oficial V84 57/83, sin producción.
+
 ## 2026-12-29 HN — QA PHY08 conciliación final
 - LIVE 52561389040 SUCCESS; 3 cotizaciones y 4 snapshots, 6 negativas, 17 capturas, limpieza verificada. EF exacto y galerías 4/4 recuperadas 52563526712; SQL y datos no cambiaron. Acta técnica y gate de cierre, matriz V84 solamente al aprobar. Para próximas DDL, EF model-vs-snapshot y SQL antes del ensayo. Sin producción.
 

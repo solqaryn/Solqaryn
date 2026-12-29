@@ -27,11 +27,11 @@ public sealed class HistorialComercialController(HistorialComercialService histo
     [HttpGet("{fuente}")]
     public async Task<IActionResult> Consultar(string tipo, int registroId, int empresaId, string fuente,
         [FromQuery] int pagina = 1, [FromQuery] int tamanoPagina = 20,
-        [FromQuery] DateOnly? desde = null, [FromQuery] DateOnly? hasta = null, CancellationToken ct = default, [FromQuery] string modoCategoria = "actual")
+        [FromQuery] DateOnly? desde = null, [FromQuery] DateOnly? hasta = null, CancellationToken ct = default, [FromQuery] string modoCategoria = "actual", [FromQuery] string alcanceUbicacion = "exacto")
     {
         await AutorizarAsync(tipo, empresaId, ct);
         if (registroId <= 0) return BadRequest(ApiResponse<object>.Fail("Identificador de registro no válido."));
-        var resultado = await historial.ConsultarAsync(empresaId, tipo, registroId, fuente, pagina, tamanoPagina, desde, hasta, ct, modoCategoria);
+        var resultado = await historial.ConsultarAsync(empresaId, tipo, registroId, fuente, pagina, tamanoPagina, desde, hasta, ct, modoCategoria, alcanceUbicacion);
         return resultado is null ? NotFound(ApiResponse<object>.Fail("Registro no encontrado."))
             : Ok(ApiResponse<HistorialComercialPagina>.Ok(resultado));
     }

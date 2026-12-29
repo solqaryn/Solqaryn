@@ -1,3 +1,6 @@
+## QA PHY-09 — historial de ubicación (candidato)
+- `HistorialComercialRepository` usa la topología vigente del almacén autorizado, alcance explícito, lectura consistente, cabeceras únicas y paginado. `HistorialComercialDto`, servicio/API y modal Angular. [ADR](docs/adr/QA_PHY09_HISTORIAL_UBICACION.md). No DDL ni cambios de saldos; CI/LIVE pendientes.
+
 ## QA PHY-08 — historial de categoría (cierre técnico acreditado; gate final)
 - [Acta PHY08](docs/evidencias/QA_PHY_08_ACTA_CIERRE_2026-12-29.md): LIVE 52561389040 SUCCESS, limpieza completa, snapshot Oracle recuperado 52563526712; matriz V84 tras gate exacto. En futuras migraciones verificar modelo y SQL antes de aplicar.
 

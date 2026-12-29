@@ -49,4 +49,18 @@ describe('HistorialComercialService', () => {
     expect(() => service.consultar({tipo:'productos',id:4}, 7, 'compras', 1, '', '', 20, 'origen')).toThrow();
     http.expectNone(() => true);
   });
+  it('conserva ubicación exacta y solicita descendientes sólo para ubicaciones', () => {
+    const registro = {tipo:'ubicaciones-almacen' as const,id:4};
+    service.consultar(registro,7,'movimientos',1,'','',20,'actual','exacto').subscribe();
+    let req = http.expectOne(r=>r.url.endsWith('/historial-comercial/ubicaciones-almacen/4/empresas/7/movimientos'));
+    expect(req.request.params.has('alcanceUbicacion')).toBe(false);
+    req.flush({success:true,data:{pagina:1,tamanoPagina:20,hayMas:false,items:[],alcanceUbicacion:'exacto'}});
+    service.consultar(registro,7,'movimientos',1,'','',20,'actual','descendientes').subscribe();
+    req = http.expectOne(r=>r.url.endsWith('/historial-comercial/ubicaciones-almacen/4/empresas/7/movimientos'));
+    expect(req.request.method).toBe('GET');
+    expect(req.request.params.get('alcanceUbicacion')).toBe('descendientes');
+    req.flush({success:true,data:{pagina:1,tamanoPagina:20,hayMas:false,items:[],alcanceUbicacion:'descendientes',jerarquiaConsultadaUtc:'2026-12-29T00:00:00Z'}});
+    expect(()=>service.consultar({tipo:'almacenes',id:4},7,'movimientos',1,'','',20,'actual','descendientes')).toThrow();
+    http.expectNone(()=>true);
+  });
 });

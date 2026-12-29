@@ -9,7 +9,7 @@ import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/materia
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { TenantContextoVerificado, TenantContextService } from '../../core/auth/tenant-context.service';
-import { FuenteHistorialComercial, HistorialComercialService, HistorialFila, ModoCategoriaHistorial, HistorialFuente,
+import { FuenteHistorialComercial, HistorialComercialService, HistorialFila, AlcanceUbicacionHistorial, ModoCategoriaHistorial, HistorialFuente,
   RegistroHistorialComercial, RUTAS_DETALLE_HISTORIAL, fuenteHistorialValida } from '../../services/historial-comercial.service';
 
 interface DatosHistorial { registro: RegistroHistorialComercial; titulo: string; contexto: TenantContextoVerificado; }
@@ -27,7 +27,7 @@ interface DatosHistorial { registro: RegistroHistorialComercial; titulo: string;
         <p class="nota">Elige asociación actual o categoría acreditada al registrar el documento. Los históricos sin evidencia no se reclasifican.</p>
       }
       @if (data.registro.tipo === 'ubicaciones-almacen') {
-        <p class="nota">Se muestran operaciones vinculadas a esta ubicación exacta, no a sus descendientes.</p>
+        <p class="nota">Se consultan las ubicaciones persistidas en los documentos y movimientos. La ampliación a descendientes utiliza la jerarquía vigente, no una jerarquía histórica reconstruida.</p>
       }
 
       @if (cargandoCatalogo()) {
@@ -38,6 +38,19 @@ interface DatosHistorial { registro: RegistroHistorialComercial; titulo: string;
       } @else if (!fuentes().length) {
         <p class="estado">No tienes acceso a fuentes de historial para este registro.</p>
       } @else {
+        @if (data.registro.tipo === 'ubicaciones-almacen') {
+          <label class="modo-categoria">Alcance de ubicación
+            <select #alcanceSelect [value]="alcanceUbicacion()" (change)="seleccionarAlcance(alcanceSelect.value)" aria-label="Alcance de ubicación">
+              <option value="exacto">Ubicación exacta</option>
+              <option value="descendientes" [disabled]="!puedeDescendientes()">Ubicación y descendientes</option>
+            </select>
+          </label>
+          @if (!puedeDescendientes()) { <p class="nota">La ampliación requiere permiso de lectura del almacén.</p> }
+          @if (alcanceUbicacion() === 'descendientes') {
+            <p class="nota">Jerarquía vigente al consultar, no al registrar el documento. Se requiere permiso para ver el almacén.</p>
+            @if (jerarquiaConsultadaUtc(); as consulta) { <p class="nota">Jerarquía consultada: {{ mostrarFecha(consulta) }} UTC.</p> }
+          }
+        }
         <div class="filtros">
           <label class="fuente">Fuente del historial
             <select #fuenteSelect [value]="fuente()" (change)="seleccionar(fuenteSelect.value)" aria-label="Fuente del historial">
@@ -152,6 +165,9 @@ export class HistorialComercialDialogComponent {
   readonly fuentes = signal<HistorialFuente[]>([]);
   readonly fuente = signal<FuenteHistorialComercial | ''>('');
   readonly modoCategoria = signal<ModoCategoriaHistorial>('actual');
+  readonly alcanceUbicacion = signal<AlcanceUbicacionHistorial>('exacto');
+  readonly puedeDescendientes = signal(false);
+  readonly jerarquiaConsultadaUtc = signal<string | null>(null);
   readonly filas = signal<HistorialFila[]>([]);
   readonly pagina = signal(1);
   readonly hayMas = signal(false);
@@ -198,6 +214,7 @@ export class HistorialComercialDialogComponent {
   cargarCatalogo(): void {
     const revision = this.cancelar();
     this.fuentes.set([]); this.fuente.set(''); this.filas.set([]); this.hayMas.set(false);
+    this.puedeDescendientes.set(false); this.alcanceUbicacion.set('exacto'); this.jerarquiaConsultadaUtc.set(null);
     this.errorCatalogo.set(''); this.error.set(''); this.cargando.set(false);
     if (!this.vigente(revision)) return;
     this.cargandoCatalogo.set(true);
@@ -211,7 +228,7 @@ export class HistorialComercialDialogComponent {
         if (!this.vigente(revision)) return;
         if (!res.success || !Array.isArray(res.data?.fuentes)) { fallo(); return; }
         const fuentes = res.data.fuentes.filter(f => fuenteHistorialValida(f.codigo));
-        this.fuentes.set(fuentes); this.cargandoCatalogo.set(false);
+        this.fuentes.set(fuentes); this.puedeDescendientes.set(res.data.puedeDescendientes === true); this.cargandoCatalogo.set(false);
         if (fuentes.length) this.seleccionar(fuentes[0].codigo);
       },
       error: fallo
@@ -222,6 +239,12 @@ export class HistorialComercialDialogComponent {
     if (!fuenteHistorialValida(value) || !this.fuentes().some(f => f.codigo === value)) return;
     this.fuente.set(value);
     if (value === 'existencias') this.modoCategoria.set('actual');
+    this.cargarPagina(1);
+  }
+  seleccionarAlcance(value: string): void {
+    if (this.data.registro.tipo !== 'ubicaciones-almacen' || (value !== 'exacto' && value !== 'descendientes') ||
+        (value === 'descendientes' && !this.puedeDescendientes())) return;
+    this.alcanceUbicacion.set(value);
     this.cargarPagina(1);
   }
   seleccionarModo(value: string): void {
@@ -236,7 +259,7 @@ export class HistorialComercialDialogComponent {
   }
   cargarPagina(pagina: number): void {
     const revision = this.cancelar();
-    this.filas.set([]); this.hayMas.set(false); this.error.set(''); this.cargando.set(false);
+    this.filas.set([]); this.hayMas.set(false); this.error.set(''); this.cargando.set(false); this.jerarquiaConsultadaUtc.set(null);
     const fuente = this.fuente();
     if (!fuente || !this.vigente(revision)) return;
     this.pagina.set(pagina);
@@ -250,11 +273,12 @@ export class HistorialComercialDialogComponent {
       this.cargando.set(false); this.error.set('No se pudo consultar el historial de esta fuente. Verifica tus permisos o vuelve a intentarlo.');
     };
     try {
-      this.solicitud = this.api.consultar(this.data.registro, this.data.contexto.empresaId, fuente, pagina, this.desde(), this.hasta(), 20, this.modoCategoria()).subscribe({
+      this.solicitud = this.api.consultar(this.data.registro, this.data.contexto.empresaId, fuente, pagina, this.desde(), this.hasta(), 20, this.modoCategoria(), this.alcanceUbicacion()).subscribe({
         next: res => {
           if (!this.vigente(revision)) return;
-          if (!res.success || !Array.isArray(res.data?.items) || res.data.pagina !== pagina || (this.modoCategoria() !== 'actual' && res.data.modoCategoria !== this.modoCategoria())) { fallo(); return; }
-          this.filas.set(res.data.items); this.hayMas.set(res.data.hayMas); this.cargando.set(false);
+          if (!res.success || !Array.isArray(res.data?.items) || res.data.pagina !== pagina || (this.modoCategoria() !== 'actual' && res.data.modoCategoria !== this.modoCategoria()) ||
+              (this.alcanceUbicacion() !== 'exacto' && (res.data.alcanceUbicacion !== 'descendientes' || !res.data.jerarquiaConsultadaUtc))) { fallo(); return; }
+          this.filas.set(res.data.items); this.hayMas.set(res.data.hayMas); this.jerarquiaConsultadaUtc.set(res.data.jerarquiaConsultadaUtc ?? null); this.cargando.set(false);
         },
         error: fallo
       });

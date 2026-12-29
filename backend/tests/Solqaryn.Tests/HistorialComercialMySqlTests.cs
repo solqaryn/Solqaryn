@@ -218,6 +218,92 @@ public sealed class HistorialComercialMySqlTests
                 Assert.Equal(0,await db.CompraDetalles.Where(x=>x.CompraId==sinCategoria).Select(x=>EF.Property<int?>(x,QaHistorialCategoriaPhysicalContract.Columna)).SingleAsync());
                 Assert.All((await Hist(nuevaCategoria.Id,"actual")).Items,x=>Assert.Null(x.Importe));
             }
+
+            // PHY09: same warehouse hierarchy; current membership may change,
+            // but each historical row retains the persisted physical location.
+            accessor.HttpContext!.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"] = aa.Empresa;
+            await using (var db=new AppDbContext(options,httpContextAccessor:accessor))
+            {
+                var repo=new HistorialComercialRepository(db);
+                async Task<HistorialComercialPagina> H(int location,string fuente,string alcance="exacto",int pagina=1,int tamano=100) =>
+                    await repo.ConsultarAsync(aa.Empresa,"ubicaciones-almacen",location,fuente,pagina,tamano,null,null,default,"actual",alcance);
+                UbicacionAlmacen Loc(string codigo,int? padre,int almacen)=>new(){AlmacenId=almacen,UbicacionPadreId=padre,Codigo=codigo,Nombre=codigo,Tipo=TipoUbicacionAlmacen.Bin};
+                var child=Loc("HC-CHILD",aa.Ubicacion,aa.Almacen);
+                var sibling=Loc("HC-SIBLING",null,aa.Almacen);
+                var otherWarehouse=new Almacen{SucursalId=aa.Sucursal,Codigo=$"HC-DEST-{aa.Empresa}",Nombre="Bodega destino",Tipo=TipoAlmacen.Bodega};
+                db.AddRange(child,sibling,otherWarehouse);await db.SaveChangesAsync();
+                var grand=Loc("HC-GRAND",child.Id,aa.Almacen);
+                var dest=Loc("HC-DEST",null,otherWarehouse.Id);
+                db.AddRange(grand,dest);await db.SaveChangesAsync();
+                var knownRoot=(await H(aa.Ubicacion,"compras")).Items.Select(x=>x.Id).ToArray();
+                var proveedor=await db.Proveedores.SingleAsync(x=>x.Id==aa.Proveedor);
+                async Task<Compra> NewPurchase(string nro,params int[] locations)
+                {
+                    var doc=new Compra{NumeroCompra=nro,ProveedorId=proveedor.Id,ProveedorNombre=proveedor.Nombre,Fecha=Fecha,Subtotal=locations.Length*5,Total=locations.Length*5};
+                    db.Add(doc);await db.SaveChangesAsync();
+                    foreach(var loc in locations)db.Add(new CompraDetalle{CompraId=doc.Id,ProductoId=aa.Producto,ProductoVarianteId=aa.Variante,AlmacenId=aa.Almacen,UbicacionAlmacenId=loc,Cantidad=1,CostoUnitario=5,Subtotal=5,ProductoNombreSnapshot="QA"});
+                    await db.SaveChangesAsync();return doc;
+                }
+                var both=await NewPurchase("HC-HIER-BOTH",aa.Ubicacion,child.Id);
+                var below=await NewPurchase("HC-HIER-BELOW",grand.Id,sibling.Id);
+                foreach(var (loc,stock) in new[]{(aa.Ubicacion,3),(child.Id,5),(grand.Id,7),(sibling.Id,11)})
+                {
+                    var ex=new ExistenciaVariante{ProductoVarianteId=aa.Variante,AlmacenId=aa.Almacen,UbicacionAlmacenId=loc};
+                    ex.EstablecerStocks(stock,1,0,0,null);db.Add(ex);
+                }
+                var general=new ExistenciaVariante{ProductoVarianteId=aa.Variante,AlmacenId=aa.Almacen};
+                general.EstablecerStocks(13,1,0,0,null);db.Add(general);
+                foreach(var loc in new[]{child.Id,grand.Id,sibling.Id})
+                    db.Add(new MovimientoInventario{ProductoId=aa.Producto,ProductoVarianteId=aa.Variante,AlmacenId=aa.Almacen,UbicacionAlmacenId=loc,Tipo=TipoMovimientoInventario.Entrada,Cantidad=2,StockAnterior=0,StockNuevo=2,ReferenciaTipo="QA",ReferenciaId=loc,CorrelationId=Guid.NewGuid().ToString("N"),Fecha=Fecha});
+                var transferencia=new TransferenciaInventario{Numero="HC-HIER-TR",AlmacenOrigenId=aa.Almacen,AlmacenDestinoId=otherWarehouse.Id};
+                db.Add(transferencia);await db.SaveChangesAsync();
+                foreach(var loc in new[]{aa.Ubicacion,grand.Id})
+                {
+                    var line=new TransferenciaInventarioDetalle{TransferenciaInventarioId=transferencia.Id,ProductoVarianteId=aa.Variante,UbicacionOrigenId=loc,UbicacionDestinoId=dest.Id};
+                    line.EstablecerCantidadSolicitada(1);db.Add(line);
+                }
+                await db.SaveChangesAsync();
+                var exact=await H(aa.Ubicacion,"compras");var expanded=await H(aa.Ubicacion,"compras","descendientes");
+                Assert.Equal("exacto",exact.AlcanceUbicacion);Assert.Null(exact.JerarquiaConsultadaUtc);
+                Assert.Equal("descendientes",expanded.AlcanceUbicacion);Assert.NotNull(expanded.JerarquiaConsultadaUtc);
+                Assert.Equal(knownRoot.Append(both.Id).Order(),exact.Items.Select(x=>x.Id).Order());
+                Assert.Equal(knownRoot.Append(both.Id).Append(below.Id).Order(),expanded.Items.Select(x=>x.Id).Order());
+                Assert.All(expanded.Items,x=>Assert.Null(x.Importe));
+                Assert.Equal(expanded.Items.Count,expanded.Items.Select(x=>x.Id).Distinct().Count());
+                var page1=await H(aa.Ubicacion,"compras","descendientes",1,1);
+                var page2=await H(aa.Ubicacion,"compras","descendientes",2,1);
+                Assert.True(page1.HayMas);Assert.NotEqual(page1.Items.Single().Id,page2.Items.Single().Id);
+                var stockExact=await H(aa.Ubicacion,"existencias");
+                Assert.Equal(3m,Assert.Single(stockExact.Items).Cantidad);
+                var stockTree=await H(aa.Ubicacion,"existencias","descendientes");
+                Assert.Equal(3,stockTree.Items.Count);Assert.Equal(15m,stockTree.Items.Sum(x=>x.Cantidad));
+                Assert.Equal(3m,stockTree.Items.Sum(x=>x.Reservada));Assert.Equal(12m,stockTree.Items.Sum(x=>x.Disponible));
+                Assert.DoesNotContain(stockTree.Items,x=>x.UbicacionId==null||x.UbicacionId==sibling.Id);
+                var movimientosTree=await H(aa.Ubicacion,"movimientos","descendientes");
+                Assert.Equal(3,movimientosTree.Items.Count);Assert.Equal(5m,movimientosTree.Items.Sum(x=>x.Cantidad));
+                Assert.Single((await H(aa.Ubicacion,"transferencias","descendientes")).Items);
+                Assert.Equal("Borrador",Assert.Single((await H(aa.Ubicacion,"transferencias","descendientes")).Items).Estado);
+                Assert.Equal(transferencia.Id,Assert.Single((await H(dest.Id,"transferencias","descendientes")).Items).Id);
+                Assert.Empty((await H(bb.Ubicacion,"movimientos","descendientes")).Items);
+                foreach(var fuente in HistorialComercialCatalogo.Fuentes("ubicaciones-almacen"))
+                {
+                    var pagina=await H(aa.Ubicacion,fuente.Codigo,"descendientes");
+                    Assert.Equal(pagina.Items.Count,pagina.Items.Select(x=>x.Id).Distinct().Count());
+                    Assert.Empty((await H(bb.Ubicacion,fuente.Codigo,"descendientes")).Items);
+                }
+                // Reparent in the same warehouse; neither physical events nor
+                // document line identities are rewritten by the read model.
+                child.UbicacionPadreId=sibling.Id;await db.SaveChangesAsync();
+                Assert.Equal(exact.Items.Select(x=>x.Id), (await H(aa.Ubicacion,"compras","descendientes")).Items.Select(x=>x.Id));
+                var siblingTree=await H(sibling.Id,"movimientos","descendientes");
+                Assert.Equal(3,siblingTree.Items.Count);
+                Assert.Equal(6m,siblingTree.Items.Sum(x=>x.Cantidad));
+                Assert.Contains(siblingTree.Items,x=>x.UbicacionId==grand.Id);
+                Assert.Contains(siblingTree.Items,x=>x.UbicacionId==child.Id);
+                Assert.Equal(23m,(await H(sibling.Id,"existencias","descendientes")).Items.Sum(x=>x.Cantidad));
+                Assert.Single((await H(child.Id,"compras")).Items);
+                Assert.Equal(both.Id,Assert.Single((await H(child.Id,"compras")).Items).Id);
+            }
         }
         finally
         {
