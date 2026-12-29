@@ -1,0 +1,73 @@
+name: QA - PHY11 conciliación y cierre institucional
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy11-cierre.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cierre:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance y equivalencia causal
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 95e51fac0aab60daaa5fbe4eca39033ec62d6dec
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code cd1d33a42f837ac87b6b99d496f880c636ef91d5 HEAD -- backend/src frontend
+          git diff --exit-code 95e51fac0aab60daaa5fbe4eca39033ec62d6dec HEAD -- backend frontend
+          diff -u <(printf '%s\n' .github/workflows/qa-phy11-cierre.yml docs/evidencias/QA_PHY_11_ACTA_CIERRE_2026-12-29.md docs/evidencias/QA_PHY_11_AUDITORIA_FINAL_2026-12-29.json ARCHITECTURE.md PROJECT_CONTEXT.md PROJECT_INDEX.md CHANGELOG_AI.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+      - name: Conciliar ZIP, pruebas, restauración y limpieza
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/phy11-cierre"; mkdir -p "$dir"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162714029174 | jq -e '.run_id==52585738078 and .conclusion=="failure"'
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162722752338 | jq -e '.run_id==52588272461 and .conclusion=="failure"'
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162725991741 | jq -e '.run_id==52589211303 and .conclusion=="success"'
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18172566601/zip > "$dir/original.zip"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18174072724/zip > "$dir/recuperacion.zip"
+          printf '%s  %s\n' a5b00b446e6b0457e58425a5fece62991c2b7504bbbbac307a980d0bb5ba92cb "$dir/original.zip" 13c0b2f7b6a40d1f843536d31ce4acc3f1d06ea1efdf2b9ad29d1d6b7adccbdb "$dir/recuperacion.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import os,pathlib,xml.etree.ElementTree as ET,json,zipfile
+          d=pathlib.Path(os.environ['RUNNER_TEMP'],'phy11-cierre')
+          def trx(f):
+            with zipfile.ZipFile(d/f) as z:
+              assert z.testzip() is None
+              return ET.fromstring(z.read('phy11.trx'))
+          u=trx('original.zip'); v=trx('recuperacion.zip')
+          uc=u.find('.//{*}Counters').attrib; vc=v.find('.//{*}Counters').attrib
+          assert uc['total']==uc['executed']=='88' and uc['passed']=='84' and uc['failed']=='4' and uc['notExecuted']=='0',uc
+          assert vc['total']==vc['executed']==vc['passed']=='4' and vc['failed']=='0' and vc['notExecuted']=='0',vc
+          fail=[x for x in u.findall('.//{*}UnitTestResult') if x.attrib['outcome']!='Passed']
+          recovered={x.attrib['testName'] for x in v.findall('.//{*}UnitTestResult') if x.attrib['outcome']=='Passed'}
+          assert len(recovered)==4 and {x.attrib['testName'] for x in fail}==recovered
+          assert all('Expected: 205' in x.find('.//{*}Message').text and 'Actual:   207' in x.find('.//{*}Message').text for x in fail)
+          a=json.loads(pathlib.Path('docs/evidencias/QA_PHY_11_AUDITORIA_FINAL_2026-12-29.json').read_text())
+          assert a['qa_runtime']=='cd1d33a42f837ac87b6b99d496f880c636ef91d5' and a['runtime_unchanged']
+          r=a['restore']
+          assert r['backup_sha256']=='e3c4c27fa61576b7c52cea37f533f271b46ea1fbf225692d3f58d6cf0f861202'
+          assert r['current_tables']==207 and r['current_migrations']==160 and r['current_triggers']==179 and r['current_original_hashes']==206 and r['legacy_hashes']==195 and r['chain_replayed']==8 and r['fk_constraints']==698 and r['fk_orphans']==0
+          assert r['rollback_clone'] and r['restored_current_again'] and r['iam_history_preserved'] and r['clone_count']==0 and r['restore_key_removed'] and r['timer_inactive']
+          assert r['metadata']=={'checks':397,'cols':3217,'constraints':1614,'events':0,'fk':698,'indexes':1966,'keys':1862,'routines':0,'tables':207,'triggers':179,'views':0}
+          m=a['media']
+          assert m['gallery_rows']==33 and m['retired']==15 and m['active']==m['physical_objects']==1
+          assert all(m[k]==0 for k in ['pending','missing','orphan','retired_objects','badsize'])
+          assert m['anonymous_list_http']==m['anonymous_head_http']==400 and m['anonymous_list_code']=='InvalidArgument' and m['anonymous_list_mentions_authorization'] and not m['public_content_returned']
+          assert m['dashboard_currently_verified']==False and m['dashboard_verification_error']==True and m['config_unchanged']
+          print('QA_PHY11_CONCILIACION=PASS')
+          PY
+          curl -fsS --retry 2 --retry-delay 2 --retry-all-errors --max-time 60 https://solqaryn.onrender.com/health/ready | jq -e '.status=="ready" and .database=="connected"'
+          curl -fsS --retry 2 --retry-delay 2 --retry-all-errors --max-time 60 -D "$dir/headers" -o /dev/null https://solqarynqa-nu.vercel.app/api/health
+          test "$(grep -ci '^x-solqaryn-.*commit: cd1d33a42f837ac87b6b99d496f880c636ef91d5' "$dir/headers")" = 2
+          grep -i '^x-solqaryn-environment: QA' "$dir/headers"
+          test "$(curl -sS --max-time 45 -o /dev/null -w '%{http_code}' https://solqarynqapublica.vercel.app/activos-fijos)" = 404

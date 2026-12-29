@@ -1,3 +1,7 @@
+## QA PHY-11 — restauración, retención y privacidad
+
+- [Acta PHY11](docs/evidencias/QA_PHY_11_ACTA_CIERRE_2026-12-29.md): respaldo cifrado, rollback exclusivo en copia aislada, ocho migraciones aplicadas en copia, 207 tablas, 160 migraciones, 179 triggers y 698 claves foráneas sin huérfanos. Contrato R2 por empresa/tipo y retención; sin cambios de aplicación ni datos activos. 84 pruebas iniciales y 4 recuperadas; matriz V87 60/83 solamente tras gate exacto y readback. Siguiente PHY-12.
+
 ## QA PHY-10 — historial Caja y Activos (cierre QA)
 - Matriz V85 58/83; PHY09 [acta](docs/evidencias/QA_PHY_09_ACTA_CIERRE_2026-12-29.md), conciliación y visual 52573160746 PASS. PHY10 conserva ocho historiales, agrega dos maestros y fuentes separadas con autoridad maestro/documento y privacidad. [ADR](docs/adr/QA_PHY10_HISTORIAL_CAJA_ACTIVOS.md). [Acta PHY10](docs/evidencias/QA_PHY_10_ACTA_CIERRE_2026-12-29.md) evidencia completa; matriz a actualizar únicamente tras gate exacto. Siguiente PHY-11.
 

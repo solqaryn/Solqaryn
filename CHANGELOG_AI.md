@@ -1,3 +1,7 @@
+## 2026-12-29 HN — QA PHY-11, restauración y compatibilidad de medios
+
+- [Acta PHY11](docs/evidencias/QA_PHY_11_ACTA_CIERRE_2026-12-29.md): respaldo cifrado, rollback exclusivo en copia aislada, ocho migraciones aplicadas en copia, 207 tablas, 160 migraciones, 179 triggers y 698 claves foráneas sin huérfanos. Contrato R2 por empresa/tipo y retención; sin cambios de aplicación ni datos activos. 84 pruebas iniciales y 4 recuperadas; matriz V87 60/83 solamente tras gate exacto y readback. Siguiente PHY-12.
+
 ## 2026-12-29 HN — QA PHY10 historial comercial Caja/Activos (cierre QA)
 
 - [Acta PHY10](docs/evidencias/QA_PHY_10_ACTA_CIERRE_2026-12-29.md): evidencia causal 3456/3456 backend, 33/33 historiales MySQL, 3/3 físicas, 3 sesiones, 8 denegaciones, 34 capturas finales, limpieza comprobada. Matriz V86 59/83 únicamente tras gate y readback; PHY-11 siguiente.
