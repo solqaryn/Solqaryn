@@ -1,0 +1,66 @@
+name: QA - PHY12 activos, galerías y origen contable A B
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy12-activos-init.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 23
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validar alcance QA y controles anteriores
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 804477880786f075a377da7084a8a301b23cd74e
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-phy12-activos-init.yml .github/qa/qa-phy12/qa-phy12-activos-init.cjs | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git hash-object .github/qa/qa-phy12/qa-phy12-activos-init.cjs)" = 66c42e84b046115fcd7e5213fe275974457ed5de
+          node --check .github/qa/qa-phy12/qa-phy12-activos-init.cjs
+          git diff --exit-code cd1d33a42f837ac87b6b99d496f880c636ef91d5 HEAD -- backend/src backend/ops
+          git diff --exit-code cd1d33a42f837ac87b6b99d496f880c636ef91d5 HEAD -- frontend
+          gh api repos/solqaryn/Solqaryn/actions/runs/52591475888 | jq -e '.head_sha=="89783ac31acf46b632a5a265794b2d4677a66af2" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162733880454 | jq -e '.run_id==52591475888 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162729967310 | jq -e '.run_id==52590361034 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162747041211 | jq -e '.run_id==52595320970 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162743729051 | jq -e '.run_id==52594357225 and .conclusion=="failure"' >/dev/null
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium
+        working-directory: frontend
+        run: |
+          npm install -g npm@11.19.0
+          npm ci
+          bash ../.github/qa/install-chromium.sh
+      - name: Activos y medios privados sintéticos; contrato e historial inicial
+        working-directory: frontend
+        env:
+          QA_PHY12_EPHEMERAL: ${{ secrets.QA_PHY12_EPHEMERAL }}
+          PHY12_BACKEND_SHA: 'cd1d33a42f837ac87b6b99d496f880c636ef91d5'
+          PHY12_FRONTEND_SHA: 'cd1d33a42f837ac87b6b99d496f880c636ef91d5'
+          PHY12_EVIDENCE: ${{ runner.temp }}/phy12-activos-init
+        run: |
+          set -euo pipefail
+          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 19m node ../.github/qa/qa-phy12/qa-phy12-activos-init.cjs
+          jq -e '.preflight and .postflight and .auth==3 and .assets==2 and .contractA and .contractB and .documents==2 and .eventsA==1 and .eventsB==1 and .accountingA==0 and .accountingB==0 and .receipts==0 and .galleries==2 and .historySources==9 and .stockUnchanged and .readerReadOnly and .visual==16 and .negative>=8' "$PHY12_EVIDENCE/result.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-phy12-activos-init-sin-pii
+          path: ${{ runner.temp }}/phy12-activos-init/
+          retention-days: 14
+          if-no-files-found: warn
