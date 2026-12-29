@@ -5,3 +5,6 @@ Diseño: contrato de valoración por empresa/activo, con adquisición ya contabi
 
 ## Entrega inicial
 La política pura y ocho pruebas son un candidato de dominio sin ruta de ejecución, migración ni efecto operativo; no certifican PHY07. El ledger, permisos, contratos, escritor, integración, UI y evidencia LIVE siguen pendientes.
+
+## Candidato de integración backend
+La ficha proyecta un contrato inmutable y un ledger de valoración con dos tablas, 9 triggers, referencias compuestas, sin otorgar permisos; el escritor reutiliza IContabilidadTransaccional y registra sólo los orígenes patrimoniales internos. La reversión genérica de registros vinculados se bloquea. El contrato conserva la versión fiscal seleccionada, no interpreta leyes externas ni recalcula impuestos; la baja no genera un cobro ni pago. El manifiesto suma dos tablas (207), excluye actor global, operación y huella técnica. La prueba aislada cubre contrato referenciado, depreciación, reversión, período cerrado, bloqueo físico, reintento y otras empresas. Todavía faltan validación de baja completa, UI, ensayo restaurado, LIVE y cierre documental.

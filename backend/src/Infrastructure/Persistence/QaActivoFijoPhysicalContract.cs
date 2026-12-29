@@ -223,6 +223,7 @@ WHERE NOT EXISTS (SELECT 1 FROM Permisos p WHERE p.Modulo=38 AND p.Accion=s.Acci
         var triggers=await db.Database.SqlQueryRaw<string>("SELECT TRIGGER_NAME AS Value FROM information_schema.triggers WHERE TRIGGER_SCHEMA=DATABASE() AND EVENT_OBJECT_TABLE IN ('TiposActivosFijos','ActivosFijos','ActivosFijosGalerias','ActivosFijosDocumentos')").ToListAsync(ct);
         var triggersEsperados=new HashSet<string>(["TR_TiposActivosFijos_Owner_BU","TR_ActivosFijos_Owner_BI","TR_ActivosFijos_Owner_BU","TR_ActivosFijosGalerias_Owner_BI","TR_ActivosFijosGalerias_Owner_BU","TR_ActivosFijosDocumentos_Owner_BI","TR_ActivosFijosDocumentos_Owner_BU"],StringComparer.Ordinal);
         if(cicloAplicado)triggersEsperados.Add("TR_ActivosFijos_Ciclo_BU");
+        if((await db.Database.GetAppliedMigrationsAsync(ct)).Contains(QaActivoContablePhysicalContract.MigrationId))triggersEsperados.Add("TR_AC_Ficha_BU");
         if(!triggers.ToHashSet(StringComparer.Ordinal).SetEquals(triggersEsperados))throw new InvalidOperationException("PHY05/06: triggers patrimoniales incompatibles.");
     }
     public static async Task AdoptarFreshAsync(AppDbContext db,CancellationToken ct=default)

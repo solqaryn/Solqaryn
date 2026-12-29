@@ -415,6 +415,7 @@ builder.Services.AddScoped<ActivoFijoRepository>();
 builder.Services.AddScoped<IActivoFijoRepository>(sp=>sp.GetRequiredService<ActivoFijoRepository>());
 builder.Services.AddScoped<IActivoCicloRepository>(sp=>sp.GetRequiredService<ActivoFijoRepository>());
 builder.Services.AddScoped<ActivoCicloService>();
+builder.Services.AddScoped<IActivoContableService,ActivoContableService>();
 builder.Services.AddScoped<ActivoFijoService>();
 builder.Services.AddScoped<IActivoDocumentoRepository,ActivoDocumentoRepository>();
 if(useR2)builder.Services.AddScoped<ActivoDocumentoService>();
@@ -745,6 +746,8 @@ if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
         throw new InvalidOperationException("PHY05 no permite migración automática en QA; exige respaldo y ensayo exacto.");
     if (app.Environment.IsStaging() && (await db.Database.GetPendingMigrationsAsync()).Contains(QaActivoCicloPhysicalContract.MigrationId))
         throw new InvalidOperationException("PHY06 no permite migración automática en QA; exige respaldo y ensayo exacto.");
+    if (app.Environment.IsStaging() && (await db.Database.GetPendingMigrationsAsync()).Contains(QaActivoContablePhysicalContract.MigrationId))
+        throw new InvalidOperationException("PHY07 no permite migración automática en QA; exige respaldo y ensayo exacto.");
     await db.Database.MigrateAsync();
     var repairService = new ProductionDataRepairService(db);
     var repairResult = await repairService.RepairAsync();

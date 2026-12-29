@@ -15,6 +15,24 @@ public sealed class AsientoContableWriter : IAsientoContableWriter
 {
     private const string TipoContraasiento = "Contraasiento";
     private const string PrefijoReversion = "REV-ASIENTO-";
+    internal const string DepreciacionPatrimonial = "DepreciacionActivoFijo";
+    internal const string BajaPatrimonial = "BajaActivoFijo";
+    internal const string ReversionPatrimonial = "ReversionActivoFijo";
+    private static bool EsOrigenPatrimonial(string? tipo) =>
+        string.Equals(tipo, DepreciacionPatrimonial, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(tipo, BajaPatrimonial, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(tipo, ReversionPatrimonial, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Invocable únicamente desde el caso de uso patrimonial bajo el coordinador contable.</summary>
+    internal Task<AsientoContableWriteResult> CrearPatrimonialAsync(CrearAsientoContableDto dto, CancellationToken ct)
+    {
+        if (!_db.CommercialRequestRequiresTenant || _db.AuthorizedEmpresaId is not int empresa ||
+            _db.ContabilidadEmpresaEscritura != empresa || _db.Database.CurrentTransaction is null ||
+            !EsOrigenPatrimonial(dto.TipoDocumentoOrigen) || dto.DocumentoOrigenId is null or <= 0 ||
+            !dto.Fecha.HasValue || dto.Numero?.StartsWith("PAT-", StringComparison.Ordinal) != true)
+            throw new ForbiddenAccessException("La escritura patrimonial requiere una operación contable autorizada.");
+        return CrearCoreAsync(dto, ct, esPatrimonial: true);
+    }
     private readonly AppDbContext _db;
     private readonly IAuditoriaService _auditoria;
     private readonly IContabilidadTransaccional? _transaccional;
@@ -54,6 +72,11 @@ public sealed class AsientoContableWriter : IAsientoContableWriter
             var original = await _db.AsientosContables.AsNoTracking().Include(a => a.Detalles)
                 .SingleOrDefaultAsync(a => a.Id == originalId, cancellationToken)
                 ?? throw new ResourceNotFoundException("El asiento original no está disponible.");
+            if (EsOrigenPatrimonial(original.TipoDocumentoOrigen) ||
+                (_db.Database.IsRelational() && await _db.Database.SqlQueryRaw<long>(
+                    "SELECT COUNT(*) AS Value FROM ActivosFijosContabilidad WHERE EmpresaId={0} AND AsientoAdquisicionId={1}",
+                    _db.AuthorizedEmpresaId!.Value, originalId).SingleAsync(cancellationToken) > 0))
+                throw new ConflictException("El asiento tiene vínculo patrimonial; utilice la conciliación de activos.");
             if (string.Equals(original.TipoDocumentoOrigen, TipoContraasiento, StringComparison.OrdinalIgnoreCase) ||
                 original.Numero?.StartsWith(PrefijoReversion, StringComparison.OrdinalIgnoreCase) == true)
                 throw new ConflictException("Un contraasiento no puede revertirse mediante esta operación.");
@@ -98,9 +121,12 @@ public sealed class AsientoContableWriter : IAsientoContableWriter
     }
 
     private async Task<AsientoContableWriteResult> CrearCoreAsync(
-        CrearAsientoContableDto dto, CancellationToken cancellationToken, bool esReversion = false)
+        CrearAsientoContableDto dto, CancellationToken cancellationToken, bool esReversion = false, bool esPatrimonial = false)
     {
         var entity = AsientoContableApplicationService.CrearAggregate(dto);
+        if (!esPatrimonial && (EsOrigenPatrimonial(entity.TipoDocumentoOrigen) ||
+            entity.Numero?.StartsWith("PAT-", StringComparison.OrdinalIgnoreCase) == true))
+            throw new BusinessRuleException("El origen patrimonial sólo se registra mediante su operación autorizada.");
 
         if (!esReversion && (string.Equals(entity.TipoDocumentoOrigen, TipoContraasiento, StringComparison.OrdinalIgnoreCase) ||
             entity.Numero?.StartsWith(PrefijoReversion, StringComparison.OrdinalIgnoreCase) == true))
@@ -141,7 +167,7 @@ public sealed class AsientoContableWriter : IAsientoContableWriter
                 throw new ConflictException("El período contable está cerrado; no se puede registrar un asiento nuevo.");
         }
 
-        if (!esReversion && _db.CommercialRequestRequiresTenant && entity.DocumentoOrigenId is int origen)
+        if (!esReversion && !esPatrimonial && _db.CommercialRequestRequiresTenant && entity.DocumentoOrigenId is int origen)
         {
             var tipo = entity.TipoDocumentoOrigen!;
             await ValidarOrigenAsync(tipo, origen, entity.Detalles.Sum(d => d.Debe), cancellationToken);

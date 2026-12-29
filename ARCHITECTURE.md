@@ -1,3 +1,7 @@
+# QA PHY-07 — integración contable patrimonial (candidato)
+
+[ADR PHY-07](docs/adr/QA_PHY07_VINCULACION_CONTABLE.md). Contrato de valoración explícito con asiento previo de adquisición, cuentas y período propios; ledger inmutable y proyección por empresa/activo con depreciación, disposición y contraasiento. Reutiliza el escritor y coordinador contable, no automatiza compras, pagos ni impuestos. DDL aditiva, respaldo tenant, habilitación sólo después de ensayo exacto y controles.
+
 ## QA PHY-06 — ciclo de vida y mantenimiento (candidato)
 
 [ADR](docs/adr/QA_PHY06_CICLO_PATRIMONIAL.md). Ledger append-only por empresa/activo y proyección lazy, idempotencia de contenido y actor, versiones y bloqueo de empresa, evento/ficha/auditoría atómicos. Evidencia privada del titular; costo declarado sin asiento, compra, pago o stock. Permisos explícitos, API y UI dentro de frontera patrimonial. No producción.

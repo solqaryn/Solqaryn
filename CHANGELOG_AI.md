@@ -1,3 +1,6 @@
+## 2026-12-29 HN — QA PHY07 puente contable patrimonial candidato
+- Ocho pruebas puras aprobadas (52534236781). Candidato backend con contrato, proyección y ledger, adquisición ya asentada, idempotencia, cuenta y período propios, depreciación, baja y reversión; no compra, cobro ni pago. Migración aditiva y respaldo 207 tablas; no se ha aplicado en QA, ni desplegado, ni certificado. CI aislada, UI, baja real y cierre pendientes. MAPA_ARQUITECTURA: ACTUALIZADO.
+
 ## 2026-12-29 HN — QA PHY07 inicio de vinculación contable
 - PHY06 certificado 55/83 y matriz V82. Política pura candidata de depreciación por línea recta mensual o unidades de producción, residual y baja, con ocho pruebas dirigidas; no se conecta todavía a rutas, asientos, ni base de datos. Diseño de integración [ADR](docs/adr/QA_PHY07_VINCULACION_CONTABLE.md). No certifica PHY07, no despliega ni toca otra rama/entorno.
 
