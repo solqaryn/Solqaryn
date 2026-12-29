@@ -1,3 +1,7 @@
+## QA AUD-02 — zoom nativo y navegación real de teclado
+
+- Se agregan dos recorridos independientes de roles y catálogo geográfico con Chrome en X11; cinco incrementos por teclado real hasta 200%, comprobación de DPR y ancho lógico, Tab/Shift+Tab, foco sin ocultamiento, Escape conforme al contrato de modal, cierre/cancelación y retorno de foco. Sin escrituras ni cambio de producto, DB o runtime. El barrido original está en ejecución 52637045953; ninguno se declara aprobado todavía.
+
 ## QA AUD-02 — inicio de responsive residual
 
 - V96 63/83, AUD01 gate técnico exacto 52635307551 verde. Se incorporan diez recorridos Chromium con respuestas sintéticas en localhost (modal plataforma, cinco catálogos, búsqueda geográfica, activos y expedientes lote/serie), estados carga, error, recuperación y ausencia, 16 viewport oficiales, clipping, límites, objetivos táctiles y teclado. No se repiten las 150 rutas acreditadas ni se cambia aplicación o DB; pendiente comprobar geometría, remediar fallos causales y acreditar zoom.

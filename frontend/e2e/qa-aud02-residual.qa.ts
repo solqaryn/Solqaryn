@@ -199,3 +199,93 @@ for(const serie of [false,true])test(`AUD02 expediente ${serie?'serie':'lote'}: 
   await expect(d.getByText(/No hay eventos de custodia acreditados/)).toBeVisible();await geometry(page,d,key+'-vacio',metrics,info);finish();
  }finally{wait.release();save(info,metrics)}
 });
+
+/** Native browser zoom: X11 keyboard events reach browser chrome, not page emulation. */
+async function nativeZoom(page:Page,steps:number,info:TestInfo,name:string){
+ await page.bringToFront();
+ const before=await page.evaluate(()=>({dpr:devicePixelRatio,w:innerWidth,h:innerHeight,outerW:outerWidth,outerH:outerHeight}));
+ const {execFileSync}=await import('node:child_process');
+ execFileSync('python3',['../.github/qa/aud02-native-zoom.py',String(steps)],{stdio:'inherit'});
+ await expect.poll(()=>page.evaluate(()=>devicePixelRatio/before.dpr),{timeout:12000}).toBeCloseTo(2,2);
+ const after=await page.evaluate(()=>({dpr:devicePixelRatio,w:innerWidth,h:innerHeight,outerW:outerWidth,outerH:outerHeight}));
+ expect(after.w).toBeLessThanOrEqual(Math.ceil(before.w/2)+2);
+ expect(after.w).toBeGreaterThanOrEqual(Math.floor(before.w/2)-2);
+ expect(after.outerW).toBe(before.outerW);
+ expect(after.outerH).toBe(before.outerH);
+ writeFileSync(info.outputPath(name+'-zoom.json'),JSON.stringify({method:'X11 native browser keyboard Ctrl+plus',before,after},null,2));
+ await page.screenshot({path:info.outputPath(name+'-zoom-200.png')});
+}
+async function tabTo(page:Page,target:Locator,max=150,reverse=false){
+ await expect(target).toBeEnabled();
+ for(let i=0;i<max;i++){
+  await page.keyboard.press(reverse?'Shift+Tab':'Tab');
+  if(await target.evaluate(x=>document.activeElement===x)){
+   await expect(target).toBeFocused();
+   const probe=await target.evaluate(x=>{
+    const b=x.getBoundingClientRect(),hit=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);
+    return {visible:x.matches(':focus-visible')||x.classList.contains('cdk-keyboard-focused'),uncovered:!!hit&&(hit===x||x.contains(hit)),inViewport:b.left>=-1&&b.top>=-1&&b.right<=innerWidth+1&&b.bottom<=innerHeight+1};
+   });
+   expect(probe).toEqual({visible:true,uncovered:true,inViewport:true});return;
+  }
+ }
+ throw Error('No se alcanzó el control mediante Tab/Shift+Tab');
+}
+async function reverseCycle(page:Page,target:Locator){
+ await page.keyboard.press('Tab');expect(await target.evaluate(x=>document.activeElement!==x)).toBe(true);
+ await tabTo(page,target,1,true);
+}
+
+if(process.env.QA_AUD02_NATIVE==='1'){
+test('AUD02 native zoom 200: roles, reintento y retorno de foco',async({page},info)=>{
+ test.setTimeout(180000);let mode:'empty'|'error'|'data'='empty';
+ const finish=await entorno(page,true,async path=>{
+  if(path!=='/roles/plataforma')return null;
+  if(mode==='error')return fail;
+  return success(mode==='data'?[{id:8,nombre:'Rol sintético con nombre extendido para verificar lectura y acciones',descripcion:'Descripción extensa sin datos de negocio',cantidadUsuarios:0,cantidadPermisos:1,activo:true,esSistema:false,esAdministrador:false}]:[]);
+ });
+ await page.goto('/plataforma');
+ const trigger=page.getByRole('button',{name:'Roles y permisos',exact:true});
+ await expect(trigger).toBeEnabled();await nativeZoom(page,5,info,'roles');
+ await tabTo(page,trigger);mode='error';await page.keyboard.press('Enter');
+ const d=await modal(page);await afterError(page,d.getByRole('alert').first());
+ const retry=d.getByRole('button',{name:'Reintentar consulta de plataforma',exact:true});
+ await tabTo(page,retry);await reverseCycle(page,retry);
+ await d.screenshot({path:info.outputPath('roles-focus-retry.png')});
+ mode='data';await page.keyboard.press('Enter');
+ await expect(d.getByText('Rol sintético con nombre extendido para verificar lectura y acciones')).toBeVisible();
+ // Institutional modal intentionally does not discard/close when pressing Escape.
+ await page.keyboard.press('Escape');await expect(d).toBeVisible();
+ const cerrar=d.getByRole('button',{name:'Cerrar',exact:true});await tabTo(page,cerrar);await reverseCycle(page,cerrar);
+ await d.screenshot({path:info.outputPath('roles-focus-cerrar.png')});
+ await page.keyboard.press('Enter');await expect(d).toBeHidden();await expect(trigger).toBeFocused();finish();
+});
+test('AUD02 native zoom 200: editor geográfico largo, búsqueda y cancelación',async({page},info)=>{
+ test.setTimeout(180000);let error=true;
+ const finish=await entorno(page,true,async path=>{
+  if(path==='/geografia/plataforma/paises')return success(pag([]));
+  if(path==='/geografia/plataforma/fuentes')return error?fail:success(pag([]));
+  return null;
+ });
+ await page.goto('/plataforma/configuracion');
+ const trigger=page.getByRole('button',{name:'Abrir catálogo geográfico',exact:true});
+ await expect(trigger).toBeEnabled();await nativeZoom(page,5,info,'editor-geo');
+ await tabTo(page,trigger);await page.keyboard.press('Enter');const d=await modal(page);
+ const crear=d.getByRole('button',{name:'Crear registro geográfico',exact:true});
+ await tabTo(page,crear);await page.keyboard.press('Enter');
+ const editor=d.getByRole('region',{name:'Editor de catálogo geográfico'});
+ await expect(editor).toBeVisible();
+ await afterError(page,d.getByText('No se pudo consultar la referencia. Reintenta la búsqueda.',{exact:true}));
+ const retry=d.getByRole('button',{name:'Buscar referencias para el formulario',exact:true});
+ await tabTo(page,retry);await reverseCycle(page,retry);
+ await d.screenshot({path:info.outputPath('geografico-focus-retry.png')});
+ error=false;await page.keyboard.press('Enter');
+ await expect(d.getByText('No hay fuentes para la búsqueda.',{exact:true})).toBeVisible();
+ await page.keyboard.press('Escape');await expect(editor).toBeVisible();
+ const cancelar=d.getByRole('button',{name:'Cancelar cambios del catálogo',exact:true});
+ await tabTo(page,cancelar);await reverseCycle(page,cancelar);
+ await d.screenshot({path:info.outputPath('geografico-focus-cancelar.png')});
+ await page.keyboard.press('Enter');await expect(editor).toBeHidden();
+ const cerrar=d.getByRole('button',{name:'Cerrar catálogo geográfico',exact:true});await tabTo(page,cerrar);
+ await page.keyboard.press('Enter');await expect(d).toBeHidden();await expect(trigger).toBeFocused();finish();
+});
+}
