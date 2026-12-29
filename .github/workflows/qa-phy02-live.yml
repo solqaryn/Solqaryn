@@ -1,0 +1,92 @@
+name: QA - PHY02 galería privada real A/B
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy02-live.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-phy02-live
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance QA y evidencia técnica previa
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 346099d9cbedd45ca9882e6084124939ace2fe5b
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-phy02/qa-phy02-live.cjs .github/workflows/qa-phy02-live.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code 0b068076759530948c3c823f66e204946bee3905 HEAD -- backend/src backend/ops frontend scripts .agents AGENTS.md render.yaml
+          test "$(git hash-object .github/qa/qa-phy02/qa-phy02-live.cjs)" = 353c6a57db6173c965322f0ab3c8498251f5e3b4
+          node --check .github/qa/qa-phy02/qa-phy02-live.cjs
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162152123760 | jq -e '.run_id==52419675469 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162152123246 | jq -e '.run_id==52419675469 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52420521906 | jq -e '.head_sha=="346099d9cbedd45ca9882e6084124939ace2fe5b" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162155014267 | jq -e '.run_id==52420521906 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18102023077/zip > "$RUNNER_TEMP/phy02-prior.zip"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18102777143/zip > "$RUNNER_TEMP/phy02-recovery.zip"
+          printf '%s  %s\n' e91d71a837a4466e85ebde4858c338156f770cd1d4e1011af47ca0562ce4963e "$RUNNER_TEMP/phy02-prior.zip" 19d5e069231c708a57cda97b9a6dcec24b6bc9e1666a8e381bd54f713ea463ca "$RUNNER_TEMP/phy02-recovery.zip" | sha256sum -c
+          python3 - <<'PY'
+          import os,pathlib,zipfile,xml.etree.ElementTree as E
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])
+          def trx(name):
+              with zipfile.ZipFile(root/name) as z:
+                  assert z.testzip() is None
+                  names=[n for n in z.namelist() if n.endswith('.trx')]
+                  assert len(names)==1
+                  return E.fromstring(z.read(names[0]))
+          a=trx('phy02-prior.zip');b=trx('phy02-recovery.zip')
+          ac=a.find('.//{*}Counters').attrib;bc=b.find('.//{*}Counters').attrib
+          assert (ac['total'],ac['passed'],ac['failed'],ac['notExecuted'])==('78','77','1','0'),ac
+          fail=[x.attrib['testName'] for x in a.findall('.//{*}UnitTestResult') if x.attrib['outcome']=='Failed']
+          assert len(fail)==1 and fail[0].endswith('ManifiestoCompletoNoExportaIdentidadGlobalCredencialesNiTablasTecnicas')
+          assert any('A_B_GaleriaPrivada_Integridad_Respaldo' in x.attrib['testName'] and x.attrib['outcome']=='Passed' for x in a.findall('.//{*}UnitTestResult'))
+          assert (bc['total'],bc['passed'],bc['failed'])==('1','1','0')
+          assert any(x.attrib['testName']==fail[0] and x.attrib['outcome']=='Passed' for x in b.findall('.//{*}UnitTestResult'))
+          PY
+          echo QA_PHY02_PRIOR_EVIDENCE=PASS
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium sin recompilar
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.19.0
+          hash -r
+          npm ci
+          bash ../.github/qa/install-chromium.sh
+      - name: Verificación real de galería privada A/B, permisos y retiro
+        working-directory: frontend
+        env:
+          QA_PHY02_EPHEMERAL: ${{ secrets.SOLQARYN_QA_PHY02_LIVE_EPHEMERAL }}
+          PHY02_BACKEND_SHA: 346099d9cbedd45ca9882e6084124939ace2fe5b
+          PHY02_FRONTEND_SHA: 346099d9cbedd45ca9882e6084124939ace2fe5b
+          PHY02_EVIDENCE: ${{ runner.temp }}/phy02-live
+        run: |
+          set -euo pipefail
+          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 14m node ../.github/qa/qa-phy02/qa-phy02-live.cjs
+          jq -e '.preflight==true and .postflight==true and .authenticated==3 and .negative>=12 and .registered==3 and .order==true and .retired==true and .inactive==true and .privateHeaders==true and .readOnly==true and (.objects|length)==4' "$PHY02_EVIDENCE/result.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-phy02-live-sin-pii
+          path: ${{ runner.temp }}/phy02-live/
+          if-no-files-found: warn
+          retention-days: 14
