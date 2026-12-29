@@ -1,3 +1,7 @@
+## QA FUT-01 — recuperación del ensayo relacional
+
+- Run 52624616163: compilación verde; MySQL 1442 al ejecutar INSERT...SELECT con lectura de PedidosVenta y bloqueo del mismo pedido dentro del trigger. El fixture usa VALUES parametrizados desde el pedido fiscal persistido y hash exacto, conservando el trigger y los rechazos esperados; no se considera 1442 un PASS. Sólo se reejecuta el ensayo físico, sin tocar DB activa.
+
 ## QA FUT-01 — contrato sintético 41/41; candidato físico descartable
 
 - Run [52623718689](https://github.com/solqaryn/Solqaryn/actions/runs/52623718689), SHA e4e16529, Scope Lock, build y 41/41; artefacto 18187921785 digest sha256:91cf9a2612fb468f7268c9415ee16f3cf507bc1aaea2dae0e1560422a4042af9. Se agrega DDL candidato aislado de cuenta/capacidad, intención, evento inmutable, unicidad por empresa, FK, bloqueo/transiciones y CAS para el ensayo MySQL descartable. No integra migración, bootstrap, DI ni rutas; no aplica cambios físicos a QA activa ni certifica pasarela. Pendientes respaldo, registro, integración y prueba sandbox real.

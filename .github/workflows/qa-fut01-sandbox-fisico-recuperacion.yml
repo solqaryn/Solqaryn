@@ -1,0 +1,68 @@
+name: QA - FUT01 recuperación física exacta
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-fut01-sandbox-fisico-recuperacion.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fisico:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance exacto y preservación del contrato aprobado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD^)" = e0ad292347e38ac7da5969f308b2b9eb84125e7c
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' backend/tests/Solqaryn.Tests/QaFut01PagoPhysicalMySqlTests.cs CHANGELOG_AI.md .github/workflows/qa-fut01-sandbox-fisico-recuperacion.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code HEAD^ HEAD -- backend/src/API backend/src/Application backend/src/Domain backend/src/Infrastructure.Migrations backend/ops frontend backend/src/Infrastructure/Services backend/src/Infrastructure/Persistence
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162847460046 | jq -e '.run_id==52624616163 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18187921785 | jq -e '.digest=="sha256:91cf9a2612fb468f7268c9415ee16f3cf507bc1aaea2dae0e1560422a4042af9" and .expired==false' >/dev/null
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Ensayo físico exclusivo del MySQL descartable
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet tool restore
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaFut01PagoPhysicalMySqlTests' --logger 'trx;LogFileName=fut01-fisico.trx' --results-directory "$RUNNER_TEMP/fut01"
+          python3 - <<'PY'
+          import os,pathlib,xml.etree.ElementTree as E
+          root=E.parse(pathlib.Path(os.environ['RUNNER_TEMP'],'fut01','fut01-fisico.trx'))
+          c=root.find('.//{*}Counters').attrib
+          assert c['total']==c['passed']==c['executed']=='1' and c['failed']=='0' and c['notExecuted']=='0',c
+          print('QA_FUT01_FISICO_DESCARTABLE=PASS',c)
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-fut01-sandbox-fisico-recuperacion
+          path: ${{ runner.temp }}/fut01/*.trx
+          if-no-files-found: warn
+          retention-days: 14

@@ -116,9 +116,8 @@ public sealed class QaFut01PagoPhysicalMySqlTests
             FormattableString Intento(int owner,string cuenta,PedidoVenta pedido,string id,string ern,int n,decimal monto,byte[] huellaKey)=>$"""
                 INSERT INTO IntencionesPagoSandbox(EmpresaId,Id,CuentaId,PedidoId,ClienteId,Intento,Ern,HuellaIdempotencia,HuellaPedido,
                   MonedaId,MonedaEspecificacionId,Moneda,ImportePedido,ImporteCobro,CreadoUtc,ExpiraUtc)
-                SELECT {owner},{id},{cuenta},p.Id,{pedido.ClienteId},{n},{ern},{huellaKey},UNHEX(SHA2(p.EntregaCheckoutJson,256)),
-                  {moneda.Id},{esp.Id},'USD',{monto},{monto},{ahora},{fin}
-                FROM PedidosVenta p WHERE p.Id={pedido.Id}
+                VALUES({owner},{id},{cuenta},{pedido.Id},{pedido.ClienteId},{n},{ern},{huellaKey},{H(pedido.EntregaCheckoutJson!)},
+                  {moneda.Id},{esp.Id},'USD',{monto},{monto},{ahora},{fin})
                 """;
             async Task Rechaza(FormattableString sql)
             {
