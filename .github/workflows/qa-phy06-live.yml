@@ -22,15 +22,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 956935f45c31510d664af8b7a952b2c152a55318
+          test "$(git rev-parse HEAD^)" = 64456df73a67d74d5114f7a737d1d4bfb6336e59
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           diff -u <(printf '%s\n' .github/workflows/qa-phy06-live.yml .github/qa/qa-phy06/qa-phy06-live.cjs | sort) <(git diff --name-only HEAD^ HEAD | sort)
-          test "$(git hash-object .github/qa/qa-phy06/qa-phy06-live.cjs)" = b799aaeb927224e250023d575ac3ef1211ddc035
+          test "$(git hash-object .github/qa/qa-phy06/qa-phy06-live.cjs)" = bbec678f7072374d7bdc195c188a1a4d00cd4c3b
           node --check .github/qa/qa-phy06/qa-phy06-live.cjs
-          git diff --exit-code 956935f45c31510d664af8b7a952b2c152a55318 HEAD -- backend/src backend/ops
+          git diff --exit-code 64456df73a67d74d5114f7a737d1d4bfb6336e59 HEAD -- backend/src backend/ops
           git diff --exit-code 956935f45c31510d664af8b7a952b2c152a55318 HEAD -- frontend/
-          gh api repos/solqaryn/Solqaryn/actions/jobs/162492353619 | jq -e '.run_id==52521661338 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162507354686 | jq -e '.run_id==52526070677 and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/162485095732 | jq -e '.run_id==52519516643 and .conclusion=="success"' >/dev/null
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -47,7 +47,7 @@ jobs:
         working-directory: frontend
         env:
           QA_PHY06_EPHEMERAL: ${{ secrets.QA_PHY06_EPHEMERAL }}
-          PHY06_BACKEND_SHA: '956935f45c31510d664af8b7a952b2c152a55318'
+          PHY06_BACKEND_SHA: '64456df73a67d74d5114f7a737d1d4bfb6336e59'
           PHY06_FRONTEND_SHA: '956935f45c31510d664af8b7a952b2c152a55318'
           PHY06_EVIDENCE: ${{ runner.temp }}/phy06-live
         run: |
