@@ -22,6 +22,7 @@ public class FacturaCompartirServiceTests
     private readonly Mock<ICurrentUserService> _currentUser = new();
     private readonly IConfiguration _configuration;
     private readonly FacturaCompartirService _service;
+    private readonly Dictionary<(int Factura, string Clave), (string Huella, ReservaCorreoFactura Reserva)> _reservas = new();
 
     public FacturaCompartirServiceTests()
     {
@@ -39,6 +40,27 @@ public class FacturaCompartirServiceTests
         _currentUser.Setup(c => c.NombreUsuario).Returns("admin");
         _repository.Setup(r => r.SaveChangesAsync()).Returns(Task.CompletedTask);
         _repository.Setup(r => r.AddHistorialAsync(It.IsAny<HistorialEnvioFactura>())).Returns(Task.CompletedTask);
+        _repository.Setup(r => r.ReservarCorreoAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .Returns((int id, string clave, string huella, CancellationToken _) =>
+            {
+                if (_reservas.TryGetValue((id, clave), out var anterior))
+                    return Task.FromResult(anterior.Huella == huella
+                        ? anterior.Reserva with { Adquirida = false }
+                        : new ReservaCorreoFactura(0, 0, false, "CLAVE_REUTILIZADA"));
+                var reserva = new ReservaCorreoFactura(_reservas.Count + 1, 1, true, "RESERVADO");
+                _reservas.Add((id, clave), (huella, reserva));
+                return Task.FromResult(reserva);
+            });
+        _repository.Setup(r => r.FinalizarCorreoAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(),
+                It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns((int facturaId, int reservaId, int intento, string codigo, bool exito, bool transitorio,
+                string? mensajeId, CancellationToken _) =>
+            {
+                var k = _reservas.Single(x => x.Key.Factura == facturaId && x.Value.Reserva.Id == reservaId);
+                _reservas[k.Key] = (k.Value.Huella, new ReservaCorreoFactura(reservaId, intento, false, codigo, mensajeId));
+                return Task.FromResult(true);
+            });
 
         _service = new FacturaCompartirService(
             _repository.Object,
@@ -348,6 +370,27 @@ public class FacturaCompartirServiceTests
         _repository.Verify(r => r.AddHistorialAsync(It.Is<HistorialEnvioFactura>(h =>
             h.Resultado == "Indeterminado" && h.Destinatario == "***@***" &&
             h.Error != null && !h.Error.Contains("privado@example.com"))), Times.Once);
+    }
+
+    [Fact]
+    public async Task EnviarPorCorreoAsync_Clave_Obligatoria_Y_No_Reutilizable_Con_Otro_Destino()
+    {
+        var factura = CrearFactura();
+        _facturaService.Setup(s => s.GetByIdAsync(factura.Id)).ReturnsAsync(factura);
+        _pdfService.Setup(s => s.GenerarPdfAsync(factura)).ReturnsAsync(Encoding.UTF8.GetBytes("%PDF-test"));
+        _emailService.Setup(s => s.EnviarAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
+            It.IsAny<List<AdjuntoCorreo>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ResultadoEntregaEmail { Exito = true, Codigo = "ENVIADO", Intentos = 1 });
+        var invalido = await _service.EnviarPorCorreoAsync(factura.Id, "cliente@example.com");
+        Assert.Equal("CLAVE_REQUERIDA", invalido.Codigo);
+        var clave = Guid.NewGuid().ToString("N");
+        var primero = await _service.EnviarPorCorreoAsync(factura.Id, "cliente@example.com", clave);
+        var segundo = await _service.EnviarPorCorreoAsync(factura.Id, "otro@example.com", clave);
+        Assert.True(primero.Exito);
+        Assert.Equal("CLAVE_REUTILIZADA", segundo.Codigo);
+        Assert.False(segundo.Exito);
+        _emailService.Verify(s => s.EnviarAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
+            It.IsAny<List<AdjuntoCorreo>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     private static FacturaDto CrearFactura() => new()

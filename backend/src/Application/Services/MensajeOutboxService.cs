@@ -30,6 +30,9 @@ public sealed class MensajeOutboxService : IMensajeOutboxService
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        if (string.Equals(request.TipoEvento?.Trim(), ReservaCorreoFactura.TipoEvento, StringComparison.OrdinalIgnoreCase))
+            throw new BusinessRuleException("La reserva de correo de factura solo la crea el flujo autorizado de facturación.");
+
         if (empresaId <= 0)
             throw new ArgumentOutOfRangeException(nameof(empresaId), "La empresa/tenant es obligatoria.");
 

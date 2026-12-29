@@ -1,3 +1,7 @@
+## QA INT-03 — reutilización de outbox durable (candidato)
+
+- [ADR reserva durable](docs/adr/QA_INT03_COMUNICACIONES_DURABLES.md): se reutiliza MensajesOutbox existente, exclusión del worker genérico para el tipo de envío de factura, clave única por tenant y huella de destinatario sin PII, reserva anterior al transporte, CAS de intento y conciliación ante caída. No DDL ni frontend. El gate anterior 52610839637 aprobó 34/34; este candidato exige comprobar concurrencia MySQL A/B y regresión de outbox. Falta habilitar remitente, consentimiento/plantillas por empresa y acreditación de transporte real; no certificado.
+
 ## QA INT-03 — frontera de resultado y privacidad (candidato)
 
 - [ADR INT03](docs/adr/QA_INT03_COMUNICACIONES_SEGURAS.md): correo registrado exclusivamente por el servidor; WhatsApp manual solo prepara/apertura. SMTP no repite DATA incierto ni el mensaje ya aceptado ante fallo de cierre. Historial enmascarado, aceptación no equivale a entrega; HTTP 409 para incertidumbre. Idempotencia de memoria por sesión/empresa y clave; falta cola durable, consentimiento por empresa, remitente comercial acreditado y entrega real. Candidato QA sin cambio DDL ni frontend, no certificado; pendiente CI y verificación de entorno. No envío externo, compra ni cambio en otros entornos.

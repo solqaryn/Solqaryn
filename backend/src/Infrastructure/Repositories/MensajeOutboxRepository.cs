@@ -84,6 +84,7 @@ public sealed class MensajeOutboxRepository : IMensajeOutboxRepository
             .AsNoTracking()
             .Where(mensaje =>
                 mensaje.EmpresaId == empresaId &&
+                mensaje.TipoEvento != ReservaCorreoFactura.TipoEvento &&
                 (mensaje.Estado == EstadoMensajeOutbox.Pendiente || mensaje.Estado == EstadoMensajeOutbox.Fallido) &&
                 mensaje.DisponibleDesdeUtc <= ahoraUtc &&
                 mensaje.ProcesandoDesdeUtc == null)
@@ -104,6 +105,7 @@ public sealed class MensajeOutboxRepository : IMensajeOutboxRepository
                 .Where(mensaje =>
                     mensaje.Id == id &&
                     mensaje.EmpresaId == empresaId &&
+                    mensaje.TipoEvento != ReservaCorreoFactura.TipoEvento &&
                     (mensaje.Estado == EstadoMensajeOutbox.Pendiente || mensaje.Estado == EstadoMensajeOutbox.Fallido) &&
                     mensaje.DisponibleDesdeUtc <= ahoraUtc &&
                     mensaje.ProcesandoDesdeUtc == null)
@@ -145,6 +147,7 @@ public sealed class MensajeOutboxRepository : IMensajeOutboxRepository
         var ids = await Mensajes.AsNoTracking()
             .Where(mensaje =>
                 mensaje.EmpresaId == empresaId &&
+                mensaje.TipoEvento != ReservaCorreoFactura.TipoEvento &&
                 mensaje.Estado == EstadoMensajeOutbox.Procesando &&
                 mensaje.ProcesandoDesdeUtc != null &&
                 mensaje.ProcesandoDesdeUtc <= staleAntesUtc)
@@ -162,6 +165,7 @@ public sealed class MensajeOutboxRepository : IMensajeOutboxRepository
                 .Where(mensaje =>
                     mensaje.Id == id &&
                     mensaje.EmpresaId == empresaId &&
+                    mensaje.TipoEvento != ReservaCorreoFactura.TipoEvento &&
                     mensaje.Estado == EstadoMensajeOutbox.Procesando &&
                     mensaje.ProcesandoDesdeUtc != null &&
                     mensaje.ProcesandoDesdeUtc <= staleAntesUtc)
@@ -192,6 +196,7 @@ public sealed class MensajeOutboxRepository : IMensajeOutboxRepository
             .Where(mensaje =>
                 mensaje.Id == mensajeId &&
                 mensaje.EmpresaId == empresaId &&
+                mensaje.TipoEvento != ReservaCorreoFactura.TipoEvento &&
                 mensaje.Estado == EstadoMensajeOutbox.Procesando &&
                 mensaje.Intentos == intentoEsperado &&
                 mensaje.ProcesandoDesdeUtc != null)
@@ -233,6 +238,7 @@ public sealed class MensajeOutboxRepository : IMensajeOutboxRepository
             .Where(mensaje =>
                 mensaje.Id == mensajeId &&
                 mensaje.EmpresaId == empresaId &&
+                mensaje.TipoEvento != ReservaCorreoFactura.TipoEvento &&
                 mensaje.Estado == EstadoMensajeOutbox.Procesando &&
                 mensaje.Intentos == intentoEsperado &&
                 mensaje.ProcesandoDesdeUtc != null)

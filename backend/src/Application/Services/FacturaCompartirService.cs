@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Mail;
 using System.Security.Cryptography;
@@ -17,10 +16,6 @@ public class FacturaCompartirService : IFacturaCompartirService
 {
     private const int HorasValidezPredeterminadas = 72;
     private const int MaximoAccesosPredeterminado = 25;
-    private static readonly SemaphoreSlim[] CorreoLocks = Enumerable.Range(0, 128)
-        .Select(_ => new SemaphoreSlim(1, 1)).ToArray();
-    private static readonly ConcurrentDictionary<string, CacheCorreo> CorreosProcesados = new();
-
     private readonly IFacturaCompartirRepository _repository;
     private readonly IFacturaService _facturaService;
     private readonly IFacturaPdfService _facturaPdfService;
@@ -255,42 +250,40 @@ public class FacturaCompartirService : IFacturaCompartirService
             };
         }
 
-        // Un resultado en caché no reemplaza la autorización vigente de la factura.
+        // La reserva durable solo existe tras revalidar la factura y su autoridad.
         _ = await ObtenerFacturaCompartibleAsync(facturaId);
-        var claveCache = ConstruirClaveCorreo(facturaId, destinatario, claveIdempotencia);
-        if (claveCache is null)
-            return await EnviarCorreoCoreAsync(facturaId, destinatario, cancellationToken);
-
-        if (TryObtenerCorreoProcesado(claveCache, out var procesado))
-            return ClonarComoProcesado(procesado!);
-
-        var bloqueo = CorreoLocks[(int)((uint)StringComparer.Ordinal.GetHashCode(claveCache) % (uint)CorreoLocks.Length)];
-        await bloqueo.WaitAsync(cancellationToken);
-        try
-        {
-            _ = await ObtenerFacturaCompartibleAsync(facturaId);
-            if (TryObtenerCorreoProcesado(claveCache, out procesado))
-                return ClonarComoProcesado(procesado!);
-
-            var resultado = await EnviarCorreoCoreAsync(facturaId, destinatario, cancellationToken);
-            if (resultado.Exito || resultado.Codigo == "SMTP_ESTADO_INCIERTO")
+        claveIdempotencia = claveIdempotencia?.Trim();
+        if (string.IsNullOrWhiteSpace(claveIdempotencia) || claveIdempotencia.Length > 128)
+            return new ResultadoEnvioCorreoDto
             {
-                var minutos = Math.Clamp(
-                    _configuration.GetValue<int?>("AppSettings:CorreoFacturaIdempotenciaMinutos") ?? 15,
-                    1,
-                    60);
-                CorreosProcesados[claveCache] = new CacheCorreo(
-                    DateTime.UtcNow.AddMinutes(minutos),
-                    resultado);
-            }
+                Codigo = "CLAVE_REQUERIDA",
+                Mensaje = "Se requiere una clave de idempotencia válida para enviar el correo."
+            };
+        if (_currentUser.UsuarioId is not int usuario || usuario <= 0)
+            throw new ForbiddenAccessException("Se requiere un usuario autenticado para enviar correo.");
 
-            LimpiarCacheCorreoExpirado();
-            return resultado;
-        }
-        finally
+        var clave = "factura-correo-v1:" + CalcularHashToken($"{facturaId}|{usuario}|{claveIdempotencia}");
+        // La huella distingue destinatarios sin almacenar direcciones en el outbox.
+        var huella = CalcularHashToken($"{clave}|{destinatario.ToLowerInvariant()}");
+        var reserva = await _repository.ReservarCorreoAsync(facturaId, clave, huella, cancellationToken);
+        if (!reserva.Adquirida)
+            return ResultadoReservaExistente(reserva);
+
+        // Si el proceso cae o falla la auditoría después del envío, la reserva
+        // continúa Procesando: un replay exige conciliación, nunca duplica DATA.
+        var resultado = await EnviarCorreoCoreAsync(facturaId, destinatario, cancellationToken);
+        if (resultado.EsTransitorio && reserva.Intento >= 3)
         {
-            bloqueo.Release();
+            resultado.EsTransitorio = false;
+            resultado.Codigo = "SMTP_REINTENTOS_AGOTADOS";
+            resultado.Mensaje = MensajeCorreoSeguro(resultado.Codigo);
         }
+        var finalizado = await _repository.FinalizarCorreoAsync(facturaId, reserva.Id, reserva.Intento,
+            CodigoCorreoSeguro(resultado.Codigo), resultado.Exito, resultado.EsTransitorio, resultado.MessageId,
+            CancellationToken.None);
+        if (!finalizado)
+            return ResultadoReservaExistente(new ReservaCorreoFactura(reserva.Id, reserva.Intento, false, "SMTP_ESTADO_INCIERTO"));
+        return resultado;
     }
 
     private async Task<ResultadoEnvioCorreoDto> EnviarCorreoCoreAsync(
@@ -460,50 +453,25 @@ public class FacturaCompartirService : IFacturaCompartirService
         return Convert.ToHexString(SHA256.HashData(bytes));
     }
 
-    private string? ConstruirClaveCorreo(int facturaId, string destinatario, string? claveIdempotencia)
+    private static ResultadoEnvioCorreoDto ResultadoReservaExistente(ReservaCorreoFactura reserva)
     {
-        claveIdempotencia = claveIdempotencia?.Trim();
-        if (string.IsNullOrWhiteSpace(claveIdempotencia)) return null;
-
-        var usuario = _currentUser.UsuarioId?.ToString() ?? _currentUser.NombreUsuario ?? "anonimo";
-        var alcance = _currentUser.EmpresaEntradaId?.ToString() ?? (_currentUser.EsSesionPlataforma ? "plataforma" : "sin-empresa");
-        var valor = $"{alcance}|{facturaId}|{destinatario.ToLowerInvariant()}|{usuario}|{claveIdempotencia}";
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(valor)));
-    }
-
-    private static bool TryObtenerCorreoProcesado(string clave, out ResultadoEnvioCorreoDto? resultado)
-    {
-        resultado = null;
-        if (!CorreosProcesados.TryGetValue(clave, out var cache)) return false;
-        if (cache.ExpiraUtc <= DateTime.UtcNow)
+        var codigo = CodigoCorreoSeguro(reserva.Codigo);
+        return new ResultadoEnvioCorreoDto
         {
-            CorreosProcesados.TryRemove(clave, out _);
-            return false;
-        }
-
-        resultado = cache.Resultado;
-        return true;
-    }
-
-    private static ResultadoEnvioCorreoDto ClonarComoProcesado(ResultadoEnvioCorreoDto resultado) => new()
-    {
-        Exito = resultado.Exito,
-        Codigo = resultado.Codigo,
-        Mensaje = resultado.Codigo == "SMTP_ESTADO_INCIERTO"
-            ? "El resultado del envío anterior es indeterminado. No se reenvió; requiere conciliación."
-            : "Esta solicitud ya había sido procesada; no se envió un correo duplicado.",
-        EsTransitorio = resultado.EsTransitorio,
-        YaProcesado = true,
-        Intentos = resultado.Intentos,
-        MessageId = resultado.MessageId
-    };
-
-    private static void LimpiarCacheCorreoExpirado()
-    {
-        if (CorreosProcesados.Count < 100) return;
-        var ahora = DateTime.UtcNow;
-        foreach (var item in CorreosProcesados.Where(x => x.Value.ExpiraUtc <= ahora).Take(100))
-            CorreosProcesados.TryRemove(item.Key, out _);
+            Exito = codigo == "ENVIADO",
+            Codigo = codigo,
+            Mensaje = codigo switch
+            {
+                "ENVIADO" => "Solicitud ya aceptada por el servidor; no se reenvió. Entrega final no confirmada.",
+                "CLAVE_REUTILIZADA" => "La clave ya corresponde a otro destinatario. No se realizó ningún envío.",
+                "SMTP_ESTADO_INCIERTO" => "La operación anterior requiere conciliación. No se reenvió.",
+                _ => MensajeCorreoSeguro(codigo)
+            },
+            EsTransitorio = codigo == "SMTP_TEMPORAL",
+            YaProcesado = codigo != "CLAVE_REUTILIZADA",
+            Intentos = reserva.Intento,
+            MessageId = reserva.MensajeId
+        };
     }
 
     private static string CodigoCorreoSeguro(string codigo) => codigo switch
@@ -511,13 +479,15 @@ public class FacturaCompartirService : IFacturaCompartirService
         "ENVIADO" or "SMTP_TEMPORAL" or "SMTP_TIMEOUT" or "SMTP_NO_CONFIGURADO" or
         "SMTP_OAUTH2" or "SMTP_AUTENTICACION" or "SMTP_TLS" or "SMTP_DESTINATARIO_RECHAZADO" or
         "SMTP_RECHAZADO" or "SMTP_CONEXION" or "SMTP_ESTADO_INCIERTO" or "SMTP_ERROR" or
-        "DESTINATARIO_INVALIDO" or "ASUNTO_INVALIDO" or "ADJUNTOS_INVALIDOS" => codigo,
+        "DESTINATARIO_INVALIDO" or "ASUNTO_INVALIDO" or "ADJUNTOS_INVALIDOS" or
+        "PDF_ERROR" or "CLAVE_REQUERIDA" or "CLAVE_REUTILIZADA" or "SMTP_REINTENTOS_AGOTADOS" => codigo,
         _ => "SMTP_ERROR"
     };
 
     private static string MensajeCorreoSeguro(string codigo) => codigo switch
     {
         "SMTP_ESTADO_INCIERTO" => "No fue posible confirmar la aceptación del correo. No reintentar sin conciliación.",
+        "SMTP_REINTENTOS_AGOTADOS" => "Se agotaron los intentos permitidos. Revisa el diagnóstico antes de iniciar otra solicitud.",
         "SMTP_TEMPORAL" => "El servidor de correo presentó un problema temporal.",
         "SMTP_NO_CONFIGURADO" => "El transporte de correo no está configurado.",
         "DESTINATARIO_INVALIDO" => "El correo indicado no tiene un formato válido.",
@@ -534,5 +504,4 @@ public class FacturaCompartirService : IFacturaCompartirService
         return valor.Length <= longitudMaxima ? valor : valor[..longitudMaxima];
     }
 
-    private sealed record CacheCorreo(DateTime ExpiraUtc, ResultadoEnvioCorreoDto Resultado);
 }

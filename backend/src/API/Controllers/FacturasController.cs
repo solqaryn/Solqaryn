@@ -197,9 +197,9 @@ public class FacturasController : ControllerBase
 
         if (resultado.Exito)
             return Ok(ApiResponse<ResultadoEnvioCorreoDto>.Ok(resultado, resultado.Mensaje));
-        if (resultado.Codigo is "DESTINATARIO_INVALIDO" or "PDF_ERROR")
+        if (resultado.Codigo is "DESTINATARIO_INVALIDO" or "PDF_ERROR" or "CLAVE_REQUERIDA")
             return BadRequest(ApiResponse<object>.Fail(resultado.Mensaje));
-        if (resultado.Codigo == "SMTP_ESTADO_INCIERTO")
+        if (resultado.Codigo is "SMTP_ESTADO_INCIERTO" or "CLAVE_REUTILIZADA")
             return Conflict(ApiResponse<object>.Fail(resultado.Mensaje));
         if (resultado.EsTransitorio)
         {
