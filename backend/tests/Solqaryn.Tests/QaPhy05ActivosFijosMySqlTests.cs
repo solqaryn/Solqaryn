@@ -22,8 +22,13 @@ public sealed class Phy05FactAttribute:FactAttribute
 public sealed class QaPhy05ActivosFijosMySqlTests
 {
     private sealed record Fixture(int Empresa,int Usuario,int Sucursal,int Almacen,int Ubicacion);
-    private static HttpContextAccessor Http(int empresa)
-    {var h=new HttpContextAccessor{HttpContext=new DefaultHttpContext()};h.HttpContext.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"]=empresa;return h;}
+    // Independent synthetic requests, never two ambient HttpContextAccessor instances
+    // sharing the same AsyncLocal slot in this test execution.
+    private static IHttpContextAccessor Http(int empresa)
+    {
+        var context=new DefaultHttpContext();context.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"]=empresa;
+        var h=new Mock<IHttpContextAccessor>();h.SetupGet(x=>x.HttpContext).Returns(context);return h.Object;
+    }
     private static Task Auth(CancellationToken ct){ct.ThrowIfCancellationRequested();return Task.CompletedTask;}
     [Phy05Fact,Trait("Category","Integration")]
     public async Task A_B_Identidad_Permisos_Referencias_StockIntacto_ContratoFisico()
@@ -57,6 +62,7 @@ public sealed class QaPhy05ActivosFijosMySqlTests
             var a=await FixtureCrear("A");var b=await FixtureCrear("B");
             await using var adb=new AppDbContext(opt,httpContextAccessor:Http(a.Empresa));
             await using var bdb=new AppDbContext(opt,httpContextAccessor:Http(b.Empresa));
+            Assert.Equal(a.Empresa,adb.AuthorizedEmpresaId);Assert.Equal(b.Empresa,bdb.AuthorizedEmpresaId);
             var dinero=new Mock<IMonedaBaseService>();
             dinero.Setup(x=>x.ResolverEmpresaAsync(a.Empresa,It.IsAny<CancellationToken>())).ReturnsAsync(new MonedaBaseResumenDto(null,null,"HNL","L",2,true));
             dinero.Setup(x=>x.ResolverEmpresaAsync(b.Empresa,It.IsAny<CancellationToken>())).ReturnsAsync(new MonedaBaseResumenDto(null,null,"USD","$",2,true));
