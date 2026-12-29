@@ -68,4 +68,23 @@ describe('GEO-01 catálogo geográfico: autoridad y confirmación',()=>{
     generacion.set(2);respuesta.next(ok(pagina([row])));respuesta.complete();await carga;
     expect(componente.paises()).toEqual([]);
   });
+  it('AUD01 búsqueda: no presenta ausencia de fuentes cuando la consulta falla',async()=>{
+    const fixture=await crear();
+    const respuesta=new Subject<unknown>();
+    api.fuentes.mockReturnValue(respuesta);
+    componente.alta();
+    fixture.detectChanges();
+    const el=fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Consultando referencias');
+    expect(el.textContent).not.toContain('No hay fuentes para la búsqueda');
+    respuesta.error(new Error('detalle privado'));
+    await fixture.whenStable();fixture.detectChanges();
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('No se pudo consultar la referencia');
+    expect(el.textContent).not.toContain('No hay fuentes para la búsqueda');
+    expect(el.textContent).not.toContain('detalle privado');
+    api.fuentes.mockReturnValue(of(ok(pagina([]))));
+    await componente.cargarLookup();fixture.detectChanges();
+    expect(el.textContent).toContain('No hay fuentes para la búsqueda');
+    expect(el.querySelector('[role=alert]')).toBeNull();
+  });
 });

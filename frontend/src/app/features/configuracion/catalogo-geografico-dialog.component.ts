@@ -56,6 +56,7 @@ export class CatalogoGeograficoDialogComponent implements OnInit {
   readonly errorCarga = signal(false);
   readonly requiereRecarga = signal(false);
   readonly cargandoLookup = signal(false);
+  readonly errorLookup = signal(false);
   readonly paises = signal<GeoPaisPlataforma[]>([]);
   readonly paisesEmpresa = signal<GeoPais[]>([]);
   readonly referencias = signal<GeoReferenciaPlataforma[]>([]);
@@ -190,7 +191,7 @@ export class CatalogoGeograficoDialogComponent implements OnInit {
   async cargarLookup(): Promise<void> {
     if (!this.editor || !this.vigente() || this.ocupado()) return;
     const intento = ++this.consultaLookup;
-    this.lookupReferencias.set([]); this.lookupFuentes.set([]); this.lookupTotal.set(0); this.cargandoLookup.set(true);
+    this.lookupReferencias.set([]); this.lookupFuentes.set([]); this.lookupTotal.set(0); this.errorLookup.set(false); this.cargandoLookup.set(true);
     const vigente = () => intento === this.consultaLookup && this.vigente() && !!this.editor;
     try {
       if (this.lookupTipo === 'Fuente') {
@@ -200,7 +201,7 @@ export class CatalogoGeograficoDialogComponent implements OnInit {
         const rows = await this.leer(this.api.referencias(this.lookupTipo, this.lookupBuscar, this.lookupPagina, true));
         if (vigente()) { this.lookupReferencias.set(rows.items); this.lookupTotal.set(rows.total); }
       }
-    } catch (error) { if (vigente()) await this.aviso('Consulta no realizada', this.mensaje(error), 'error'); }
+    } catch (error) { if (vigente()) { this.errorLookup.set(true); await this.aviso('Consulta no realizada', this.mensaje(error), 'error'); } }
     finally { if (vigente()) this.cargandoLookup.set(false); }
   }
   cambiarLookup(): void { this.lookupBuscar = ''; this.lookupPagina = 1; void this.cargarLookup(); }

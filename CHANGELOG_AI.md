@@ -1,3 +1,7 @@
+## QA AUD-01 — recuperación de modal de plataforma y búsqueda geográfica
+
+- Catálogos regionales: 6/6 fallos reproducidos, 7/7 pruebas recuperadas incl. confirmación telefónica, build 649,59 kB en 52631704575. Se diferencia carga, error, ausencia y permiso de los modales globales con reintento explícito; el selector geográfico no presenta falsas ausencias tras error. Se preservan contratos, confirmaciones y guardias. Pendiente CI, sin certificación ni despliegue.
+
 ## QA AUD-01 — estados fiables de catálogos regionales
 
 - Expedientes y activos: 5/5 fallos reproducidos y 5/5 recuperados, build 649,59 kB en 52631340343. Se corrige la falsa presentación de vacío durante carga y error de catálogos documental, telefónico, monetario, fiscal y tipo de cambio; la ausencia requiere lectura confirmada y se invalidan resultados previos durante consulta. Cotización no habilita destino obsoleto. Se agregan seis casos DOM y regresión causal de confirmación telefónica. Pendiente CI; sin cambio de datos ni servidor.

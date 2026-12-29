@@ -20,6 +20,12 @@
 
 
       @if(loading()){<p role="status">Cargando información de plataforma…</p>}
+      @else if(requiereRecarga()){
+        <p role="alert">No se confirmó la consulta de esta sección. Actualiza antes de continuar.</p>
+        <button mat-icon-button type="button" (click)="recargar()" [disabled]="ocupado()" aria-label="Reintentar consulta de plataforma" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
+      }
+      @else if(!tabDisponible(tab)){<p role="alert">No tienes permiso para consultar esta sección.</p>}
+      @else{
 
 @if(tab==='revision'&&tabDisponible('revision')){
   <section class="panel"><h2>Revisar módulos del ERP</h2><p>La navegación pública y empresarial conserva su propio contexto. La revisión dura hasta 20 minutos.</p>
@@ -115,6 +121,7 @@
     <app-auditoria-list [plataforma]="true"></app-auditoria-list>
   </section>
 }
+      }
     </mat-dialog-content>
     <mat-dialog-actions align="end"><button mat-icon-button type="button" (click)="cerrarSeccion()" [disabled]="ocupado()" aria-label="Cerrar" matTooltip="Cerrar" title="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button></mat-dialog-actions>
   </div>

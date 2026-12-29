@@ -63,6 +63,7 @@
             <button mat-icon-button type="button" (click)="buscarLookup()" [disabled]="ocupado() || cargandoLookup()" aria-label="Buscar referencias para el formulario" matTooltip="Buscar"><mat-icon aria-hidden="true">search</mat-icon></button>
           </div>
           @if (cargandoLookup()) { <p role="status">Consultando referencias…</p> }
+          @else if (errorLookup()) { <p role="alert">No se pudo consultar la referencia. Reintenta la búsqueda.</p> }
           @else if (lookupTipo === 'Fuente') {
             @for (f of lookupFuentes(); track f.id) {
               <div class="geo-link-row"><span>{{ f.proveedor }} / {{ f.version }}<small>{{ f.documento }}</small></span>
