@@ -1,8 +1,9 @@
 <section class="galeria" [class.solo-lectura]="soloLectura()" [attr.aria-label]="titulo()">
   <div class="gallery-header">
     <div>
-      <h2>Fotografías del registro</h2>
+      <h2>{{ tipo() === 'cajas' ? 'Fotografías de caja y terminal' : 'Fotografías del registro' }}</h2>
       @if (puedeVer()) {
+        @if (tipo() === 'cajas') { <p>Solo fotos del equipo físico. No incluyas personas, clientes, tarjetas, comprobantes ni pantallas con datos sensibles.</p> }
         <p>{{ puedeEditar() ? 'Opcionales y privadas. La primera fotografía es la portada. Guarda las fotos por separado de los datos del registro.' : 'Fotografías privadas de solo lectura.' }}</p>
       }
     </div>
@@ -16,6 +17,8 @@
     } @else if (disponible()) {
       @if (!puedeEditar()) {
         <app-galeria-lectura [imagenes]="fotos()"></app-galeria-lectura>
+        @if (retiros()) { <p role="status">Fotografías pendientes de retirar del almacenamiento: {{ retiros() }}.</p> }
+        @if (puedeReintentarRetirada()) { <button mat-icon-button type="button" (click)="guardar()" aria-label="Reintentar retirada" title="Reintentar retirada" matTooltip="Reintentar retirada"><mat-icon aria-hidden="true">refresh</mat-icon></button> }
       } @else {
         @if (fotos().length === 0) {
           <p class="ayuda">Todavía no hay fotografías. Agrega imágenes que ayuden a identificar el registro.</p>
@@ -47,7 +50,7 @@
             </li>
           }
         </ol>
-        <p id="registro-galeria-limite" class="ayuda">JPG, PNG o WebP · hasta 15 MB por archivo. Se optimizan antes del envío.</p>
+        <p id="registro-galeria-limite" class="ayuda">JPG, PNG o WebP · hasta 15 MB por archivo; las fotos enviadas no pueden superar 15 MB en conjunto. Se optimizan antes del envío.</p>
         @if (modificada()) { <p class="ayuda" role="status">Hay cambios de fotografías sin guardar.</p> }
         @if (retiros()) { <p role="status">Fotografías pendientes de retirar del almacenamiento: {{ retiros() }}.</p> }
         <div class="galeria-acciones">

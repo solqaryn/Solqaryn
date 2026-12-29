@@ -110,6 +110,7 @@ public sealed class RegistroGaleriaServiceTests
     [InlineData(TipoRegistroGaleria.Almacen)]
     [InlineData(TipoRegistroGaleria.UbicacionAlmacen)]
     [InlineData(TipoRegistroGaleria.Proveedor)]
+    [InlineData(TipoRegistroGaleria.Caja)]
     public async Task RegistroAjenoOInexistente_DeniegaLecturaEscrituraYDescarga(TipoRegistroGaleria tipo)
     {
         var clave = new RegistroGaleriaClave(tipo, 4);
@@ -125,11 +126,13 @@ public sealed class RegistroGaleriaServiceTests
     [InlineData(TipoRegistroGaleria.Almacen, "almacenes/4/galeria")]
     [InlineData(TipoRegistroGaleria.UbicacionAlmacen, "ubicaciones-almacen/4/galeria")]
     [InlineData(TipoRegistroGaleria.Proveedor, "proveedores/4/galeria")]
+    [InlineData(TipoRegistroGaleria.Caja, "cajas/4/galeria")]
     public async Task CadaTipo_ConservaClaveYNamespace(TipoRegistroGaleria tipo, string segmento)
     {
         var clave = new RegistroGaleriaClave(tipo, 4);
         Assert.True(clave.EsValida);
         Assert.Equal("empresas/7/" + segmento, _tenant.ConstruirPrefijo(clave.SegmentoPrivado));
+        _propiedad.Setup(x => x.PuedeEditarCajaAsync(_tenant, clave, It.IsAny<CancellationToken>())).ReturnsAsync(true);
         _propiedad.Setup(x => x.PerteneceAsync(_tenant, clave, It.IsAny<CancellationToken>())).ReturnsAsync(true);
         _galerias.Setup(x => x.ObtenerAsync(_tenant, clave, It.IsAny<CancellationToken>())).ReturnsAsync((RegistroGaleriaEstado?)null);
         _galerias.Setup(x => x.IntentarGuardarAsync(_tenant, It.Is<RegistroGaleriaEstado>(g => g.EmpresaId == 7 && g.Clave == clave),
@@ -374,5 +377,27 @@ public sealed class RegistroGaleriaServiceTests
         await Assert.ThrowsAsync<BusinessRuleException>(() => _service.GuardarAsync(_tenant, Clave,
             new() { Version = Version }, default));
         _storage.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task CajaInactiva_NoEnvioProveedor_NiEscritura()
+    {
+        var clave=new RegistroGaleriaClave(TipoRegistroGaleria.Caja,4);
+        _propiedad.Setup(x=>x.PerteneceAsync(_tenant,clave,It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        _propiedad.Setup(x=>x.PuedeEditarCajaAsync(_tenant,clave,It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        await Assert.ThrowsAsync<BusinessRuleException>(()=>_service.GuardarAsync(_tenant,clave,Nuevas(1),default));
+        _storage.VerifyNoOtherCalls();
+        _galerias.Verify(x=>x.IntentarGuardarAsync(It.IsAny<StorageTenantContext>(),It.IsAny<RegistroGaleriaEstado>(),It.IsAny<string>(),It.IsAny<int>(),It.IsAny<int>(),It.IsAny<CancellationToken>()),Times.Never);
+    }
+    [Fact]
+    public async Task CajaInactiva_GaleriaVaciaOpcional_SinEscritura()
+    {
+        var clave=new RegistroGaleriaClave(TipoRegistroGaleria.Caja,4);
+        _propiedad.Setup(x=>x.PerteneceAsync(_tenant,clave,It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var res=await _service.GuardarAsync(_tenant,clave,new(),default);
+        Assert.NotNull(res);
+        Assert.Empty(res.Imagenes);
+        _storage.VerifyNoOtherCalls();
+        _propiedad.Verify(x=>x.PuedeEditarCajaAsync(_tenant,clave,It.IsAny<CancellationToken>()),Times.Never);
     }
 }

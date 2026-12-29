@@ -12,7 +12,7 @@ const a = 'a'.repeat(32), b = 'b'.repeat(32), version = 'c'.repeat(32);
 const ok = (data: RegistroGaleria): ApiResponse<RegistroGaleria> => ({ success: true, data, message: '', errors: [] });
 const inicial = ok({ version, imagenes: [{ id: a, portada: true }, { id: b, portada: false }], retirosPendientes: 0 });
 
-for (const tipo of ['almacenes', 'ubicaciones-almacen', 'proveedores'] as const) {
+for (const tipo of ['almacenes', 'ubicaciones-almacen', 'proveedores', 'cajas'] as const) {
 describe('RegistroGaleria: contexto privado de ' + tipo, () => {
   it('admite exactamente 15 MiB y rechaza extensión, MIME y tamaño inválidos', () => {
     expect(fotoRegistroValida(new File([new Uint8Array(MAX_ORIGINAL_REGISTRO)], 'fachada.PNG', { type: 'image/png' }))).toBe(true);
@@ -58,7 +58,7 @@ describe('RegistroGaleria: contexto privado de ' + tipo, () => {
       imports: [RegistroGaleriaComponent],
       providers: [
         { provide: TenantContextService, useValue: { contextoVerificado: contexto } },
-        { provide: PermisosRuntimeService, useValue: { puede: (m: string, a: string) => m === MODULOS_REGISTRO_GALERIA[tipo] && (a === 'Ver' || (a === 'Editar' && editar())) } },
+        { provide: PermisosRuntimeService, useValue: { puede: (m: string, a: string) => m === MODULOS_REGISTRO_GALERIA[tipo] && (a === 'Ver' || (a === (tipo === 'cajas' ? 'Actualizar' : 'Editar') && editar())) } },
         { provide: RegistroGaleriaService, useValue: api },
         { provide: AppAlertService, useValue: { confirmar: async () => true } }
       ]

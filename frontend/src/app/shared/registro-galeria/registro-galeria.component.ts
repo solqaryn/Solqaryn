@@ -64,12 +64,14 @@ export class RegistroGaleriaComponent implements OnInit, OnDestroy {
   private readonly acciones = {
     almacenes: crearAccionesInstitucionales('Almacenes'),
     'ubicaciones-almacen': crearAccionesInstitucionales('UbicacionesAlmacen'),
-    proveedores: crearAccionesInstitucionales('Proveedores')
+    proveedores: crearAccionesInstitucionales('Proveedores'),
+    cajas: crearAccionesInstitucionales('Caja')
   };
   private readonly contexto = this.tenant.contextoVerificado();
   private readonly cancelar = new Subject<void>();
   private generacion = 0;
   private version = '';
+  private reintentandoRetirada = false;
   private destruida = false;
   readonly fotos = signal<Foto[]>([]);
   readonly disponible = signal(false);
@@ -85,7 +87,8 @@ export class RegistroGaleriaComponent implements OnInit, OnDestroy {
   readonly titulo = computed(() => ({
     almacenes: 'Galería de almacén',
     'ubicaciones-almacen': 'Galería de ubicación',
-    proveedores: 'Galería de proveedor'
+    proveedores: 'Galería de proveedor',
+    cajas: 'Galería de caja y terminal'
   } as const)[this.tipo()] ?? 'Galería privada');
   readonly puedeVer = computed(() => {
     const clave = this.identidad();
@@ -94,15 +97,18 @@ export class RegistroGaleriaComponent implements OnInit, OnDestroy {
       this.contexto === this.tenant.contextoVerificado() && this.contexto.empresaId === clave.empresa &&
       this.permisos.puede(MODULOS_REGISTRO_GALERIA[clave.tipo], 'Ver');
   });
-  readonly puedeEditar = computed(() => !this.soloLectura() && this.puedeVer() && this.permisos.puede(MODULOS_REGISTRO_GALERIA[this.tipo()], 'Editar'));
+  readonly accionEdicion = computed(() => this.tipo() === 'cajas' ? 'Actualizar' as const : 'Editar' as const);
+  readonly permisoEdicion = computed(() => this.puedeVer() && this.permisos.puede(MODULOS_REGISTRO_GALERIA[this.tipo()], this.accionEdicion()));
+  readonly puedeEditar = computed(() => !this.soloLectura() && this.permisoEdicion());
+  readonly puedeReintentarRetirada = computed(() => this.tipo() === 'cajas' && this.soloLectura() && this.permisoEdicion() && !this.modificada() && this.retiros() > 0 && this.disponible() && !this.ocupada() && !this.bloqueada());
   readonly editable = computed(() => this.puedeEditar() && this.disponible() && !this.ocupada() && !this.bloqueada());
 
   constructor() {
     effect(() => {
-      if (!this.puedeVer() || !this.puedeEditar()) {
+      if (!this.puedeVer() || !this.permisoEdicion() || !this.puedeEditar()) {
         untracked(() => {
           if (!this.puedeVer()) this.invalidar();
-          else if (this.modificada() || this.preparando() || this.guardando()) this.invalidar();
+          else if (this.modificada() || this.preparando() || (this.guardando() && (!this.reintentandoRetirada || !this.permisoEdicion()))) this.invalidar();
         });
       }
     });
@@ -260,17 +266,19 @@ export class RegistroGaleriaComponent implements OnInit, OnDestroy {
   }
 
   async guardar(): Promise<void> {
-    if (!this.editable() || (!this.modificada() && !this.retiros())) return;
+    const reintento = this.puedeReintentarRetirada();
+    if ((!this.editable() && !reintento) || (!this.modificada() && !this.retiros())) return;
     const g = this.generacion;
+    this.reintentandoRetirada = reintento;
     this.guardando.set(true);
     this.error.set(null);
     this.mensaje.set(null);
     try {
-      const confirmado = await this.acciones[this.tipo()].confirmar('Editar', {
-        titulo: 'Guardar fotografías', mensaje: 'Se guardará el orden y se retirarán las fotografías que hayas quitado.',
+      const confirmado = await this.acciones[this.tipo()].confirmar(this.accionEdicion(), {
+        titulo: reintento ? 'Reintentar retirada' : 'Guardar fotografías', mensaje: reintento ? 'Se reintentará únicamente el retiro pendiente, sin cambiar la galería.' : 'Se guardará el orden y se retirarán las fotografías que hayas quitado.',
         confirmarTexto: 'Confirmar fotos'
       });
-      if (!confirmado || !this.vigente(g) || !this.puedeEditar() || this.bloqueada()) return;
+      if (!confirmado || !this.vigente(g) || (!this.puedeEditar() && !(reintento && this.permisoEdicion() && !this.modificada())) || this.bloqueada()) return;
       const fotos = [...this.fotos()];
       const archivos: File[] = [];
       const orden = fotos.map(f => f.id ? 'e:' + f.id : 'n:' + (archivos.push(f.archivo!) - 1));
@@ -293,6 +301,6 @@ export class RegistroGaleriaComponent implements OnInit, OnDestroy {
         this.modificada.set(false);
         this.error.set('No se pudo confirmar la galería. Recarga las fotografías antes de volver a guardar.');
       }
-    } finally { if (this.vigente(g)) this.guardando.set(false); }
+    } finally { this.reintentandoRetirada = false; if (this.vigente(g)) this.guardando.set(false); }
   }
 }

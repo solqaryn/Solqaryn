@@ -11,7 +11,7 @@ public static class QaRegistroGaleriaSchema
 {
     internal sealed record Contrato(string Tabla, string Padre, string Columna,
         string DesdePropietario, string IdPadre, string Empresa, string Vigencia,
-        ModuloSistema Modulo, string Entidad);
+        ModuloSistema Modulo, string Entidad, AccionPermiso AccionEdicion=AccionPermiso.Editar, string? VigenciaEdicion=null);
 
     internal static Contrato Para(TipoRegistroGaleria tipo) => tipo switch
     {
@@ -24,6 +24,10 @@ public static class QaRegistroGaleriaSchema
             ModuloSistema.UbicacionesAlmacen, "UbicacionAlmacenGaleria"),
         TipoRegistroGaleria.Proveedor => new("ProveedoresGalerias", "Proveedores", "ProveedorId",
             "Proveedores p", "p.Id", "p.EmpresaId", "1=1", ModuloSistema.Proveedores, "ProveedorGaleria"),
+        // PHY02 es contrato nuevo; SentenciasV9 itera sus tres tipos históricos explícitos.
+        TipoRegistroGaleria.Caja => new("CajasGalerias","Cajas","CajaId","Cajas c","c.Id","c.EmpresaId","1=1",
+            ModuloSistema.Caja,"CajaGaleria",AccionPermiso.Actualizar,
+            "c.Estado=2 AND c.Codigo IS NOT NULL AND c.SucursalId IS NOT NULL AND c.AlmacenId IS NOT NULL AND c.UbicacionAlmacenId IS NOT NULL AND c.ResponsableUsuarioId IS NOT NULL"),
         _ => throw new ArgumentOutOfRangeException(nameof(tipo))
     };
 

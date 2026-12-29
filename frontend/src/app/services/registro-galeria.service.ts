@@ -6,7 +6,8 @@ import { ApiResponse } from '../core/models/api-response.model';
 export const MODULOS_REGISTRO_GALERIA = {
   almacenes: 'Almacenes',
   'ubicaciones-almacen': 'UbicacionesAlmacen',
-  proveedores: 'Proveedores'
+  proveedores: 'Proveedores',
+  cajas: 'Caja'
 } as const;
 export type TipoRegistroGaleria = keyof typeof MODULOS_REGISTRO_GALERIA;
 export function tipoRegistroGaleriaValido(tipo: string): tipo is TipoRegistroGaleria {

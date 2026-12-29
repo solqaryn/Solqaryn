@@ -46,7 +46,7 @@ public sealed class RegistroGaleriaRepository(AppDbContext db, IAuditoriaService
         ExigirUnidadTrabajoLimpia();
         var c = QaRegistroGaleriaSchema.Para(clave.Tipo);
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-        if (!await BloquearPropietarioAsync(tenant, clave, c, tx, ct)) return false;
+        if (!await BloquearPropietarioAsync(tenant, clave, c, tx, ct, edicion:true)) return false;
         var anterior = await LeerAsync(tenant, clave, c, tx, ct);
         if ((anterior?.Version ?? string.Empty) != versionEsperada) return false;
         var previo = LeerEstado(anterior);
@@ -69,7 +69,7 @@ public sealed class RegistroGaleriaRepository(AppDbContext db, IAuditoriaService
         if (await cmd.ExecuteNonQueryAsync(ct) != 1)
             throw new InvalidOperationException("Gallery write did not affect exactly one row.");
 
-        await auditoria.RegistrarEstrictoAsync(c.Modulo, AccionPermiso.Editar,
+        await auditoria.RegistrarEstrictoAsync(c.Modulo, c.AccionEdicion,
             "Galería privada actualizada.", clave.RegistroId, c.Entidad,
             valoresAnteriores: new { Version = versionEsperada, Cantidad = cantidadAnterior },
             valoresNuevos: new { galeria.Version, Cantidad = cantidadNueva, RetirosPendientes = pendientes.Count });
@@ -102,7 +102,7 @@ public sealed class RegistroGaleriaRepository(AppDbContext db, IAuditoriaService
                 ("@registro", clave.RegistroId), ("@version", version));
             if (await cmd.ExecuteNonQueryAsync(ct) != 1)
                 throw new InvalidOperationException("Gallery retirement confirmation mismatch.");
-            await auditoria.RegistrarEstrictoAsync(c.Modulo, AccionPermiso.Editar,
+            await auditoria.RegistrarEstrictoAsync(c.Modulo, c.AccionEdicion,
                 "Retirada física de fotografías confirmada.", clave.RegistroId, c.Entidad,
                 valoresAnteriores: new { RetirosPendientes = estado.Pendientes.Count },
                 valoresNuevos: new { RetirosPendientes = restantes.Count, Version = version });
@@ -126,12 +126,13 @@ public sealed class RegistroGaleriaRepository(AppDbContext db, IAuditoriaService
     }
 
     private async Task<bool> BloquearPropietarioAsync(StorageTenantContext tenant, RegistroGaleriaClave clave,
-        QaRegistroGaleriaSchema.Contrato c, IDbContextTransaction tx, CancellationToken ct)
+        QaRegistroGaleriaSchema.Contrato c, IDbContextTransaction tx, CancellationToken ct, bool edicion=false)
     {
         // Los identificadores de SQL provienen exclusivamente del switch
         // cerrado de Infrastructure; valores de empresa/registro parametrizados.
+        var vigencia=edicion&&c.VigenciaEdicion is not null ? $"({c.Vigencia}) AND ({c.VigenciaEdicion})" : c.Vigencia;
         await using var cmd = Comando(tx,
-            $"SELECT {c.IdPadre} FROM {c.DesdePropietario} WHERE {c.IdPadre}=@registro AND {c.Empresa}=@empresa AND ({c.Vigencia}) FOR UPDATE",
+            $"SELECT {c.IdPadre} FROM {c.DesdePropietario} WHERE {c.IdPadre}=@registro AND {c.Empresa}=@empresa AND ({vigencia}) FOR UPDATE",
             ("@registro", clave.RegistroId), ("@empresa", tenant.EmpresaId));
         var result = await cmd.ExecuteScalarAsync(ct);
         return result is not null && result is not DBNull;

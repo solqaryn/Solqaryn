@@ -82,6 +82,12 @@ public sealed class RegistroGaleriaService(
                 .SequenceEqual(referencias.Select(r => r.Existente!.Id), StringComparer.Ordinal))
             return ToDto(await LimpiarPendientesAsync(tenant, clave, anterior));
 
+        // No contactar al proveedor para un cambio de una Caja inactiva o sin identidad.
+        // El reintento sin cambios de retiradas previas sigue permitido.
+        if (clave.Tipo==TipoRegistroGaleria.Caja &&
+            !await propiedad.PuedeEditarCajaAsync(tenant,clave,cancellationToken))
+            throw new BusinessRuleException("La caja debe estar activa y tener identidad física para cambiar sus fotografías.");
+
         var intentos = new List<string>();
         var resultado = new List<Foto>();
         var persistenciaIniciada = false;

@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Domain.Entities;
+using Solqaryn.Domain.Entities.Cajas;
+using Solqaryn.Domain.Enums.Cajas;
 using Solqaryn.Infrastructure.Persistence;
 
 namespace Solqaryn.Infrastructure.Repositories;
@@ -25,7 +27,19 @@ public sealed class RegistroGaleriaPropiedad(AppDbContext db) : IRegistroGaleria
                 u.Almacen.Sucursal.EmpresaId == empresa, ct),
             TipoRegistroGaleria.Proveedor => await db.Set<Proveedor>().AsNoTracking().AnyAsync(p =>
                 p.Id == id && EF.Property<int?>(p, "EmpresaId") == empresa, ct),
+            TipoRegistroGaleria.Caja => await db.Set<Caja>().AsNoTracking().AnyAsync(c =>
+                c.Id == id && EF.Property<int?>(c,"EmpresaId")==empresa, ct),
             _ => false
         };
+    }
+    public async Task<bool> PuedeEditarCajaAsync(StorageTenantContext tenant, RegistroGaleriaClave clave, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        ct.ThrowIfCancellationRequested();
+        if(clave.Tipo!=TipoRegistroGaleria.Caja||!clave.EsValida||db.AuthorizedEmpresaId!=tenant.EmpresaId)return false;
+        return await db.Set<Caja>().AsNoTracking().AnyAsync(c=>c.Id==clave.RegistroId &&
+            EF.Property<int?>(c,"EmpresaId")==tenant.EmpresaId && c.Estado==EstadoCaja.Activa &&
+            c.Codigo!=null && c.SucursalId!=null && c.AlmacenId!=null &&
+            c.UbicacionAlmacenId!=null && c.ResponsableUsuarioId!=null,ct);
     }
 }

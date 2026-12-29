@@ -51,10 +51,10 @@ public abstract class RegistroGaleriaControllerBase(
     // Activación explícita posterior a la aplicación certificada de V9 y a la
     // comprobación de privacidad real. Ausente o false: ninguna resolución
     // de adaptadores, consulta a la nueva tabla ni contacto con Cloudinary.
+    private bool R2Qa => configuration["MediaStorage:Provider"]=="r2" && configuration["MediaStorage:Environment"]=="qa" &&
+        configuration["TiendaPublicacion:ProveedorHosting"]=="hostinger-vps";
     private bool Habilitada => configuration.GetValue<bool>("RegistroGaleria:Enabled") &&
-        (configuration["Cloudinary:EnvironmentPrefix"] == "solqaryn_qa" ||
-         (configuration["MediaStorage:Provider"]=="r2" && configuration["MediaStorage:Environment"]=="qa" &&
-          configuration["TiendaPublicacion:ProveedorHosting"]=="hostinger-vps"));
+        (tipo==TipoRegistroGaleria.Caja ? R2Qa : configuration["Cloudinary:EnvironmentPrefix"]=="solqaryn_qa" || R2Qa);
     private IRegistroGaleriaService Galerias => services.GetRequiredService<IRegistroGaleriaService>();
 
     private async Task<StorageTenantContext> ResolverTenantAsync(int empresaId, CancellationToken ct)
@@ -159,4 +159,31 @@ public sealed class ProveedorRegistroGaleriaController(
     [RequierePermiso(ModuloSistema.Proveedores, AccionPermiso.Ver, VincularEmpresaRuta = true)]
     public Task<IActionResult> Descargar(int registroId, int empresaId, string imagenId, CancellationToken ct) =>
         DescargarRegistro(registroId, empresaId, imagenId, ct);
+}
+
+// PHY02: Caja mantiene la autoridad y el vocabulario RBAC existentes. No hay URL pública.
+[ApiController]
+[Authorize]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+[Route("cajas/{registroId:int}/galeria/empresas/{empresaId:int}")]
+public sealed class CajaRegistroGaleriaController(
+    IConfiguration configuration, IUsuarioScopeService usuarios, IServiceProvider services)
+    : RegistroGaleriaControllerBase(configuration, usuarios, services, TipoRegistroGaleria.Caja)
+{
+    [HttpGet]
+    [RequierePermiso(ModuloSistema.Caja, AccionPermiso.Ver, VincularEmpresaRuta = true)]
+    public Task<IActionResult> Obtener(int registroId,int empresaId,CancellationToken ct) =>
+        ObtenerRegistro(registroId,empresaId,ct);
+    [HttpPut]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(ActualizarRegistroGaleriaDto.MaxRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit=ActualizarRegistroGaleriaDto.MaxRequestBytes,
+        ValueCountLimit=1+2*ActualizarRegistroGaleriaDto.MaxImagenes)]
+    [RequierePermiso(ModuloSistema.Caja,AccionPermiso.Actualizar,VincularEmpresaRuta=true)]
+    public Task<IActionResult> Guardar(int registroId,int empresaId,[FromForm] ActualizarRegistroGaleriaDto dto,CancellationToken ct) =>
+        GuardarRegistro(registroId,empresaId,dto,ct);
+    [HttpGet("imagenes/{imagenId}")]
+    [RequierePermiso(ModuloSistema.Caja,AccionPermiso.Ver,VincularEmpresaRuta=true)]
+    public Task<IActionResult> Descargar(int registroId,int empresaId,string imagenId,CancellationToken ct) =>
+        DescargarRegistro(registroId,empresaId,imagenId,ct);
 }

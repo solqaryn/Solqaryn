@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { environment } from '../../environments/environment';
 import { RegistroGaleriaService } from './registro-galeria.service';
 
-for (const tipo of ['almacenes', 'ubicaciones-almacen', 'proveedores'] as const) {
+for (const tipo of ['almacenes', 'ubicaciones-almacen', 'proveedores', 'cajas'] as const) {
 describe('RegistroGaleriaService: contrato privado ' + tipo, () => {
   let service: RegistroGaleriaService;
   let http: HttpTestingController;

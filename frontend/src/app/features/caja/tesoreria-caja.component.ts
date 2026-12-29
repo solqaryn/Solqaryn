@@ -3,7 +3,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSlideToggleModule, MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { HttpClient } from '@angular/common/http';
-import { Component, DestroyRef, ChangeDetectionStrategy, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ChangeDetectionStrategy, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
@@ -11,6 +11,7 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
+import { RegistroGaleriaComponent } from '../../shared/registro-galeria/registro-galeria.component';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { CajaAccionUi, CajaFlujoShellComponent, CajaSesionVista, CajaVista, MovimientoCajaUi,
   ArqueoCajaUi, AperturaCajaUi } from './caja-flujo-shell.component';
@@ -29,7 +30,7 @@ type CajaIdentidadFisica = {codigo:string;sucursalId:number;ubicacionAlmacenId:n
 @Component({
   selector: 'app-tesoreria-caja',
   standalone: true,
-  imports: [MatIconModule, MatButtonModule, MatTooltipModule, FormsModule, CajaFlujoShellComponent, MatSlideToggleModule],
+  imports: [MatIconModule, MatButtonModule, MatTooltipModule, FormsModule, CajaFlujoShellComponent, MatSlideToggleModule, RegistroGaleriaComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`:host{display:block;margin-block:1rem}.controls{display:flex;flex-wrap:wrap;gap:.7rem;align-items:end}
   .controls label{display:grid;gap:.25rem;min-width:0}.controls select,.controls input{max-width:100%;min-height:2.5rem}
@@ -38,21 +39,22 @@ type CajaIdentidadFisica = {codigo:string;sucursalId:number;ubicacionAlmacenId:n
   <section aria-label="Cajas de la empresa">
     <div class="controls">
       <label>Caja
-        <select aria-label="Seleccionar caja" [ngModel]="caja()?.id ?? null" [disabled]="busy() || confirmando() || !!modoFisico" (ngModelChange)="seleccionar($event)">
+        <select aria-label="Seleccionar caja" [ngModel]="caja()?.id ?? null" [disabled]="busy() || confirmando() || !!modoFisico || !!galeriaCajaId()" (ngModelChange)="seleccionar($event)">
           <option [ngValue]="null">Seleccionar caja</option>
           @for (item of cajas(); track item.id) { <option [ngValue]="item.id">{{item.codigo ? item.codigo+' · ' : ''}}{{item.nombre}}</option> }
         </select>
       </label>
       @if (ver() && crear()) {
-        <button type="button" [disabled]="busy() || confirmando() || !sinPendientes() || !!modoFisico" (click)="nuevaCaja()" mat-icon-button aria-label="Nueva caja" title="Nueva caja" matTooltip="Nueva caja"><mat-icon aria-hidden="true">add</mat-icon></button>
+        <button type="button" [disabled]="busy() || confirmando() || !sinPendientes() || !!modoFisico || !!galeriaCajaId()" (click)="nuevaCaja()" mat-icon-button aria-label="Nueva caja" title="Nueva caja" matTooltip="Nueva caja"><mat-icon aria-hidden="true">add</mat-icon></button>
       }
       @if (caja(); as c) {
-        <mat-slide-toggle class="status-toggle" [checked]="c.estado === 2" [disabled]="!puedeCambiarEstado(c) || busy() || confirmando() || !sinPendientes() || !!modoFisico || turnoActivo(c) || (c.estado !== 2 && !c.identidadFisicaCompleta)" (change)="cambiarEstadoSwitch(c,$event)" [aria-label]="c.estado === 2 ? 'Desactivar caja' : 'Activar caja'" [title]="c.estado === 2 ? 'Desactivar caja' : 'Activar caja'"></mat-slide-toggle>
+        <button type="button" mat-icon-button [disabled]="busy() || confirmando() || !!modoFisico || !ver() || !!galeriaCajaId()" (click)="abrirGaleria(c)" aria-label="Fotografías privadas de caja" title="Fotografías privadas de caja" matTooltip="Fotografías privadas de caja"><mat-icon aria-hidden="true">photo_library</mat-icon></button>
+        <mat-slide-toggle class="status-toggle" [checked]="c.estado === 2" [disabled]="!puedeCambiarEstado(c) || busy() || confirmando() || !sinPendientes() || !!modoFisico || !!galeriaCajaId() || turnoActivo(c) || (c.estado !== 2 && !c.identidadFisicaCompleta)" (change)="cambiarEstadoSwitch(c,$event)" [aria-label]="c.estado === 2 ? 'Desactivar caja' : 'Activar caja'" [title]="c.estado === 2 ? 'Desactivar caja' : 'Activar caja'"></mat-slide-toggle>
         @if(actualizar()){
-          <button type="button" mat-icon-button [disabled]="busy() || confirmando() || !sinPendientes() || !!modoFisico || turnoActivo(c)" (click)="editarIdentidad(c)" aria-label="Editar identidad física de caja" matTooltip="Editar identidad física de caja"><mat-icon aria-hidden="true">edit</mat-icon></button>
+          <button type="button" mat-icon-button [disabled]="busy() || confirmando() || !sinPendientes() || !!modoFisico || !!galeriaCajaId() || turnoActivo(c)" (click)="editarIdentidad(c)" aria-label="Editar identidad física de caja" matTooltip="Editar identidad física de caja"><mat-icon aria-hidden="true">edit</mat-icon></button>
         }
       }
-      <button type="button" [disabled]="busy() || confirmando() || !ver() || !!modoFisico" (click)="cargar()" mat-icon-button aria-label="Actualizar cajas" title="Actualizar cajas" matTooltip="Actualizar cajas"><mat-icon aria-hidden="true">refresh</mat-icon></button>
+      <button type="button" [disabled]="busy() || confirmando() || !ver() || !!modoFisico || !!galeriaCajaId()" (click)="cargar()" mat-icon-button aria-label="Actualizar cajas" title="Actualizar cajas" matTooltip="Actualizar cajas"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     </div>
     @if(caja(); as c) {
       @if(c.identidadFisicaCompleta){
@@ -86,7 +88,18 @@ type CajaIdentidadFisica = {codigo:string;sucursalId:number;ubicacionAlmacenId:n
     }
     @if (error()) { <p role="alert">{{error()}}</p> }
     @if (aviso()) { <p role="status">{{aviso()}}</p> }
+    @if (galeriaCajaId()) {
+      @if (caja(); as c) {
+      @if (empresaGaleria(); as empresa) {
+        <section aria-label="Galería privada de caja seleccionada">
+          <button type="button" mat-icon-button [disabled]="galeriaCaja()?.ocupada() || confirmando()" (click)="cerrarGaleria()" aria-label="Cerrar fotografías" title="Cerrar fotografías" matTooltip="Cerrar fotografías"><mat-icon aria-hidden="true">close</mat-icon></button>
+          <app-registro-galeria tipo="cajas" [registroId]="c.id" [empresaId]="empresa" [soloLectura]="c.estado !== 2 || !c.identidadFisicaCompleta" />
+        </section>
+      }
+    }
+      }
     @if (caja()) {
+      <div [hidden]="!!galeriaCajaId()" [attr.inert]="galeriaCajaId() ? '' : null">
       <app-caja-flujo-shell [caja]="caja()" [sesion]="sesion()" [puedeOperar]="ver() && !busy() && !confirmando() && !modoFisico && !movimientoPendiente() && movimientoSeguro() && !trasladoPendiente()"
         [permisoCrear]="crear()" [permisoActualizar]="actualizar()" [permisoCerrar]="cerrar()"
         (aperturaSolicitada)="abrir($event)" (movimientoSolicitado)="registrar($event)"
@@ -132,6 +145,7 @@ type CajaIdentidadFisica = {codigo:string;sucursalId:number;ubicacionAlmacenId:n
       @if (sesion()?.estado === 4) {
         <button type="button" [disabled]="busy() || confirmando()" (click)="seleccionar(caja()?.id ?? null)" mat-icon-button aria-label="Volver a sesión activa" title="Volver a sesión activa" matTooltip="Volver a sesión activa"><mat-icon aria-hidden="true">arrow_back</mat-icon></button>
       }
+      </div>
     } @else if (!busy() && cajas().length === 0 && !error()) {
       <p role="status">No hay cajas disponibles para esta empresa.</p>
     }
@@ -156,6 +170,24 @@ export class TesoreriaCajaComponent {
   refTraslado='';
 
   readonly caja=signal<CajaVista|null>(null);
+  readonly galeriaCajaId=signal<number|null>(null);
+  readonly galeriaCaja=viewChild(RegistroGaleriaComponent);
+  readonly empresaGaleria=computed(()=>this.tenant.contextoVerificado()?.empresaId??null);
+  abrirGaleria(c:CajaVista):void {
+    if(c!==this.caja()||!this.ver()||this.busy()||this.confirmando()||this.modoFisico||this.galeriaCajaId())return;
+    this.galeriaCajaId.set(c.id);
+  }
+  async cerrarGaleria():Promise<void>{
+    const id=this.galeriaCajaId(),g=this.galeriaCaja(),ctx=this.tenant.contextoVerificado();
+    if(!id||!g||g.ocupada()||this.confirmando())return;
+    if(!g.modificada()){this.galeriaCajaId.set(null);return;}
+    this.confirmando.set(true);
+    let aceptar=false;
+    try{aceptar=await this.alerts.confirmar({titulo:'Descartar fotografías sin guardar',mensaje:'Se perderán los cambios de fotos que aún no guardaste.',detalle:'Los datos y saldos de caja no cambiarán.',confirmarTexto:'Descartar',cancelarTexto:'Volver'});}
+    catch{aceptar=false;}
+    finally{this.confirmando.set(false);}
+    if(aceptar&&ctx===this.tenant.contextoVerificado()&&this.galeriaCajaId()===id&&this.galeriaCaja()===g&&!g.ocupada())this.galeriaCajaId.set(null);
+  }
   readonly sesion=signal<CajaSesionVista|null>(null);
   readonly error=signal('');
   readonly aviso=signal('');
@@ -184,7 +216,7 @@ export class TesoreriaCajaComponent {
       const autorizado=this.ver();
       const configura=this.crear()||this.actualizar();
       this.turno++; this.busy.set(false);
-      this.cajas.set([]); this.caja.set(null); this.sesion.set(null);
+      this.galeriaCajaId.set(null); this.cajas.set([]); this.caja.set(null); this.sesion.set(null);
       this.error.set('');this.aviso.set('');this.nombre='';
       this.limpiarIdentidad();this.opcionesRevision++;this.opcionesFisicas.set(null);this.opcionesCargando.set(false);this.opcionesError.set('');
       this.historial.set([]);this.hayMas.set(false);this.cuentasBanco.set([]);this.trasladoPendiente.set(null);this.movimientoPendiente.set(null);this.movimientoSeguro.set(true);
@@ -193,6 +225,7 @@ export class TesoreriaCajaComponent {
     });
   }
   cargar(): void {
+    if(this.galeriaCajaId())return;
     this.ejecutar(this.http.get<Api<CajaVista[]>>(this.api), (datos)=>{
       this.cajas.set(datos);
       const seleccionada=datos.find(x=>x.id===this.caja()?.id);
@@ -201,7 +234,7 @@ export class TesoreriaCajaComponent {
     });
   }
   seleccionar(id: number|null): void {
-    if(this.busy()||!this.ver()||this.modoFisico) return;
+    if(this.busy()||!this.ver()||this.modoFisico||this.galeriaCajaId()) return;
     const caja=this.cajas().find(c=>c.id===id)??null;
     this.caja.set(caja);this.mostrarTurno(null);this.historial.set([]);this.hayMas.set(false);
     if(caja) this.ejecutar(this.http.get<Api<CajaSesionVista|null>>(`${this.api}/${caja.id}/sesiones/activa`),s=>this.mostrarTurno(s,true));

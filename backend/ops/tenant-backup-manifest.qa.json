@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "schemaBase": "20261226180500_QaMotorRecuperacion",
-  "expectedTables": 192,
+  "schemaBase": "20261229004000_QaCajaGaleria",
+  "expectedTables": 197,
   "frequency": "weekly",
   "rules": {
     "AgendasRespaldoEmpresa": {
@@ -440,7 +440,9 @@
       "kind": "tenant",
       "predicate": "EXISTS(SELECT 1 FROM Cajas c WHERE c.Id=t.CajaId AND c.EmpresaId=@empresa)",
       "physicalColumns": [
+        "AlmacenAperturaId",
         "CajaId",
+        "CodigoCajaApertura",
         "Diferencia",
         "Estado",
         "FechaActualizacion",
@@ -450,15 +452,20 @@
         "FondoInicial",
         "Id",
         "ObservacionesArqueo",
+        "ResponsableAperturaUsuarioId",
         "SaldoContado",
         "SaldoEsperado",
+        "SucursalAperturaId",
         "TotalDepositos",
         "TotalIngresos",
         "TotalRetiros",
+        "UbicacionAperturaId",
         "UsuarioId"
       ],
       "columns": [
+        "AlmacenAperturaId",
         "CajaId",
+        "CodigoCajaApertura",
         "Diferencia",
         "Estado",
         "FechaActualizacion",
@@ -468,11 +475,14 @@
         "FondoInicial",
         "Id",
         "ObservacionesArqueo",
+        "ResponsableAperturaUsuarioId",
         "SaldoContado",
         "SaldoEsperado",
+        "SucursalAperturaId",
         "TotalDepositos",
         "TotalIngresos",
         "TotalRetiros",
+        "UbicacionAperturaId",
         "UsuarioId"
       ],
       "omit": []
@@ -481,22 +491,122 @@
       "kind": "tenant",
       "predicate": "t.EmpresaId=@empresa",
       "physicalColumns": [
+        "AlmacenId",
+        "Codigo",
         "EmpresaId",
         "Estado",
         "FechaActualizacion",
         "FechaCreacion",
         "Id",
         "Nombre",
-        "SesionActivaId"
+        "ResponsableUsuarioId",
+        "SesionActivaId",
+        "SucursalId",
+        "UbicacionAlmacenId"
       ],
       "columns": [
+        "AlmacenId",
+        "Codigo",
         "EmpresaId",
         "Estado",
         "FechaActualizacion",
         "FechaCreacion",
         "Id",
         "Nombre",
-        "SesionActivaId"
+        "ResponsableUsuarioId",
+        "SesionActivaId",
+        "SucursalId",
+        "UbicacionAlmacenId"
+      ],
+      "omit": []
+    },
+    "CajasGalerias": {
+      "kind": "tenant",
+      "predicate": "t.EmpresaId=@empresa",
+      "attachments": "galeria-caja",
+      "physicalColumns": [
+        "CajaId",
+        "EmpresaId",
+        "ImagenesJson",
+        "PendientesRetiroJson",
+        "Version"
+      ],
+      "columns": [
+        "CajaId",
+        "EmpresaId"
+      ],
+      "omit": [
+        "ImagenesJson",
+        "PendientesRetiroJson",
+        "Version"
+      ]
+    },
+    "CampanaVitrinaCategorias": {
+      "kind": "tenant",
+      "predicate": "t.EmpresaId=@empresa",
+      "physicalColumns": [
+        "CampanaId",
+        "CategoriaId",
+        "EmpresaId"
+      ],
+      "columns": [
+        "CampanaId",
+        "CategoriaId",
+        "EmpresaId"
+      ],
+      "omit": []
+    },
+    "CampanaVitrinaProductos": {
+      "kind": "tenant",
+      "predicate": "t.EmpresaId=@empresa",
+      "physicalColumns": [
+        "CampanaId",
+        "EmpresaId",
+        "ProductoId"
+      ],
+      "columns": [
+        "CampanaId",
+        "EmpresaId",
+        "ProductoId"
+      ],
+      "omit": []
+    },
+    "CampanasVitrina": {
+      "kind": "tenant",
+      "predicate": "t.EmpresaId=@empresa",
+      "physicalColumns": [
+        "ActualizadaUtc",
+        "EmpresaId",
+        "Estado",
+        "FinUtc",
+        "Id",
+        "InicioUtc",
+        "Limite",
+        "Modo",
+        "Prioridad",
+        "RankingCanal",
+        "RankingCriterio",
+        "RankingDias",
+        "Tipo",
+        "Titulo",
+        "Version"
+      ],
+      "columns": [
+        "ActualizadaUtc",
+        "EmpresaId",
+        "Estado",
+        "FinUtc",
+        "Id",
+        "InicioUtc",
+        "Limite",
+        "Modo",
+        "Prioridad",
+        "RankingCanal",
+        "RankingCriterio",
+        "RankingDias",
+        "Tipo",
+        "Titulo",
+        "Version"
       ],
       "omit": []
     },
@@ -1813,6 +1923,71 @@
         "Revision",
         "RevisionEmpresa",
         "RevisionGlobal"
+      ]
+    },
+    "CuentaClienteRecuperacionDesafios": {
+      "kind": "excluded",
+      "reason": "Material de recuperación privado; nunca se exporta en el respaldo empresarial.",
+      "physicalColumns": [
+        "Id",
+        "EmpresaId",
+        "CuentaClienteId",
+        "ContactoId",
+        "Canal",
+        "TipoPrueba",
+        "EmpresaEntradaId",
+        "OrigenCanonicoHash",
+        "RevisionContacto",
+        "RevisionCredencial",
+        "ClaveVersion",
+        "ComprobanteHmac",
+        "Estado",
+        "SlotActivo",
+        "Fallos",
+        "Revision",
+        "EmitidoUtc",
+        "ExpiraUtc",
+        "CerradoUtc"
+      ]
+    },
+    "CuentaClienteRecuperacionOutbox": {
+      "kind": "excluded",
+      "reason": "Material de recuperación privado; nunca se exporta en el respaldo empresarial.",
+      "physicalColumns": [
+        "DesafioId",
+        "EmpresaId",
+        "CuentaClienteId",
+        "Estado",
+        "Intentos",
+        "Revision",
+        "LeaseId",
+        "LeaseHastaUtc",
+        "NoAntesUtc",
+        "ExpiraUtc",
+        "CerradoUtc",
+        "ClaveVersion",
+        "Nonce",
+        "Cifrado",
+        "Tag"
+      ]
+    },
+    "CuentaClienteRecuperacionSesiones": {
+      "kind": "excluded",
+      "reason": "Material de recuperación privado; nunca se exporta en el respaldo empresarial.",
+      "physicalColumns": [
+        "Id",
+        "DesafioId",
+        "EmpresaId",
+        "CuentaClienteId",
+        "Estado",
+        "Revision",
+        "RevisionCredencial",
+        "RevisionContacto",
+        "ClaveVersion",
+        "TokenHmac",
+        "EmitidaUtc",
+        "ExpiraUtc",
+        "CerradaUtc"
       ]
     },
     "CuentasBancarias": {
@@ -5767,6 +5942,28 @@
         "EliminadoPorUsuarioId"
       ]
     },
+    "TemaCalendarios": {
+      "kind": "tenant",
+      "predicate": "t.EmpresaId=@empresa",
+      "physicalColumns": [
+        "ActualizadaUtc",
+        "EmpresaId",
+        "HistorialJson",
+        "Id",
+        "ProgramacionesJson",
+        "Version"
+      ],
+      "columns": [
+        "ActualizadaUtc",
+        "EmpresaId",
+        "Id",
+        "ProgramacionesJson",
+        "Version"
+      ],
+      "omit": [
+        "HistorialJson"
+      ]
+    },
     "TemaVisual": {
       "kind": "excluded",
       "reason": "Tema de plataforma; no exportar.",
@@ -6435,6 +6632,68 @@
         "UsuarioId"
       ]
     },
+    "UsuarioRecuperacionDesafios": {
+      "kind": "excluded",
+      "reason": "Material de recuperación privado; nunca se exporta en el respaldo empresarial.",
+      "physicalColumns": [
+        "Id",
+        "UsuarioId",
+        "ContactoId",
+        "Canal",
+        "TipoPrueba",
+        "EmpresaEntradaId",
+        "OrigenCanonicoHash",
+        "RevisionContacto",
+        "RevisionCredencial",
+        "ClaveVersion",
+        "ComprobanteHmac",
+        "Estado",
+        "SlotActivo",
+        "Fallos",
+        "Revision",
+        "EmitidoUtc",
+        "ExpiraUtc",
+        "CerradoUtc"
+      ]
+    },
+    "UsuarioRecuperacionOutbox": {
+      "kind": "excluded",
+      "reason": "Material de recuperación privado; nunca se exporta en el respaldo empresarial.",
+      "physicalColumns": [
+        "DesafioId",
+        "UsuarioId",
+        "Estado",
+        "Intentos",
+        "Revision",
+        "LeaseId",
+        "LeaseHastaUtc",
+        "NoAntesUtc",
+        "ExpiraUtc",
+        "CerradoUtc",
+        "ClaveVersion",
+        "Nonce",
+        "Cifrado",
+        "Tag"
+      ]
+    },
+    "UsuarioRecuperacionSesiones": {
+      "kind": "excluded",
+      "reason": "Material de recuperación privado; nunca se exporta en el respaldo empresarial.",
+      "physicalColumns": [
+        "Id",
+        "DesafioId",
+        "UsuarioId",
+        "Estado",
+        "Revision",
+        "RevisionCredencial",
+        "RevisionContacto",
+        "ClaveVersion",
+        "TokenHmac",
+        "EmitidaUtc",
+        "ExpiraUtc",
+        "CerradaUtc"
+      ]
+    },
     "UsuarioRolesPlataforma": {
       "kind": "excluded",
       "reason": "Asignación global, no exportar.",
@@ -6815,138 +7074,12 @@
         "MigrationId",
         "ProductVersion"
       ]
-    },
-    "UsuarioRecuperacionDesafios": {
-      "kind": "excluded",
-      "reason": "Material de recuperación privado; nunca se exporta en el respaldo empresarial.",
-      "physicalColumns": [
-        "Id",
-        "UsuarioId",
-        "ContactoId",
-        "Canal",
-        "TipoPrueba",
-        "EmpresaEntradaId",
-        "OrigenCanonicoHash",
-        "RevisionContacto",
-        "RevisionCredencial",
-        "ClaveVersion",
-        "ComprobanteHmac",
-        "Estado",
-        "SlotActivo",
-        "Fallos",
-        "Revision",
-        "EmitidoUtc",
-        "ExpiraUtc",
-        "CerradoUtc"
-      ]
-    },
-    "UsuarioRecuperacionOutbox": {
-      "kind": "excluded",
-      "reason": "Material de recuperación privado; nunca se exporta en el respaldo empresarial.",
-      "physicalColumns": [
-        "DesafioId",
-        "UsuarioId",
-        "Estado",
-        "Intentos",
-        "Revision",
-        "LeaseId",
-        "LeaseHastaUtc",
-        "NoAntesUtc",
-        "ExpiraUtc",
-        "CerradoUtc",
-        "ClaveVersion",
-        "Nonce",
-        "Cifrado",
-        "Tag"
-      ]
-    },
-    "UsuarioRecuperacionSesiones": {
-      "kind": "excluded",
-      "reason": "Material de recuperación privado; nunca se exporta en el respaldo empresarial.",
-      "physicalColumns": [
-        "Id",
-        "DesafioId",
-        "UsuarioId",
-        "Estado",
-        "Revision",
-        "RevisionCredencial",
-        "RevisionContacto",
-        "ClaveVersion",
-        "TokenHmac",
-        "EmitidaUtc",
-        "ExpiraUtc",
-        "CerradaUtc"
-      ]
-    },
-    "CuentaClienteRecuperacionDesafios": {
-      "kind": "excluded",
-      "reason": "Material de recuperación privado; nunca se exporta en el respaldo empresarial.",
-      "physicalColumns": [
-        "Id",
-        "EmpresaId",
-        "CuentaClienteId",
-        "ContactoId",
-        "Canal",
-        "TipoPrueba",
-        "EmpresaEntradaId",
-        "OrigenCanonicoHash",
-        "RevisionContacto",
-        "RevisionCredencial",
-        "ClaveVersion",
-        "ComprobanteHmac",
-        "Estado",
-        "SlotActivo",
-        "Fallos",
-        "Revision",
-        "EmitidoUtc",
-        "ExpiraUtc",
-        "CerradoUtc"
-      ]
-    },
-    "CuentaClienteRecuperacionOutbox": {
-      "kind": "excluded",
-      "reason": "Material de recuperación privado; nunca se exporta en el respaldo empresarial.",
-      "physicalColumns": [
-        "DesafioId",
-        "EmpresaId",
-        "CuentaClienteId",
-        "Estado",
-        "Intentos",
-        "Revision",
-        "LeaseId",
-        "LeaseHastaUtc",
-        "NoAntesUtc",
-        "ExpiraUtc",
-        "CerradoUtc",
-        "ClaveVersion",
-        "Nonce",
-        "Cifrado",
-        "Tag"
-      ]
-    },
-    "CuentaClienteRecuperacionSesiones": {
-      "kind": "excluded",
-      "reason": "Material de recuperación privado; nunca se exporta en el respaldo empresarial.",
-      "physicalColumns": [
-        "Id",
-        "DesafioId",
-        "EmpresaId",
-        "CuentaClienteId",
-        "Estado",
-        "Revision",
-        "RevisionCredencial",
-        "RevisionContacto",
-        "ClaveVersion",
-        "TokenHmac",
-        "EmitidaUtc",
-        "ExpiraUtc",
-        "CerradaUtc"
-      ]
     }
   },
   "notes": [
     "Inventario físico QA 25/12/2026; sólo metadatos. Ningún dato ni credencial leído. El exportador debe negar cualquier tabla/columna o relación no reconciliada.",
     "Lista explícita de columnas derivada del contrato EF y migraciones. El trabajador debe comparar el esquema físico completo en CI y al iniciar, antes de exportar. Cualquier agregado o divergencia falla cerrado.",
-    "Metadatos de actores globales, credenciales, idempotencia, desafíos y locators privados no se incluyen; binarios se resuelven por el adaptador tenant y se reescriben a rutas internas. El respaldo no es autorización para restaurar sobre QA viva."
+    "Metadatos de actores globales, credenciales, idempotencia, desafíos y locators privados no se incluyen; binarios se resuelven por el adaptador tenant y se reescriben a rutas internas. El respaldo no es autorización para restaurar sobre QA viva.",
+    "PHY02: reconciliación de agregados QA posteriores; calendario solo tenant (historial omitido por privacidad), campañas y relaciones tenant, identidad de caja y foto privada mediante adaptador; ningún locator ni retiro pendiente se exporta."
   ]
 }

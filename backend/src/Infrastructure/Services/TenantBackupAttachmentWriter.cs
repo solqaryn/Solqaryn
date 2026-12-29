@@ -28,6 +28,7 @@ public sealed class TenantBackupAttachmentWriter(IImageStorageService imagenes,I
             "galeria-sucursal" when consulta.Tabla=="SucursalesGalerias"=>("SELECT SucursalId,ImagenesJson FROM SucursalesGalerias WHERE EmpresaId=@empresa ORDER BY SucursalId",true),
             "galeria-almacen" when consulta.Tabla=="AlmacenesGalerias"=>("SELECT AlmacenId,ImagenesJson FROM AlmacenesGalerias WHERE EmpresaId=@empresa ORDER BY AlmacenId",true),
             "galeria-ubicacion" when consulta.Tabla=="UbicacionesAlmacenGalerias"=>("SELECT UbicacionAlmacenId,ImagenesJson FROM UbicacionesAlmacenGalerias WHERE EmpresaId=@empresa ORDER BY UbicacionAlmacenId",true),
+            "galeria-caja" when consulta.Tabla=="CajasGalerias"=>("SELECT CajaId,ImagenesJson FROM CajasGalerias WHERE EmpresaId=@empresa ORDER BY CajaId",true),
             "galeria-proveedor" when consulta.Tabla=="ProveedoresGalerias"=>("SELECT ProveedorId,ImagenesJson FROM ProveedoresGalerias WHERE EmpresaId=@empresa ORDER BY ProveedorId",true),
             _=>throw new InvalidOperationException("Adjunto no homologado.")
         };
@@ -77,7 +78,7 @@ public sealed class TenantBackupAttachmentWriter(IImageStorageService imagenes,I
                 case "galeria-sucursal":
                     var suc=await sucursales.DescargarAsync(tenant,r.Registro,r.Id,r.Mime!,ct);bytes=suc is null?null:(suc.Contenido,suc.ContentType);break;
                 default:
-                    var tipo=consulta.Adjuntos switch{"galeria-almacen"=>TipoRegistroGaleria.Almacen,"galeria-ubicacion"=>TipoRegistroGaleria.UbicacionAlmacen,"galeria-proveedor"=>TipoRegistroGaleria.Proveedor,_=>throw new InvalidOperationException("No autorizado.")};
+                    var tipo=consulta.Adjuntos switch{"galeria-almacen"=>TipoRegistroGaleria.Almacen,"galeria-ubicacion"=>TipoRegistroGaleria.UbicacionAlmacen,"galeria-proveedor"=>TipoRegistroGaleria.Proveedor,"galeria-caja"=>TipoRegistroGaleria.Caja,_=>throw new InvalidOperationException("No autorizado.")};
                     var reg=await registros.DescargarAsync(tenant,new RegistroGaleriaClave(tipo,r.Registro),r.Id,r.Mime!,ct);bytes=reg is null?null:(reg.Contenido,reg.ContentType);break;
             }
             if(bytes is null)throw new IOException("Archivo tenant no disponible; la copia no se certificará.");
