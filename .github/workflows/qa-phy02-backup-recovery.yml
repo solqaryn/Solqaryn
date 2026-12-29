@@ -1,0 +1,51 @@
+name: QA - PHY02 recuperación prueba contrato respaldo
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy02-backup-recovery.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  backup:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Acreditar producto y CI previo sin repetir aprobados
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 0b068076759530948c3c823f66e204946bee3905
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-phy02-backup-recovery.yml backend/tests/Solqaryn.Tests/Application/TenantBackupContractTests.cs | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          node scripts/verify-project-scope.mjs
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162152123760 | jq -e '.run_id==52419675469 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162152123246 | jq -e '.run_id==52419675469 and .conclusion=="failure" and ([.steps[]|select(.conclusion=="failure")]|length==1 and .[0].name=="Compilar y validar galería A/B y contrato respaldo MySQL")' >/dev/null
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Prueba única de inventario y privacidad reconciliado
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/phy02-backup"
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj -c Release --filter 'FullyQualifiedName=Solqaryn.Tests.Application.TenantBackupContractTests.ManifiestoCompletoNoExportaIdentidadGlobalCredencialesNiTablasTecnicas' -warnaserror --logger 'trx;LogFileName=phy02-backup.trx' --results-directory "$RUNNER_TEMP/phy02-backup"
+          python3 - <<'PY'
+          import pathlib,os,xml.etree.ElementTree as E
+          c=E.parse(pathlib.Path(os.environ['RUNNER_TEMP'])/'phy02-backup/phy02-backup.trx').find('.//{*}Counters').attrib
+          assert c['total']==c['executed']==c['passed']=='1' and c['failed']=='0' and c['notExecuted']=='0',c
+          print('QA_PHY02_BACKUP_RECOVERY=PASS')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-phy02-backup-recovery
+          path: ${{ runner.temp }}/phy02-backup/
+          if-no-files-found: warn
+          retention-days: 14
