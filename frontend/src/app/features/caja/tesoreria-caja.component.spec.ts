@@ -12,7 +12,7 @@ describe('TesoreriaCaja PHY01 autoridad del turno activo',()=>{
   let c:TesoreriaCajaComponent;
   const permisos=new Set(['Ver','Crear','Actualizar','Activar','Desactivar','Cerrar']);
   const caja:CajaVista={id:1,nombre:'Caja física',estado:2,sesionActivaId:null,identidadFisicaCompleta:true,codigo:'PHY',sucursalId:1,almacenId:2,ubicacionAlmacenId:3,responsableUsuarioId:9};
-  const turno=(id:number,estado:number,cajaId=1):CajaSesionVista=>({
+  const turno=(id:number,estado:CajaSesionVista['estado'],cajaId=1):CajaSesionVista=>({
     id,cajaId,usuarioId:9,fechaApertura:'2026-12-28T10:00:00Z',fechaCierre:estado===4?'2026-12-28T12:00:00Z':null,estado,
     fondoInicial:25,totalIngresos:0,totalRetiros:0,totalDepositos:0,saldoEsperado:null,saldoContado:null,diferencia:null,
     observacionesArqueo:null,movimientos:[]

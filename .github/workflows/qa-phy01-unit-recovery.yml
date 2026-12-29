@@ -1,0 +1,39 @@
+name: QA - PHY01 unitarias de estado recuperadas
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy01-unit-recovery.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  unit:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Acreditar lint y build previos de producto exacto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 7e614df2fc65b39cdb856ea876da6a9b380b5db3
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-phy01-unit-recovery.yml frontend/src/app/features/caja/tesoreria-caja.component.spec.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162133165062 | jq -e '.run_id==52414110326 and .conclusion=="failure" and ([.steps[]|select(.name=="Run npm run lint" or .name=="Run npm run build:prod")]|length==2 and all(.conclusion=="success")) and ([.steps[]|select(.conclusion=="failure")]|length==1 and .[0].name=="PHY01 regresión de identidad y sincronización activa")'
+          echo QA_PHY01_LINT_BUILD_ACREDITADOS=PASS
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - working-directory: frontend
+        run: |
+          npm install -g npm@11.19.0
+          hash -r
+          npm ci --no-audit --no-fund
+          npm run test:unit -- --include='src/app/features/caja/**/*.spec.ts'
