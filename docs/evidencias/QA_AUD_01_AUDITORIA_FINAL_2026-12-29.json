@@ -1,0 +1,63 @@
+{
+  "estado": "Certificado en alcance técnico residual AUD-01; verificación autenticada adicional pendiente",
+  "brechas": 13,
+  "tests": {
+    "panel": 36,
+    "registro": 11,
+    "residuales": 19,
+    "nuevos": 13
+  },
+  "map_blob": "03843eae7358f3117fe9205a0208416c6e8fe0e2",
+  "scope": {
+    "produccion": 0,
+    "compras": 0,
+    "backend_cambios": 0,
+    "db_cambios": 0,
+    "publico_cambios": 0,
+    "frontend_qa": "482738f538d41ab11e8667880c73fa89ea35e560",
+    "vercel": "dpl_CM7YPwxswS8xrx8iDXCamgz3h9EJ",
+    "shared_browser": "login visible, la ventana compartida no recibió 403"
+  },
+  "live_evidence": {
+    "front": "482738f538d41ab11e8667880c73fa89ea35e560",
+    "backend": "63003d3426dc0f894c005c1eca7f01899cd6102d",
+    "checks": [
+      "EXACT_PREFLIGHT",
+      "ANONYMOUS_DENIAL"
+    ],
+    "auth": false,
+    "scope": false,
+    "uiMocked": false,
+    "assetPermission": null,
+    "localSessionClosed": false,
+    "businessReads": 0,
+    "businessWrites": 0,
+    "result": "FAIL",
+    "failure": "LOGIN",
+    "code": "LOGIN_HTTP"
+  },
+  "live_job": {
+    "run": 52634546022,
+    "job": 162880945747,
+    "artifact": 18193455091,
+    "digest": "5457c690334c554a09b983a894baf47618647f39fdf881a6f7b6f68faa7d6916",
+    "passed": false,
+    "preflight": true,
+    "anon": true,
+    "authenticated": false
+  },
+  "bloqueo_acceso": {
+    "estado": "Pendiente imprescindible para validación autenticada final",
+    "observacion": "Render AuthController.Login StatusCode=401",
+    "timestamp": "2026-12-29T23:14:06.067576872Z",
+    "log_id": "66d07518-650c-47ca-826f-966de4bf6803",
+    "accion": "Solicitada cuenta sintética QA activa o autorización de fixture temporal limitado. No reintentar credencial antigua ni ampliar permisos sin autorización específica.",
+    "seguimiento": "AUD-11 / gate de salida; no autorización de producción."
+  },
+  "continuidad": {
+    "certificados": 63,
+    "diferidos": 9,
+    "pendientes": 11,
+    "siguiente": "AUD-02"
+  }
+}

@@ -1,0 +1,55 @@
+name: QA - AUD01 gate de cierre documental
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud01-cierre.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cierre:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Conciliar alcance técnico, evidencia exacta y bloqueo de acceso
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD^)" = 9b77d9465883bc171b7cc55c62bf5b4218d4488b
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-aud01-cierre.yml ARCHITECTURE.md CHANGELOG_AI.md PROJECT_CONTEXT.md PROJECT_INDEX.md docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md docs/evidencias/QA_AUD_01_ACTA_CIERRE_2026-12-29.md docs/evidencias/QA_AUD_01_AUDITORIA_FINAL_2026-12-29.json | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code 482738f538d41ab11e8667880c73fa89ea35e560 HEAD -- frontend/src backend
+          test "$(git rev-parse HEAD:docs/evidencias/QA_AUD_01_CONCILIACION_RESIDUAL_2026-12-29.json)" = 03843eae7358f3117fe9205a0208416c6e8fe0e2
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162880945747 | jq -e '.run_id==52634546022 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18193455091 | jq -e '.digest=="sha256:5457c690334c554a09b983a894baf47618647f39fdf881a6f7b6f68faa7d6916" and .expired==false' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18193455091/zip > "$RUNNER_TEMP/live.zip"
+          echo "5457c690334c554a09b983a894baf47618647f39fdf881a6f7b6f68faa7d6916  $RUNNER_TEMP/live.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import json,os,zipfile
+          from pathlib import Path
+          z=zipfile.ZipFile(Path(os.environ['RUNNER_TEMP'])/'live.zip')
+          assert z.testzip() is None
+          names=z.namelist()
+          evidence=json.loads(z.read(next(n for n in names if n.endswith('evidence.json'))))
+          a=json.load(open('docs/evidencias/QA_AUD_01_AUDITORIA_FINAL_2026-12-29.json'))
+          assert evidence['result']=='FAIL' and evidence['failure']=='LOGIN' and evidence['code']=='LOGIN_HTTP' and not evidence['auth'] and not evidence['scope'] and not evidence['localSessionClosed']
+          assert evidence['front']=='482738f538d41ab11e8667880c73fa89ea35e560' and evidence['backend']=='63003d3426dc0f894c005c1eca7f01899cd6102d'
+          assert evidence['businessReads']==0 and evidence['businessWrites']==0
+          assert evidence['checks']==['EXACT_PREFLIGHT','ANONYMOUS_DENIAL']
+          assert evidence['assetPermission'] is None and not evidence['uiMocked']
+          assert 'StatusCode=401' in a['bloqueo_acceso']['observacion'] and 'AUD-11' in a['bloqueo_acceso']['seguimiento']
+          assert a['brechas']==13 and not a['live_job']['authenticated']
+          assert a['live_evidence']==evidence
+          assert a['continuidad']=={'certificados':63,'diferidos':9,'pendientes':11,'siguiente':'AUD-02'}
+          print('QA_AUD01_TECHNICAL_DOCUMENTARY_CLOSURE=PASS LIVE_AUTH_PENDING=401')
+          PY
+          rm "$RUNNER_TEMP/live.zip"
+          echo QA_AUD01_TECHNICAL_CLOSURE=PASS

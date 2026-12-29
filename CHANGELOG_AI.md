@@ -1,3 +1,7 @@
+## QA AUD-01 — cierre técnico de estados residuales
+
+- [Acta AUD01](docs/evidencias/QA_AUD_01_ACTA_CIERRE_2026-12-29.md), [conciliación](docs/evidencias/QA_AUD_01_CONCILIACION_RESIDUAL_2026-12-29.json) y [auditoría](docs/evidencias/QA_AUD_01_AUDITORIA_FINAL_2026-12-29.json). 150 rutas históricas preservadas; 35 componentes agregados, 132 modificados, uno huérfano retirado; 50 fuentes y cinco ZIP exactos. Trece casos causales corregidos, registro 11/11 y panel 36/36. Vercel administrativo QA 482738f5 READY, sin cambio backend/portal público/DB/producción. Corrida LIVE adicional 52634546022 FAILURE por 401 de cuenta histórica, preflight y negativa anónima PASS; acceso autenticado pendiente AUD-11 explícito, no se declara verde. Cierre sólo de alcance técnico AUD-01; al aprobar gate, 63/83, nueve diferidos, siguiente AUD-02.
+
 ## QA AUD-01 — recuperar binding del ensayo LIVE, sin repetir conciliación
 
 - Run 52633360884: mapa (35/132/1; 50 fuentes) y cinco ZIP exactos PASS, navegador instalado; guard FIXTURE_AUTHORITY rechazó variables vacías antes de cualquier autenticación. Se corrige vínculo a nombres institucionales existentes del flujo histórico QA-UI-01 lote 62, se conserva el guard de identidad y no se crean secretos, usuarios ni permisos. Usar Chromium disponible del runner, registrar versión y no repetir conciliación ya aprobada. Sin cambio runtime.
