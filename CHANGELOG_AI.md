@@ -1,3 +1,7 @@
+## QA INT-05 — importación protegida LIVE, diferimiento proveedor de lectura
+
+- [Acta INT05](docs/evidencias/QA_INT_05_ACTA_DIFERIDO_2026-12-29.md) y [auditoría](docs/evidencias/QA_INT_05_AUDITORIA_2026-12-29.json): 63 previas incluida integración MySQL A/B, recuperación 3/3, 66 únicas conciliadas, exactitud de ID externo, moneda y bloqueo por cuenta; ledger y auditoría protegidos. Render QA live 63003d34, sin DDL/frontend. BAC API Center exige habilitación; falta cuenta/credencial sandbox, consulta real y prueba autenticada LIVE. No certificado ni operación bancaria real. Matriz 61/83, ocho diferidos; sigue FUT-01 tras gate/readback.
+
 ## QA INT-05 — recuperación causal del contrato de importación
 
 - Run 52618384081: 63/65, dos regresiones de contrato: la prueba previa llamaba duplicado a una fila sin concepto/referencia, y el lote vacío tenía obligación de auditoría de rechazo. Se completa el fixture del replay exacto y se agrega caso explícito de conflicto sin mutación; se conserva auditoría de lote vacío/excesivo sin consultar ni modificar cuenta. Se conserva evidencia de 63 pruebas y se reejecuta únicamente lo afectado; no certificado.

@@ -1,0 +1,64 @@
+name: QA - INT05 diferimiento externo y disponibilidad
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-int05-diferido.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cierre:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance exacto QA sin código nuevo
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD^)" = 63003d3426dc0f894c005c1eca7f01899cd6102d
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- backend frontend
+          git diff --exit-code cd1d33a42f837ac87b6b99d496f880c636ef91d5 HEAD -- frontend backend/ops backend/src/Infrastructure.Migrations backend/src/Domain
+          diff -u <(printf '%s\n' ARCHITECTURE.md PROJECT_INDEX.md PROJECT_CONTEXT.md CHANGELOG_AI.md docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md docs/evidencias/QA_INT_05_ACTA_DIFERIDO_2026-12-29.md docs/evidencias/QA_INT_05_AUDITORIA_2026-12-29.json .github/workflows/qa-int05-diferido.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+      - name: Conciliar ejecución exacta y artefactos
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162826264224 | jq -e '.run_id==52618384081 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162829920418 | jq -e '.run_id==52619450461 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18186321514 | jq -e '.digest=="sha256:a1eb1db1d8e60c48ad06745e85356a977fe2a981639f43b9910ec6d36fc1c792" and .expired==false' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18184354443 | jq -e '.digest=="sha256:96c087011b53202d1a6e3e0cc2dbf608d6795da39f41687b807bb1048de6fba0" and .expired==false' >/dev/null
+          python3 - <<'PY'
+          import pathlib,json
+          a=json.loads(pathlib.Path('docs/evidencias/QA_INT_05_AUDITORIA_2026-12-29.json').read_text())
+          assert a['estado']=='Diferido autorizado' and not a['certificado']
+          assert a['scope']['runtime_backend']=='63003d3426dc0f894c005c1eca7f01899cd6102d' and a['scope']['render_estado']=='live'
+          assert all(a['scope'][k]==0 for k in ['ddl','movimientos_reales','cuentas_reales_consultadas','compras','cambios_otros_entornos'])
+          assert not a['scope']['auth_live']
+          assert a['pruebas']['inicial']['passed']==63 and a['pruebas']['inicial']['failed']==2 and a['pruebas']['inicial']['mysql_ab_pass']
+          assert a['pruebas']['recuperacion']['passed']==3 and a['pruebas']['recuperacion']['failed']==0 and a['pruebas']['recuperacion']['hash_previo_verificado'] and a['pruebas']['recuperacion']['unicas_conciliadas']==66
+          assert not a['proveedor']['BAC_API_Center']['credencial_lectura_acreditada'] and not a['proveedor']['BAC_API_Center']['extracto_real']
+          assert a['continuidad']=={'certificados':61,'diferidos':8,'pendientes':14,'siguiente':'FUT-01'}
+          PY
+      - name: Verificar revisión y readiness Render QA, acceso anónimo denegado
+        run: |
+          set -euo pipefail
+          d="$(mktemp -d)"; trap 'rm -rf "$d"' EXIT
+          base='https://solqaryn.onrender.com'
+          curl -fsS --retry 3 --retry-all-errors --retry-delay 3 --connect-timeout 10 --max-time 70 -D "$d/h" "$base/health" > "$d/health"
+          jq -e '.status=="ok"' "$d/health" >/dev/null
+          test "$(awk 'tolower($1)=="x-solqaryn-backend-commit:" {gsub(/\r/,"",$2); print $2}' "$d/h")" = 63003d3426dc0f894c005c1eca7f01899cd6102d
+          curl -fsS --retry 2 --retry-all-errors --retry-delay 3 --connect-timeout 10 --max-time 70 "$base/health/ready" | jq -e '.status=="ready" and .database=="connected"' >/dev/null
+          for p in /conciliaciones-bancarias /cuentas-bancarias; do
+            rc="$(curl -sS --connect-timeout 10 --max-time 60 -o /dev/null -w '%{http_code}' "$base$p")"
+            case "$rc" in 401|403) printf 'QA_INT05_DENIEGA_ANONIMO=%s %s\n' "$p" "$rc";; *) echo "INVALID_HTTP=$rc"; exit 1;; esac
+          done
+          echo QA_INT05_LIVE_READINESS=PASS exact_sha=YES db_connected=YES
+          echo QA_INT05_DIFERIDO=PASS no_certificado=YES no_movimiento_real=YES

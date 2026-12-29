@@ -1,0 +1,58 @@
+{
+  "estado": "Diferido autorizado",
+  "certificado": false,
+  "scope": {
+    "rama": "qa",
+    "runtime_backend": "63003d3426dc0f894c005c1eca7f01899cd6102d",
+    "runtime_frontend": "cd1d33a42f837ac87b6b99d496f880c636ef91d5",
+    "render_deploy": "dep-dcq2icdg1s2s73et0s60",
+    "render_estado": "live",
+    "movimientos_reales": 0,
+    "cuentas_reales_consultadas": 0,
+    "compras": 0,
+    "cambios_otros_entornos": 0,
+    "ddl": 0,
+    "auth_live": false
+  },
+  "pruebas": {
+    "inicial": {
+      "run": 52618384081,
+      "job": 162826264224,
+      "artifact": 18186321514,
+      "digest": "sha256:a1eb1db1d8e60c48ad06745e85356a977fe2a981639f43b9910ec6d36fc1c792",
+      "passed": 63,
+      "failed": 2,
+      "total": 65,
+      "mysql_ab_pass": true,
+      "empresas": 2
+    },
+    "recuperacion": {
+      "run": 52619450461,
+      "job": 162829920418,
+      "artifact": 18184354443,
+      "digest": "sha256:96c087011b53202d1a6e3e0cc2dbf608d6795da39f41687b807bb1048de6fba0",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0,
+      "hash_previo_verificado": true,
+      "unicas_conciliadas": 66
+    }
+  },
+  "proveedor": {
+    "BAC_API_Center": {
+      "catalogo_pruebas_mencionado": true,
+      "habilitacion_acreditada": false,
+      "credencial_lectura_acreditada": false,
+      "extracto_real": false,
+      "liquidacion": false
+    }
+  },
+  "continuidad": {
+    "certificados": 61,
+    "diferidos": 8,
+    "pendientes": 14,
+    "siguiente": "FUT-01"
+  },
+  "runtime_word": "Render QA revisión 63003d34 LIVE; frontend sin cambio. MySQL QA sin DDL. Producción, otros entornos y DNS intactos.",
+  "disposicion_word": "Corrección interna publicada y disponibilidad comprobada; no se acredita API bancaria externa de lectura ni prueba autenticada LIVE del cambio. Diferido autorizado, no certificado."
+}
