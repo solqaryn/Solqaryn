@@ -19,10 +19,10 @@ jobs:
       - name: Verificar alcance y equivalencia
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 617ed786f806d893e1143fafecc6e6a38b6ac86e
+          test "$(git rev-parse HEAD^)" = 2e1ff507a7d3218d3167f1e4073c38d81ae64b0c
           node scripts/verify-project-scope.mjs
           git diff --check dbf6cdf90de066bd16e86774cb7f59f44a6d0296 HEAD
-          diff -u <(printf '%s\n' .github/workflows/qa-int01-diferido.yml docs/evidencias/QA_INT_01_ACTA_DIFERIDO_2026-12-29.md docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          diff -u <(printf '%s\n' .github/workflows/qa-int01-diferido.yml docs/evidencias/QA_INT_01_ACTA_DIFERIDO_2026-12-29.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
           git diff --exit-code dbf6cdf90de066bd16e86774cb7f59f44a6d0296 HEAD -- backend frontend
           git diff --exit-code cd1d33a42f837ac87b6b99d496f880c636ef91d5 HEAD -- backend/src backend/ops frontend
           test "$(git hash-object backend/src/API/Program.cs)" = 1fd8cd39de583f0907db0b280e9cea8117f99576
@@ -33,6 +33,7 @@ jobs:
         run: |
           set -euo pipefail
           gh api repos/solqaryn/Solqaryn/actions/jobs/162791068500 | jq -e '.run_id==52608128961 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162791947161 | jq -e '.run_id==52608388460 and .conclusion=="failure"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/162784841362 | jq -e '.run_id==52606318353 and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/159151178008 | jq -e '.run_id==51498523699 and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/160789965152 | jq -e '.run_id==52003794169 and .conclusion=="success"' >/dev/null
