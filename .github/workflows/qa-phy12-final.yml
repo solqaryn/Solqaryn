@@ -1,0 +1,81 @@
+name: QA - PHY12 recepción, trazabilidad, cotización y cierre patrimonial A B
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy12-final.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 23
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validar alcance QA y controles anteriores
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = f6f7d602524137ce7cc19f720718f47e0e5c591a
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-phy12-final.yml .github/qa/qa-phy12/qa-phy12-final.cjs | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git hash-object .github/qa/qa-phy12/qa-phy12-final.cjs)" = 25f947e571b0ea41ea3e9049d404415d87b5180e
+          node --check .github/qa/qa-phy12/qa-phy12-final.cjs
+          git diff --exit-code cd1d33a42f837ac87b6b99d496f880c636ef91d5 HEAD -- backend/src backend/ops
+          git diff --exit-code cd1d33a42f837ac87b6b99d496f880c636ef91d5 HEAD -- frontend
+          gh api repos/solqaryn/Solqaryn/actions/runs/52591475888 | jq -e '.head_sha=="89783ac31acf46b632a5a265794b2d4677a66af2" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162733880454 | jq -e '.run_id==52591475888 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162729967310 | jq -e '.run_id==52590361034 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162747041211 | jq -e '.run_id==52595320970 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162743729051 | jq -e '.run_id==52594357225 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162751086785 | jq -e '.run_id==52596494284 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18175653910 | jq -e '.digest=="sha256:d66ae9e567c0fe3bea0da1cd6cef4c1b3fee47f344bb4f952aefa61e6cb18956" and .workflow_run.head_sha=="f5b80e151365560cf67dbfb7b0a6dc22c884ed3b"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18175653910/zip > "$RUNNER_TEMP/phy12-prior-assets.zip"
+          printf "%s  %s\n" d66ae9e567c0fe3bea0da1cd6cef4c1b3fee47f344bb4f952aefa61e6cb18956 "$RUNNER_TEMP/phy12-prior-assets.zip" | sha256sum -c -
+          unzip -p "$RUNNER_TEMP/phy12-prior-assets.zip" result.json > "$RUNNER_TEMP/phy12-prior-assets.json"
+          jq -e '.preflight and .postflight and .assets==2 and .assetReadback.A.id==10 and .assetReadback.B.id==11 and .assetReadback.A.version==2 and .assetReadback.B.version==2' "$RUNNER_TEMP/phy12-prior-assets.json" >/dev/null
+          echo "PHY12_ASSET_STATE=$(jq -c .assetReadback "$RUNNER_TEMP/phy12-prior-assets.json")" >> "$GITHUB_ENV"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162756984886 | jq -e '.run_id==52598211970 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18178905338 | jq -e '.digest=="sha256:7aef1f14f4948c4c5687b477e545b83a0c8ae4378c44e195ba5050fe8a919dd3" and .workflow_run.head_sha=="f6f7d602524137ce7cc19f720718f47e0e5c591a"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18178905338/zip > "$RUNNER_TEMP/phy12-prior-b.zip"
+          printf "%s  %s\n" 7aef1f14f4948c4c5687b477e545b83a0c8ae4378c44e195ba5050fe8a919dd3 "$RUNNER_TEMP/phy12-prior-b.zip" | sha256sum -c -
+          unzip -p "$RUNNER_TEMP/phy12-prior-b.zip" result.json > "$RUNNER_TEMP/phy12-prior-b.json"
+          jq -e '.preflight and .postflight and .accountingB==1 and .accountingReadback.B.asset==11 and .accountingReadback.B.event==7 and .accountingReadback.B.journal==22 and .accountingReadback.B.version==2 and .accountingReadback.B.importe==54' "$RUNNER_TEMP/phy12-prior-b.json" >/dev/null
+          echo "PHY12_B_ACCOUNTING_STATE=$(jq -c .accountingReadback.B "$RUNNER_TEMP/phy12-prior-b.json")" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium
+        working-directory: frontend
+        run: |
+          npm install -g npm@11.19.0
+          npm ci
+          bash ../.github/qa/install-chromium.sh
+      - name: Recepción, trazabilidad, cotización y cierre patrimonial A B
+        working-directory: frontend
+        env:
+          QA_PHY12_EPHEMERAL: ${{ secrets.QA_PHY12_EPHEMERAL }}
+          PHY12_BACKEND_SHA: 'cd1d33a42f837ac87b6b99d496f880c636ef91d5'
+          PHY12_FRONTEND_SHA: 'cd1d33a42f837ac87b6b99d496f880c636ef91d5'
+          PHY12_QUOTE_APPROVED: 'true'
+          PHY12_EVIDENCE: ${{ runner.temp }}/phy12-activos-init
+        run: |
+          set -euo pipefail
+          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 19m node ../.github/qa/qa-phy12/qa-phy12-final.cjs
+          jq -e '.preflight and .postflight and .previousAssetsRead and .previousBAccountingRead and .auth==3 and .accountingA==2 and .accountingB==0 and .eventsA==2 and .eventsB==0 and .historySources==47 and .receipts==2 and .traceEvents==3 and .resumedOrder and .quoteApproved and .quotes==2 and .quoteStockUnchanged and .retired==2 and .stockUnchanged and .readerReadOnly and .negative>=10 and .visual==4 and .accountingReadback.A.version==3' "$PHY12_EVIDENCE/result.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-phy12-final-sin-pii
+          path: ${{ runner.temp }}/phy12-activos-init/
+          retention-days: 14
+          if-no-files-found: warn
