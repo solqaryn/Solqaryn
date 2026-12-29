@@ -4,8 +4,8 @@ using Xunit;
 
 namespace Solqaryn.Tests;
 
-// Explicit PHY11 revision baseline: verify the physical MySQL inventory rather than
-// passing the manifest's own expected columns as if they were independently observed.
+// PHY11: comprobar las tablas físicas de MySQL y las columnas observadas
+// de forma independiente, sin reutilizar las columnas esperadas del manifiesto.
 internal static class QaPhy11BackupPhysicalContract
 {
     internal const int Tables = 207;

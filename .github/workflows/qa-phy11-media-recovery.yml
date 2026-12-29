@@ -43,11 +43,13 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/qa
-          test "$(git rev-parse HEAD^)" = b2bd00350ba037b2faa0c2290f018175d0e754ec
+          test "$(git rev-parse HEAD^)" = a0309e4affb0dbda3234bc82f7cad881de24a5e9
+          test "$(git rev-parse HEAD^^)" = b2bd00350ba037b2faa0c2290f018175d0e754ec
+          diff -u <(printf '%s\n' .github/workflows/qa-phy11-media-recovery.yml backend/tests/Solqaryn.Tests/QaPhy11BackupPhysicalContract.cs | sort) <(git diff --name-only HEAD^ HEAD | sort)
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           git diff --exit-code cd1d33a42f837ac87b6b99d496f880c636ef91d5 HEAD -- backend/src frontend
-          diff -u <(printf '%s\n' .github/workflows/qa-phy11-media-recovery.yml backend/tests/Solqaryn.Tests/QaPhy11BackupPhysicalContract.cs backend/tests/Solqaryn.Tests/QaPhy02GaleriaMySqlTests.cs backend/tests/Solqaryn.Tests/QaPhy03LoteExpedienteMySqlTests.cs backend/tests/Solqaryn.Tests/QaPhy04SerieExpedienteMySqlTests.cs backend/tests/Solqaryn.Tests/QaPhy05ActivosFijosMySqlTests.cs | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          diff -u <(printf '%s\n' .github/workflows/qa-phy11-media-recovery.yml backend/tests/Solqaryn.Tests/QaPhy11BackupPhysicalContract.cs backend/tests/Solqaryn.Tests/QaPhy02GaleriaMySqlTests.cs backend/tests/Solqaryn.Tests/QaPhy03LoteExpedienteMySqlTests.cs backend/tests/Solqaryn.Tests/QaPhy04SerieExpedienteMySqlTests.cs backend/tests/Solqaryn.Tests/QaPhy05ActivosFijosMySqlTests.cs | sort) <(git diff --name-only HEAD^^ HEAD | sort)
           gh api repos/solqaryn/Solqaryn/actions/jobs/162714029174 | jq -e '.run_id==52585738078 and .conclusion=="failure"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/artifacts/18172566601/zip > "$RUNNER_TEMP/phy11-prev.zip"
           printf '%s  %s\n' a5b00b446e6b0457e58425a5fece62991c2b7504bbbbac307a980d0bb5ba92cb "$RUNNER_TEMP/phy11-prev.zip" | sha256sum -c -
