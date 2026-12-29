@@ -180,16 +180,16 @@ WHERE NOT EXISTS (SELECT 1 FROM Permisos p WHERE p.Modulo=38 AND p.Accion=s.Acci
         return $"""
           CREATE TRIGGER TR_ActivosFijos_Owner_{sufijo} BEFORE {evento} ON ActivosFijos
           FOR EACH ROW BEGIN
-            DECLARE clase INT DEFAULT NULL;
+            DECLARE claseTipo INT DEFAULT NULL;
             DECLARE requiereSerie INT DEFAULT NULL;
             DECLARE requierePlaca INT DEFAULT NULL;
             DECLARE vigente INT DEFAULT NULL;
-            DECLARE CONTINUE HANDLER FOR NOT FOUND SET clase=NULL;
+            DECLARE CONTINUE HANDLER FOR NOT FOUND SET claseTipo=NULL;
             {identidad}
             IF NEW.Activo=1 THEN
-              SELECT Clase,ExigeSerie,ExigePlaca,Activo INTO clase,requiereSerie,requierePlaca,vigente
-              FROM TiposActivosFijos WHERE EmpresaId=NEW.EmpresaId AND Id=NEW.TipoId FOR UPDATE;
-              IF clase IS NULL OR vigente<>1 OR (requiereSerie=1 AND NEW.Serie IS NULL) OR (requierePlaca=1 AND NEW.Placa IS NULL) OR (clase<>1 AND NEW.Placa IS NOT NULL) THEN
+              SELECT t.Clase,t.ExigeSerie,t.ExigePlaca,t.Activo INTO claseTipo,requiereSerie,requierePlaca,vigente
+              FROM TiposActivosFijos t WHERE t.EmpresaId=NEW.EmpresaId AND t.Id=NEW.TipoId FOR UPDATE;
+              IF claseTipo IS NULL OR vigente<>1 OR (requiereSerie=1 AND NEW.Serie IS NULL) OR (requierePlaca=1 AND NEW.Placa IS NULL) OR (claseTipo<>1 AND NEW.Placa IS NOT NULL) THEN
                 SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Activo: categoria o identificadores invalidos';
               END IF;
             END IF;

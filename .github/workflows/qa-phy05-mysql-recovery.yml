@@ -44,7 +44,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/qa
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = ffb8fc32ecd9a660e989e3741b1bfa3531be6b98
+          test "$(git rev-parse HEAD^)" = f6fff125ad6ba2373bfa794258ab4badc97d58d7
           git diff --check HEAD^ HEAD
           node scripts/verify-project-scope.mjs
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
