@@ -1,3 +1,7 @@
+## QA AUD-01 — delta exacto respecto del cierre histórico
+
+- Panel vigente aprobado: 36/36 pruebas, run 52630177808; eliminación de fuente huérfana sin cambio en archivos compilados. Se inventaría el delta completo de frontend desde la certificación de 150 rutas y se comprueba registro y autorización actuales. No reabre rutas verdes ni certifica por inventario.
+
 ## QA AUD-01 — retirada de fuente huérfana y estados visibles
 
 - Inventario 52629541991: 178 componentes, 84 referencias externas a plantilla y una ausente; clase anterior de trazabilidad únicamente referenciada por sí misma en frontend/arneses de código. Se retira sólo ese archivo no utilizado; ruta, panel vigente y lógica runtime intactos. Se amplían pruebas de estados visibles del panel vigente: carga, vacío, error/reintento, población, permisos, cancelar y éxito tras relectura. Candidato pendiente CI, no certificado.

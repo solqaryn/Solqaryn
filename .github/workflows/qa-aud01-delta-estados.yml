@@ -1,0 +1,61 @@
+name: QA - AUD01 delta de estados y rutas históricas
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud01-delta-estados.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  delta:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance y delta exacto sin datos
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD^)" = f14d8843309a5a45a268e4cf3e04eb44a1b0dca9
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-aud01-delta-estados.yml CHANGELOG_AI.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162866224566 | jq -e '.run_id==52630177808 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18191511656 | jq -e '.digest=="sha256:353c6f67b14be5d966ef8385cb831387a699066e89e98dfb0960cf3ad1240e34" and .expired==false' >/dev/null
+          base=45ee1a076a07e9656971d0bf5e53642ddac9cef7
+          git merge-base --is-ancestor "$base" HEAD
+          mkdir -p "$RUNNER_TEMP/aud01-delta"
+          git diff --name-status --no-renames "$base" HEAD -- frontend/src frontend/e2e > "$RUNNER_TEMP/aud01-delta/frontend-delta.tsv"
+          echo 'CAMBIOS EN COMPONENTES Y PLANTILLAS:'
+          awk -F '\t' '$2 ~ /\.component\.(ts|html)$/ {print}' "$RUNNER_TEMP/aud01-delta/frontend-delta.tsv" | tee "$RUNNER_TEMP/aud01-delta/components.tsv"
+          echo 'RUTAS Y FLUJOS DE PRUEBA CAMBIADOS:'
+          awk -F '\t' '$2 ~ /routes.*\.ts$|^frontend\/e2e\// {print}' "$RUNNER_TEMP/aud01-delta/frontend-delta.tsv"
+          echo 'ACTAS DE MATRIZ DISPONIBLES:'
+          git ls-files docs/evidencias | grep -Ei 'QA_(GEO|AUTH|VIS|COM|PHY|UX|UI_01|AUD)' | tee "$RUNNER_TEMP/aud01-delta/actas.txt"
+          git show "$base":frontend/src/app/testing/qa-responsive-catalog.ts > "$RUNNER_TEMP/aud01-delta/catalog-before.ts"
+          cp frontend/src/app/testing/qa-responsive-catalog.ts "$RUNNER_TEMP/aud01-delta/catalog-after.ts"
+          echo QA_AUD01_DELTA_COLLECTED=PASS
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Registro vigente de rutas y autorización
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run test:unit -- --include=src/app/app.routes.centros-costo.spec.ts | tee "$RUNNER_TEMP/aud01-delta/routes.log"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud01-delta-estados
+          path: ${{ runner.temp }}/aud01-delta
+          if-no-files-found: warn
+          retention-days: 14
