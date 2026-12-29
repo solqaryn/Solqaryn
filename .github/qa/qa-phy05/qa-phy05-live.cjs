@@ -79,7 +79,7 @@ async function acquire(a){
  const c=await post(a,'/api/compras',{proveedorId:t.proveedor,proveedorNombre:mark+' PROVEEDOR '+(a.k==='companyA'?'A':'B'),documentoReferencia:'QA-PHY05-'+t.empresa,metodoPago:code,estadoPago:'Pendiente',descuento:0,impuesto:0,notas:mark,detalles:[{productoId:t.producto,productoVarianteId:t.variante,almacenId:t['1'].almacen,ubicacionAlmacenId:t['1'].ubicacion,cantidad:1,costoUnitario:200}]});need(pos(c.id),'PURCHASE_DRAFT');purchaseIds.add(c.id);
  const cn=await post(a,'/api/compras/'+c.id+'/confirmar',{});need(cn.id===c.id&&cn.estado==='Confirmada'&&cn.estadoPago==='Pendiente','PURCHASE_CONFIRMED');result.purchases++;return cn;
 }
-async function snapshot(a){const m=await get(a,'/api/inventario/movimientos');need(Array.isArray(m)&&m.length===1,'ONE_INVENTORY_MOVEMENT');return JSON.stringify(m.map(x=>({id:x.id,cantidad:x.cantidad,stockAnterior:x.stockAnterior,stockNuevo:x.stockNuevo})));}
+async function snapshot(a){const m=await get(a,'/api/inventario/movimientos');need(Array.isArray(m)&&m.length===1,'ONE_STOCK_MOVEMENT');return JSON.stringify(m.map(x=>({id:x.id,cantidad:x.cantidad,stockAnterior:x.stockAnterior,stockNuevo:x.stockNuevo})));}
 async function create(a,b,ca,cb){
  const p=base(a.t),pb=base(b.t);const category={codigo:'VEH',nombre:'Flota propia '+a.k,clase:1,exigeSerie:true,exigePlaca:true,version:0};const tipo=await post(a,p+'/tipos',category),tipob=await post(b,pb+'/tipos',{...category,nombre:'Flota propia '+b.k});need(pos(tipo.id)&&pos(tipob.id),'TYPE_IDS');typeIds.add(tipo.id);typeIds.add(tipob.id);
  const D=(t,tipo,compra,k)=>({tipoId:tipo.id,codigo:'AF-01',nombre:'QA Vehículo '+k,serie:'PHY05-SERIE-COMUN',placa:'PHY05-PLACA-COMUN',fechaAdquisicion:new Date(Date.now()-86400000).toISOString().slice(0,10),valorAdquisicion:200,condicion:2,sucursalId:t['1'].sucursal,almacenId:t['1'].almacen,ubicacionAlmacenId:t['1'].ubicacion,custodioUsuarioId:t.usuario,garantiaHasta:null,compraId:compra.id,referenciaOrigen:null,descripcion:mark,version:0});
@@ -124,7 +124,7 @@ async function ui(a,w){const p=a.p;await p.setViewportSize({width:w,height:900})
  const ca=await acquire(a),cb=await acquire(b);step('PURCHASES_CONFIRMED');const sa=await snapshot(a),sb=await snapshot(b);
  const x=await create(a,b,ca,cb);step('ASSET_ORIGIN_TENANT_SECURITY');await deny(reader,'POST',base(a.t)+'/tipos',{codigo:'READER',nombre:'Reader',clase:1,exigeSerie:true,exigePlaca:true,version:0});
  await privateMedia(a,b,reader,x.a,x.b);await privateMedia(b,a,null,x.b,x.a);step('R2_PRIVATE_A_B');
- need(await snapshot(a)===sa&&await snapshot(b)===sb,'INVENTORY_UNCHANGED');result.stockUnchanged=true;
+ need(await snapshot(a)===sa&&await snapshot(b)===sb,'STOCK_UNCHANGED');result.stockUnchanged=true;
  await ui(a,320);await ui(a,390);await ui(b,1280);await ui(reader,390);step('RESPONSIVE_READER');
  await health();result.postflight=true;step('PASS');}
  catch(e){console.log('QA_PHY05_FAILURE '+checkpoint+' '+stage(e));process.exitCode=1;}
