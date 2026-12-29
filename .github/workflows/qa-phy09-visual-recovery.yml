@@ -1,0 +1,66 @@
+name: QA - PHY09 recuperación de revisión visual
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy09-visual-recovery.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  visual:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Evidencia causal aprobada y extracción exacta de capturas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 544a9b5cd0d47e5555a1e61fb490ca23186cd830
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-phy09-visual-recovery.yml
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162669128663 | jq -e '.run_id==52572830980 and (.steps|any(.name=="Alcance y equivalencia causal" and .conclusion=="success")) and (.steps|any(.name=="Conciliar ZIP, pruebas y limpieza" and .conclusion=="success"))'
+          dir="$RUNNER_TEMP/phy09-cierre"
+          mkdir -p "$dir/live"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18163979499/zip > "$dir/live.zip"
+          printf '%s  %s\n' 898ee0f187092b40f64aae3956be49f655ecc0529b8dac43652f1a677d707141 "$dir/live.zip" | sha256sum -c -
+          unzip -q "$dir/live.zip" -d "$dir/live"
+          test "$(find "$dir/live" -name '*.png'|wc -l)" = 17
+      - name: Preparar herramienta visual aislada
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/phy09-visual-venv"
+          "$RUNNER_TEMP/phy09-visual-venv/bin/python" -m pip install --disable-pip-version-check --no-deps Pillow==11.3.0
+      - name: Contactos visuales de evidencia sintética
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/phy09-visual-venv/bin/python" - <<'PY'
+          from PIL import Image,ImageDraw
+          import pathlib,os,base64,io,json
+          d=pathlib.Path(os.environ['RUNNER_TEMP'],'phy09-cierre','live')
+          j=json.loads((d/'result.json').read_text())
+          assert j['sha']=='d56eab9678df5347f9142180e42515db615674b2' and j['auth']==3 and j['negative']==6 and j['visual']==17 and j['history'] and j['pagination'] and j['readerDenied'] and j['reparent'] and j['preflight'] and j['postflight']
+          print('QA_PHY09_VISUAL_RESULT '+json.dumps(j,separators=(',',':')))
+          files=sorted(d.glob('*.png'),key=lambda f:(f.stem.split('-')[0],int(f.stem.split('-')[1])))
+          assert len(files)==17
+          for index in range(0,17,6):
+              group=files[index:index+6]
+              sheet=Image.new('RGB',(990,465*((len(group)+2)//3)),'white')
+              draw=ImageDraw.Draw(sheet)
+              for i,p in enumerate(group):
+                  im=Image.open(p).convert('RGB'); im.thumbnail((320,428))
+                  x=(i%3)*330;y=(i//3)*465
+                  draw.text((x+8,y+4),p.name,fill='black')
+                  sheet.paste(im,(x+(330-im.width)//2,y+24))
+              buf=io.BytesIO();sheet.save(buf,format='JPEG',quality=55,optimize=True)
+              b=base64.b64encode(buf.getvalue()).decode()
+              for n in range(0,len(b),1800):
+                  print(f'PHY09_VIS_{index//6}_{n//1800:03d}:{b[n:n+1800]}')
+          print('QA_PHY09_VISUAL_CONTACTS=PASS')
+          PY
