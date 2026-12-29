@@ -1,3 +1,6 @@
+## 2026-12-29 HN — QA PHY08 conciliación del snapshot Oracle
+- QA real 52561389040 SUCCESS y limpieza verificada; CI adicional detectó HasPendingModelChanges en galerías V8/V9 y control EF FN05, aunque propiedad física 51/51 pasó. Agregar al snapshot Oracle las 18 columnas e índices exactos ya homologados, sin cambiar migración, DDL, aplicación, ni datos. Recuperación estricta pendiente; no certificación todavía.
+
 ## 2026-12-29 HN — QA PHY08 recuperación estricta de pruebas
 - MySQL dirigido 52557627375 aprobado 17/17. Frontend 52557627493/job162616169325 aprobado. Backend estricto falló por EF1002 en DROP TRIGGER de fixture aislado; sustituir con identificador literal acreditado, añadir test de SHA exacto DDL del ensayo. No cambia runtime ni se repite frontend. Recuperación causal pendiente.
 

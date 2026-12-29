@@ -181,7 +181,13 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.Property<int?>("EmpresaId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("CategoriaOrigenId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoriaOrigenId")
+                        .HasDatabaseName("IX_QAHC_05");
 
                     b.HasIndex("AjusteInventarioId")
                         .HasDatabaseName("IX_AjusteInventarioDetalles_AjusteInventarioId");
@@ -1898,7 +1904,13 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.Property<int?>("EmpresaId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("CategoriaOrigenId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoriaOrigenId")
+                        .HasDatabaseName("IX_QAHC_07");
 
                     b.HasIndex("CompraId");
 
@@ -2394,7 +2406,13 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.Property<int?>("EmpresaId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("CategoriaOrigenId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoriaOrigenId")
+                        .HasDatabaseName("IX_QAHC_06");
 
                     b.HasIndex("ConsumoInsumoId");
 
@@ -3030,7 +3048,13 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.Property<int?>("EmpresaId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("CategoriaOrigenId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoriaOrigenId")
+                        .HasDatabaseName("IX_QAHC_04");
 
                     b.HasIndex("AjusteInventarioId")
                         .HasDatabaseName("IX_ConteoDetalles_AjusteInventarioId");
@@ -3395,7 +3419,13 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
 
                     b.Property<int?>("EmpresaId").HasColumnType("int");
 
+                    b.Property<int?>("CategoriaOrigenId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoriaOrigenId")
+                        .HasDatabaseName("IX_QAHC_13");
 
                     b.HasIndex("EmpresaId", "Id").IsUnique().HasDatabaseName("UX_QACT_CotizacionDetalles_OwnerId");
                     b.HasIndex("EmpresaId", "CotizacionId").HasDatabaseName("IX_QAC4_02");
@@ -4201,7 +4231,13 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.Property<int>("VentaDetalleId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("CategoriaOrigenId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoriaOrigenId")
+                        .HasDatabaseName("IX_QAHC_18");
 
                     b.HasIndex("VentaDetalleId")
                         .HasDatabaseName("IX_DevolucionClienteDetalles_VentaDetalleId");
@@ -4437,7 +4473,13 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.Property<int?>("UbicacionAlmacenId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("CategoriaOrigenId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoriaOrigenId")
+                        .HasDatabaseName("IX_QAHC_12");
 
                     b.HasIndex("AlmacenId")
                         .HasDatabaseName("IX_DevolucionProveedorDetalles_AlmacenId");
@@ -5434,7 +5476,13 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.Property<int?>("EmpresaId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("CategoriaOrigenId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoriaOrigenId")
+                        .HasDatabaseName("IX_QAHC_17");
 
                     b.HasIndex("FacturaId");
 
@@ -5784,7 +5832,13 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.Property<int?>("ProductoVarianteId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("CategoriaOrigenId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoriaOrigenId")
+                        .HasDatabaseName("IX_QAHC_11");
 
                     b.HasIndex("FacturaProveedorId")
                         .HasDatabaseName("IX_FacturaProveedorDetalles_FacturaProveedorId");
@@ -6838,7 +6892,13 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.Property<int?>("EmpresaId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("CategoriaOrigenId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoriaOrigenId")
+                        .HasDatabaseName("IX_QAHC_01");
 
                     b.HasIndex("AjusteInventarioId")
                         .HasDatabaseName("IX_MovimientosInventario_AjusteInventarioId");
@@ -7351,7 +7411,13 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.Property<int?>("EmpresaId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("CategoriaOrigenId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoriaOrigenId")
+                        .HasDatabaseName("IX_QAHC_09");
 
                     b.HasIndex("OrdenCompraId")
                         .HasDatabaseName("IX_OrdenCompraDetalles_OrdenCompraId");
@@ -7680,7 +7746,13 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
 
                     b.Property<int?>("EmpresaId").HasColumnType("int");
 
+                    b.Property<int?>("CategoriaOrigenId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoriaOrigenId")
+                        .HasDatabaseName("IX_QAHC_14");
 
                     b.HasIndex("EmpresaId", "Id").IsUnique().HasDatabaseName("UX_QACT_PedidoVentaDetalles_OwnerId");
                     b.HasIndex("EmpresaId", "PedidoVentaId").HasDatabaseName("IX_QAC4_07");
@@ -8247,7 +8319,13 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
 
                     b.Property<int?>("EmpresaId").HasColumnType("int");
 
+                    b.Property<int?>("CategoriaOrigenId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoriaOrigenId")
+                        .HasDatabaseName("IX_QAHC_15");
 
                     b.HasIndex("EmpresaId", "Id").IsUnique().HasDatabaseName("UX_QACT_PreparacionPedidoVentaDetalles_OwnerId");
                     b.HasIndex("EmpresaId", "PreparacionPedidoVentaId").HasDatabaseName("IX_QAC4_16");
@@ -8959,7 +9037,13 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.Property<int?>("EmpresaId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("CategoriaOrigenId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoriaOrigenId")
+                        .HasDatabaseName("IX_QAHC_10");
 
                     b.HasIndex("AlmacenId")
                         .HasDatabaseName("IX_RecepcionCompraDetalles_AlmacenId");
@@ -9293,7 +9377,13 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
 
                     b.Property<int?>("EmpresaId").HasColumnType("int");
 
+                    b.Property<int?>("CategoriaOrigenId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoriaOrigenId")
+                        .HasDatabaseName("IX_QAHC_03");
 
                     b.HasIndex("EmpresaId", "Id").IsUnique().HasDatabaseName("UX_QACT_ReservaInventarioDetalles_OwnerId");
                     b.HasIndex("EmpresaId", "ReservaInventarioId").HasDatabaseName("IX_QAC4_12");
@@ -9768,7 +9858,13 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.Property<int?>("EmpresaId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("CategoriaOrigenId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoriaOrigenId")
+                        .HasDatabaseName("IX_QAHC_08");
 
                     b.HasIndex("ProductoVarianteId");
 
@@ -10704,7 +10800,13 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.Property<int?>("EmpresaId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("CategoriaOrigenId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoriaOrigenId")
+                        .HasDatabaseName("IX_QAHC_02");
 
                     b.HasIndex("TransferenciaInventarioId")
                         .HasDatabaseName("IX_TransferenciaInventarioDetalles_TransferenciaId");
@@ -11427,7 +11529,13 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.Property<int?>("EmpresaId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("CategoriaOrigenId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoriaOrigenId")
+                        .HasDatabaseName("IX_QAHC_16");
 
                     b.HasIndex("ProductoId")
                         .HasDatabaseName("IX_VentaDetalles_ProductoId");
