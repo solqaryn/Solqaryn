@@ -12,7 +12,7 @@ import { TenantContextoVerificado, TenantContextService } from '../../core/auth/
 import { FuenteHistorialComercial, HistorialComercialService, HistorialFila, AlcanceUbicacionHistorial, ModoCategoriaHistorial, HistorialFuente,
   RegistroHistorialComercial, RUTAS_DETALLE_HISTORIAL, fuenteHistorialValida } from '../../services/historial-comercial.service';
 
-interface DatosHistorial { registro: RegistroHistorialComercial; titulo: string; contexto: TenantContextoVerificado; }
+interface DatosHistorial { registro: RegistroHistorialComercial; titulo: string; contexto: TenantContextoVerificado; abrirEvidencia?: (id:string)=>void; puedeAbrirEvidencia?: (id:string)=>boolean; }
 
 @Component({
   selector: 'app-historial-comercial-dialog',
@@ -23,6 +23,9 @@ interface DatosHistorial { registro: RegistroHistorialComercial; titulo: string;
     <mat-dialog-content>
       <p class="registro">{{ data.titulo }}</p>
       <p class="nota">Consulta de solo lectura. Cada fuente conserva su significado y sus permisos; los importes de documentos no se suman entre módulos.</p>
+      @if (data.registro.tipo === 'cajas' || data.registro.tipo === 'activos-fijos') {
+        <p class="nota">Cada fuente se consulta por separado. No suma etapas, saldos ni valores contables; las evidencias se conservan en su ámbito privado.</p>
+      }
       @if (data.registro.tipo === 'categorias') {
         <p class="nota">Elige asociación actual o categoría acreditada al registrar el documento. Los históricos sin evidencia no se reclasifican.</p>
       }
@@ -86,14 +89,16 @@ interface DatosHistorial { registro: RegistroHistorialComercial; titulo: string;
           } @else {
             <div class="encabezado-resultados"><strong>{{ nombreFuente() }}</strong><span>{{ filas().length }} en esta página</span></div>
             <ul class="historial">
-              @for (fila of filas(); track fila.id) {
+              @for (fila of filas(); track fila.claveFila || fila.id) {
                 <li>
                   <div class="principal">
-                    <strong>{{ fila.referencia || ('#' + fila.id) }}</strong>
-                    <span class="fecha">{{ mostrarFecha(fila.fecha) }}</span>
+                    <strong>{{ fila.referencia || ('#' + (fila.claveFila || fila.id)) }}</strong>
+                    <span class="fecha">{{ mostrarFecha(fila.fecha, fila.fechaSoloDia) }}</span>
                     @if (fila.estado) { <span class="estado-fila">{{ mostrarEstado(fila.estado) }}</span> }
                     @if (fila.productoId) { <span class="fecha">Producto #{{ fila.productoId }}</span> }
                     @if (fila.varianteId) { <span class="fecha">Variante #{{ fila.varianteId }}</span> }
+                    @if (fila.identidadOrigen) { <span class="fecha">Identidad al abrir: {{ fila.identidadOrigen }}</span> }
+                    @if (fila.sucursalId) { <span class="fecha">Sucursal #{{ fila.sucursalId }}</span> }
                     @if (fila.almacenId) { <span class="fecha">Almacén #{{ fila.almacenId }}</span> }
                     @if (fila.ubicacionId) { <span class="fecha">Ubicación #{{ fila.ubicacionId }}</span> }
                     @if (fila.documentoId && fila.documentoId !== fila.id) { <span class="fecha">Documento relacionado #{{ fila.documentoId }}</span> }
@@ -109,8 +114,11 @@ interface DatosHistorial { registro: RegistroHistorialComercial; titulo: string;
                       <div><dt>{{ etiquetaImporte() }}</dt><dd>{{ fila.moneda || '' }} {{ fila.importe | numeroRegional:'1.2-4' }}</dd></div>
                     }
                   </dl>
+                  @if (data.registro.tipo === 'activos-fijos' && fila.claveDocumento && data.abrirEvidencia && data.puedeAbrirEvidencia?.(fila.claveDocumento)) {
+                    <button mat-icon-button type="button" (click)="descargarEvidencia(fila.claveDocumento)" aria-label="Descargar evidencia privada" title="Descargar evidencia privada" matTooltip="Descargar evidencia privada"><mat-icon aria-hidden="true">download</mat-icon></button>
+                  }
                   @if (rutaDocumento(fila); as ruta) {
-                    <a mat-icon-button [routerLink]="ruta" [attr.aria-label]="'Ver documento de origen ' + (fila.referencia || ('#' + fila.id))" title="Ver documento" matTooltip="Ver documento"><mat-icon aria-hidden="true">open_in_new</mat-icon></a>
+                    <a mat-icon-button [routerLink]="ruta" [attr.aria-label]="'Ver documento de origen ' + (fila.referencia || ('#' + (fila.claveFila || fila.id)))" title="Ver documento" matTooltip="Ver documento"><mat-icon aria-hidden="true">open_in_new</mat-icon></a>
                   }
                 </li>
               }
@@ -182,6 +190,10 @@ export class HistorialComercialDialogComponent {
     this.fuente() === 'evaluaciones-proveedor' ? 'Cantidad aceptada' : 'Cantidad');
   readonly etiquetaImporte = computed(() => {
     switch (this.fuente()) {
+      case 'sesiones-caja': return 'Fondo de apertura (moneda no acreditada)';
+      case 'movimientos-caja': return 'Monto del movimiento (moneda no acreditada)';
+      case 'eventos-activo': case 'mantenimiento-activo': return 'Costo del evento';
+      case 'eventos-contables-activo': return 'Importe del evento contable';
       case 'cuentas-por-pagar': return 'Monto original';
       case 'credito-cliente': return 'Límite de crédito';
       case 'aplicaciones-proveedor': case 'pagos-factura': return 'Importe aplicado';
@@ -284,10 +296,14 @@ export class HistorialComercialDialogComponent {
       });
     } catch { fallo(); }
   }
-  mostrarFecha(fecha: string): string {
-    return /^\d{4}-\d{2}-\d{2}/.test(fecha) ? fecha.slice(0, 16).replace('T', ' ') : 'Fecha no disponible';
+  mostrarFecha(fecha: string, soloDia = false): string {
+    return /^\d{4}-\d{2}-\d{2}/.test(fecha) ? (soloDia ? fecha.slice(0,10) : fecha.slice(0, 16).replace('T', ' ')) : 'Fecha no disponible';
   }
   mostrarEstado(estado: string): string { return estado.replace(/([a-záéíóúñ])([A-Z])/g, '$1 $2'); }
+  descargarEvidencia(clave:string):void {
+    if(this.data.registro.tipo==='activos-fijos' && /^[a-f0-9]{32}$/.test(clave) && this.tenant.contextoVerificado()===this.data.contexto &&
+       this.data.puedeAbrirEvidencia?.(clave)) this.data.abrirEvidencia?.(clave);
+  }
   rutaDocumento(fila: HistorialFila): (string | number)[] | null {
     const fuente = this.fuente();
     const ruta = fuente ? RUTAS_DETALLE_HISTORIAL[fuente] : '';

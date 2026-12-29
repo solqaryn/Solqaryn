@@ -1,3 +1,6 @@
+## QA PHY-10 — historial Caja y Activos (candidato)
+- Matriz V85 58/83; PHY09 [acta](docs/evidencias/QA_PHY_09_ACTA_CIERRE_2026-12-29.md), conciliación y visual 52573160746 PASS. PHY10 conserva ocho historiales, agrega dos maestros y fuentes separadas con autoridad maestro/documento y privacidad. [ADR](docs/adr/QA_PHY10_HISTORIAL_CAJA_ACTIVOS.md). CI y QA real pendientes.
+
 ## QA PHY-09 — alcance jerárquico de ubicación (cierre técnico acreditado; gate final)
 - [Acta PHY09](docs/evidencias/QA_PHY_09_ACTA_CIERRE_2026-12-29.md): LIVE 52569908901 SUCCESS, MySQL 25/25, backend 3448/3448 y frontend verde. Cuentas, permisos y secreto temporal retirados. Matriz V85 58/83 únicamente tras gate y revisión; PHY10 siguiente.
 

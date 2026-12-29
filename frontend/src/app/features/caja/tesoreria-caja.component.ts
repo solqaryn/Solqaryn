@@ -11,6 +11,7 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
+import { HistorialComercialButtonComponent } from '../../shared/historial-comercial/historial-comercial-button.component';
 import { RegistroGaleriaComponent } from '../../shared/registro-galeria/registro-galeria.component';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { CajaAccionUi, CajaFlujoShellComponent, CajaSesionVista, CajaVista, MovimientoCajaUi,
@@ -30,7 +31,7 @@ type CajaIdentidadFisica = {codigo:string;sucursalId:number;ubicacionAlmacenId:n
 @Component({
   selector: 'app-tesoreria-caja',
   standalone: true,
-  imports: [MatIconModule, MatButtonModule, MatTooltipModule, FormsModule, CajaFlujoShellComponent, MatSlideToggleModule, RegistroGaleriaComponent],
+  imports: [MatIconModule, MatButtonModule, MatTooltipModule, FormsModule, CajaFlujoShellComponent, MatSlideToggleModule, RegistroGaleriaComponent, HistorialComercialButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`:host{display:block;margin-block:1rem}.controls{display:flex;flex-wrap:wrap;gap:.7rem;align-items:end}
   .controls label{display:grid;gap:.25rem;min-width:0}.controls select,.controls input{max-width:100%;min-height:2.5rem}
@@ -57,6 +58,7 @@ type CajaIdentidadFisica = {codigo:string;sucursalId:number;ubicacionAlmacenId:n
       <button type="button" [disabled]="busy() || confirmando() || !ver() || !!modoFisico || !!galeriaCajaId()" (click)="cargar()" mat-icon-button aria-label="Actualizar cajas" title="Actualizar cajas" matTooltip="Actualizar cajas"><mat-icon aria-hidden="true">refresh</mat-icon></button>
     </div>
     @if(caja(); as c) {
+      @if(ver() && !modoFisico && !galeriaCajaId()){<app-historial-comercial-button [registro]="{tipo:'cajas',id:c.id}" [titulo]="c.nombre"/>}
       @if(c.identidadFisicaCompleta){
         <p aria-label="Identidad física actual de caja">Código {{c.codigo}} · {{nombreSucursal(c.sucursalId)}} · {{nombreUbicacion(c.ubicacionAlmacenId)}} · {{nombreResponsable(c.responsableUsuarioId)}}</p>
       } @else { <p role="status">Sin identidad física acreditada. El historial se conserva sin inferir una ubicación.</p> }

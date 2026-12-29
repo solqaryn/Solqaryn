@@ -1,3 +1,6 @@
+## 2026-12-29 HN — QA PHY10 historial comercial Caja/Activos (candidato)
+- Reutiliza P14/PHY09, ocho maestros existentes sin cambios, dos nuevos y fuentes de Caja, ciclo, mantenimiento, compra, contabilidad y evidencia; permiso adicional por fuente, claves exactas, fechas civiles y origen físico histórico. Descarga privada vía componente existente. Sin DDL ni operaciones; matriz V85 58/83. Pendiente CI/QA real.
+
 ## 2026-12-29 HN — QA PHY09 conciliación final
 - 3448/3448 backend y frontend verde; 25/25 MySQL después de corregir fixture de origen y expectativa de aislamiento. QA real 52569908901 SUCCESS, tres sesiones, seis negativas, 17 capturas; reparent y documento histórico sin duplicar, auditoría y limpieza PASS; cero compras/operaciones financieras. Matriz V85 sólo tras gate y revisión visual; producción intacta.
 

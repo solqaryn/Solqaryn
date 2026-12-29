@@ -19,6 +19,8 @@ public sealed class HistorialComercialTests
     [InlineData("productos", ModuloSistema.Productos)]
     [InlineData("variantes", ModuloSistema.Productos)]
     [InlineData("categorias", ModuloSistema.Categorias)]
+    [InlineData("cajas", ModuloSistema.Caja)]
+    [InlineData("activos-fijos", ModuloSistema.ActivosFijos)]
     public void RegistroYFuentesSonCerrados(string tipo, ModuloSistema modulo)
     {
         Assert.Equal(modulo, HistorialComercialCatalogo.ModuloRegistro(tipo));
@@ -126,5 +128,42 @@ public sealed class HistorialComercialTests
         permisos.Setup(p=>p.TienePermisoAsync(1,ModuloSistema.Almacenes,AccionPermiso.Ver)).ReturnsAsync(true);
         catalogo=await new HistorialComercialService(repo.Object,permisos.Object).CatalogoAsync(1,"ubicaciones-almacen",2,default);
         Assert.True(catalogo!.PuedeDescendientes);
+    }
+
+    [Fact]
+    public async Task ActivoNoHeredaPermisosDeHistorialOFinanzas()
+    {
+        var repo=new Mock<IHistorialComercialRepository>(MockBehavior.Strict);
+        repo.Setup(x=>x.ExisteAsync(7,"activos-fijos",9,default)).ReturnsAsync(true);
+        var p=new Mock<IPermisoService>();
+        p.Setup(x=>x.VerificarPermisoAsync(7,ModuloSistema.ActivosFijos,AccionPermiso.Ver)).Returns(Task.CompletedTask);
+        p.Setup(x=>x.TienePermisoAsync(7,ModuloSistema.ActivosFijos,AccionPermiso.Ver)).ReturnsAsync(true);
+        p.Setup(x=>x.TienePermisoAsync(7,ModuloSistema.Finanzas,AccionPermiso.Ver)).ReturnsAsync(true);
+        var service=new HistorialComercialService(repo.Object,p.Object);
+        var visible=await service.CatalogoAsync(7,"activos-fijos",9,default);
+        Assert.NotNull(visible);Assert.Equal("evidencias-activo",Assert.Single(visible.Fuentes).Codigo);
+        p.Setup(x=>x.TienePermisoAsync(7,ModuloSistema.ActivosFijos,AccionPermiso.ConsultarHistorial)).ReturnsAsync(true);
+        visible=await service.CatalogoAsync(7,"activos-fijos",9,default);
+        Assert.NotNull(visible);Assert.Equal(5,visible.Fuentes.Count);Assert.DoesNotContain(visible.Fuentes,x=>x.Codigo=="compra-activo");
+        p.Setup(x=>x.TienePermisoAsync(7,ModuloSistema.Finanzas,AccionPermiso.Ver)).ReturnsAsync(false);
+        visible=await service.CatalogoAsync(7,"activos-fijos",9,default);
+        Assert.NotNull(visible);Assert.Equal(3,visible.Fuentes.Count);
+    }
+
+    [Theory]
+    [InlineData("eventos-activo",ModuloSistema.ActivosFijos,AccionPermiso.ConsultarHistorial)]
+    [InlineData("mantenimiento-activo",ModuloSistema.ActivosFijos,AccionPermiso.ConsultarHistorial)]
+    [InlineData("asientos-activo",ModuloSistema.Finanzas,AccionPermiso.Ver)]
+    [InlineData("eventos-contables-activo",ModuloSistema.Finanzas,AccionPermiso.Ver)]
+    [InlineData("compra-activo",ModuloSistema.Compras,AccionPermiso.Ver)]
+    public async Task DocumentoSinPermisoNoConsultaExistencia(string fuente,ModuloSistema modulo,AccionPermiso accion)
+    {
+        var repo=new Mock<IHistorialComercialRepository>(MockBehavior.Strict);
+        var permisos=new Mock<IPermisoService>(MockBehavior.Strict);
+        permisos.Setup(x=>x.VerificarPermisoAsync(7,ModuloSistema.ActivosFijos,AccionPermiso.Ver)).Returns(Task.CompletedTask);
+        permisos.Setup(x=>x.VerificarPermisoAsync(7,modulo,accion)).ThrowsAsync(new ForbiddenAccessException("Sin permiso."));
+        await Assert.ThrowsAsync<ForbiddenAccessException>(()=>new HistorialComercialService(repo.Object,permisos.Object)
+            .ConsultarAsync(7,"activos-fijos",9,fuente,1,20,null,null,default));
+        repo.VerifyNoOtherCalls();
     }
 }

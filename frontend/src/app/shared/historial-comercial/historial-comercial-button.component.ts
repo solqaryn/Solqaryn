@@ -20,6 +20,8 @@ import { modalInstitucional } from '../modal-institucional/modal-institucional';
 export class HistorialComercialButtonComponent {
   readonly registro = input.required<RegistroHistorialComercial>();
   readonly titulo = input.required<string>();
+  readonly abrirEvidencia = input<(id:string)=>void>();
+  readonly puedeAbrirEvidencia = input<(id:string)=>boolean>();
   protected readonly tenant = inject(TenantContextService);
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
@@ -35,7 +37,7 @@ export class HistorialComercialButtonComponent {
       const { HistorialComercialDialogComponent } = await import('./historial-comercial-dialog.component');
       if (this.destroyRef.destroyed || this.tenant.contextoVerificado() !== contexto) return;
       this.dialog.open(HistorialComercialDialogComponent, modalInstitucional('l', {
-        data: { registro, titulo, contexto }, autoFocus: 'dialog'
+        data: { registro, titulo, contexto, abrirEvidencia: this.abrirEvidencia(), puedeAbrirEvidencia: this.puedeAbrirEvidencia() }, autoFocus: 'dialog'
       }));
     } finally { this.abriendo = false; }
   }

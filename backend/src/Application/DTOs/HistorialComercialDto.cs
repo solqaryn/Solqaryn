@@ -2,11 +2,17 @@ using Solqaryn.Domain.Enums;
 
 namespace Solqaryn.Application.DTOs;
 
-public sealed record FuenteHistorialComercial(string Codigo, string Nombre, ModuloSistema Modulo, string RutaDetalle);
+public sealed record FuenteHistorialComercial(string Codigo, string Nombre, ModuloSistema Modulo, string RutaDetalle, ModuloSistema? ModuloAdicional = null, AccionPermiso AccionAdicional = AccionPermiso.Ver);
 public sealed record HistorialComercialCatalogoDto(IReadOnlyList<FuenteHistorialComercial> Fuentes, bool PuedeDescendientes = false);
 public sealed class HistorialComercialFila
 {
     public int Id { get; init; }
+    // Identidad sin pérdida para los documentos char(32) y ledgers bigint patrimoniales.
+    public string? ClaveFila { get; init; }
+    public string? ClaveDocumento { get; init; }
+    public bool FechaSoloDia { get; init; }
+    public string? IdentidadOrigen { get; init; }
+    public int? SucursalId { get; init; }
     public int? DocumentoId { get; init; }
     public DateTime Fecha { get; init; }
     public string? Referencia { get; init; }
@@ -43,11 +49,27 @@ public static class HistorialComercialCatalogo
         "productos" => ModuloSistema.Productos,
         "variantes" => ModuloSistema.Productos,
         "categorias" => ModuloSistema.Categorias,
+        "cajas" => ModuloSistema.Caja,
+        "activos-fijos" => ModuloSistema.ActivosFijos,
         _ => null
     };
 
     public static IReadOnlyList<FuenteHistorialComercial> Fuentes(string tipo) => tipo switch
     {
+        "cajas" => new FuenteHistorialComercial[]
+        {
+            new("sesiones-caja", "Sesiones y turnos de caja", ModuloSistema.Caja, ""),
+            new("movimientos-caja", "Movimientos de caja", ModuloSistema.Caja, ""),
+        },
+        "activos-fijos" => new FuenteHistorialComercial[]
+        {
+            new("eventos-activo", "Eventos patrimoniales", ModuloSistema.ActivosFijos, "", ModuloSistema.ActivosFijos, AccionPermiso.ConsultarHistorial),
+            new("mantenimiento-activo", "Reparaciones y mantenimiento", ModuloSistema.ActivosFijos, "", ModuloSistema.ActivosFijos, AccionPermiso.ConsultarHistorial),
+            new("compra-activo", "Compra de origen", ModuloSistema.Compras, "compras"),
+            new("eventos-contables-activo", "Eventos contables patrimoniales", ModuloSistema.Finanzas, "", ModuloSistema.ActivosFijos, AccionPermiso.ConsultarHistorial),
+            new("asientos-activo", "Asientos vinculados", ModuloSistema.Finanzas, "", ModuloSistema.ActivosFijos, AccionPermiso.ConsultarHistorial),
+            new("evidencias-activo", "Evidencias documentales privadas", ModuloSistema.ActivosFijos, ""),
+        },
         "sucursales" or "almacenes" or "ubicaciones-almacen" => new FuenteHistorialComercial[]
         {
             new("existencias", "Existencias actuales", ModuloSistema.Inventario, ""),

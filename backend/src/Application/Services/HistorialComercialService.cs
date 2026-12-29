@@ -13,16 +13,23 @@ public sealed class HistorialComercialService(IHistorialComercialRepository repo
         await AutorizarRegistroAsync(empresaId, tipo);
         if (!await repository.ExisteAsync(empresaId, tipo, id, ct)) return null;
         var resultado = new List<FuenteHistorialComercial>();
-        var autorizados = new Dictionary<ModuloSistema, bool>();
+        var autorizados = new Dictionary<(ModuloSistema Modulo, AccionPermiso Accion), bool>();
+        async Task<bool> Permitido(ModuloSistema modulo, AccionPermiso accion)
+        {
+            var clave = (modulo, accion);
+            if (!autorizados.TryGetValue(clave, out var autorizado))
+            {
+                autorizado = await permisos.TienePermisoAsync(empresaId, modulo, accion);
+                autorizados.Add(clave, autorizado);
+            }
+            return autorizado;
+        }
         foreach (var fuente in HistorialComercialCatalogo.Fuentes(tipo))
         {
             ct.ThrowIfCancellationRequested();
-            if (!autorizados.TryGetValue(fuente.Modulo, out var permitido))
-            {
-                permitido = await permisos.TienePermisoAsync(empresaId, fuente.Modulo, AccionPermiso.Ver);
-                autorizados.Add(fuente.Modulo, permitido);
-            }
-            if (permitido) resultado.Add(fuente);
+            if (await Permitido(fuente.Modulo, AccionPermiso.Ver) &&
+                (!fuente.ModuloAdicional.HasValue || await Permitido(fuente.ModuloAdicional.Value, fuente.AccionAdicional)))
+                resultado.Add(fuente);
         }
         var puedeDescendientes = tipo == "ubicaciones-almacen" &&
             await permisos.TienePermisoAsync(empresaId, ModuloSistema.Almacenes, AccionPermiso.Ver);
@@ -37,6 +44,8 @@ public sealed class HistorialComercialService(IHistorialComercialRepository repo
             ?? throw new BusinessRuleException("La fuente no pertenece al historial de este registro.");
         // Autorizar antes de consultar la existencia, los datos o el conteo.
         await permisos.VerificarPermisoAsync(empresaId, definicion.Modulo, AccionPermiso.Ver);
+        if (definicion.ModuloAdicional is { } adicional)
+            await permisos.VerificarPermisoAsync(empresaId, adicional, definicion.AccionAdicional);
         if (!HistorialComercialCatalogo.ModoCategoriaValido(tipo, fuente, modoCategoria))
             throw new BusinessRuleException("Modo de categoría no permitido para esta fuente.");
         if (!HistorialComercialCatalogo.AlcanceUbicacionValido(tipo, alcanceUbicacion))

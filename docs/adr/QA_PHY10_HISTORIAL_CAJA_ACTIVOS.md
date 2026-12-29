@@ -1,0 +1,14 @@
+# QA PHY-10 — Integración de Caja y Activos al historial comercial
+
+Estado: candidato de QA; matriz oficial V85 58/83. No autoriza producción.
+
+## Decisión e impacto
+Reutilizar HistorialComercialController/Service/Repository y el modal institucional como frontera GET privada. Preservar los ocho tipos existentes y sus filtros, contratos, códigos y rutas. Añadir cajas (sesiones/turnos; movimientos) y activos-fijos (eventos; reparaciones/mantenimiento; compra de origen; eventos contables; asientos vinculados; evidencias documentales). No unificar saldos, importes ni eventos en un total; cada fuente paginada y filtrada con fecha del hecho. Los historiales particulares de Caja y Activos siguen intactos. No alterar reglas de negocio, IAM, esquema, migraciones, operaciones, integraciones, backups ni datos.
+
+## Autoridad y privacidad
+Ruta existente exige tenant autorizado, no-store, JWT, permiso Ver del maestro, fuente Ver y, para ciclo/mantenimiento, ActivosFijos:ConsultarHistorial. Contabilidad patrimonial además Finanzas:Ver; compra Compras:Ver; evidencias ActivosFijos:Ver y mismo activo/empresa. El catálogo no publica fuentes no autorizadas; permiso antes de leer existencia o datos. 
+Caja: EF no tracking y CajaId/empresa como dueño de sesiones y movimientos; mostrar ubicación/sucursal/código acreditados al abrir, no imputar identidad física histórica desde la configuración actual; sin usuario, referencias libres, observaciones, clave idempotente ni inferir moneda.
+Patrimonio: consultas SQL SELECT cerradas y parámetros para empresa/activo/fechas/página, dueño explícito por cada join, sin copiar tablas; bigint/char claves opacas no truncadas y sin inferir documentos. Fecha civil de evento sin inventar hora. Asiento una vez por EXISTS y sin sumar importe de asiento. La compra de origen abre su detalle existente; los asientos sin ruta detalle muestran identidad, no enlaces falsos. La evidencia activa vinculada puede descargarse sólo con permisos y control del componente existente, contexto verificado y API privada; no exponer nombre libre, hash, usuario, URL R2 o firmas en historial. Evidencia retirada conserva fila/estado sin descarga, y evento físico permanece. No incluir cargas pendientes de confirmación.
+
+## Pruebas y rollback
+Regresión general y frontend, EF has-pending-model-changes sin DDL, MySQL aislado (ocho historiales previos y tres fixtures Caja/ciclo/contabilidad); altas y movimientos sintéticos exclusivamente en copia descartable. QA real Render/Vercel exactos: A/B, fuente denegada, fechas, páginas, fuentes pobladas/vacías, historial de origen no duplicado y capturas; auditoría de solo lectura y limpieza de temporales. Revert de este cambioset compatible sin migración. Cero compras/pagos reales, otras ramas, otros entornos y producción intactos.

@@ -112,6 +112,26 @@ public sealed class QaPhy01CajaFisicaMySqlTests
             Assert.Null(oldPast.SucursalAperturaId);Assert.Null(oldPast.CodigoCajaApertura);Assert.Equal(30m,oldPast.SaldoContado);Assert.Single(oldPast.Movimientos);
             await Assert.ThrowsAsync<ResourceNotFoundException>(()=>Run(b,ub,s=>s.GetSesionByIdAsync(sesion.Id)));
             Assert.Equal(cb.Id,Assert.Single(await Run(b,ub,s=>s.ListarAsync())).Id);
+            var contexto=new HttpContextAccessor{HttpContext=new DefaultHttpContext()};
+            contexto.HttpContext.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"]=a;
+            await using(var lectura=new AppDbContext(options,httpContextAccessor:contexto))
+            {
+                var historia=new HistorialComercialRepository(lectura);
+                Assert.True(await historia.ExisteAsync(a,"cajas",ca.Id,default));
+                Assert.False(await historia.ExisteAsync(a,"cajas",cb.Id,default));
+                var turnos=await historia.ConsultarAsync(a,"cajas",ca.Id,"sesiones-caja",1,1,null,null,default);
+                var turno=Assert.Single(turnos.Items);Assert.Equal(sesion.Id,turno.Id);Assert.Equal("Cerrada",turno.Estado);
+                Assert.Equal(sa,turno.SucursalId);Assert.Equal(la,turno.UbicacionId);Assert.Equal(25m,turno.Importe);Assert.Null(turno.Moneda);
+                var movimientos=await historia.ConsultarAsync(a,"cajas",ca.Id,"movimientos-caja",1,1,null,null,default);
+                var movimiento=Assert.Single(movimientos.Items);Assert.Equal(sesion.Id,movimiento.DocumentoId);Assert.Equal(5m,movimiento.Importe);
+                Assert.Null(movimiento.Referencia);Assert.False(movimientos.HayMas);
+                Assert.Empty((await historia.ConsultarAsync(a,"cajas",cb.Id,"movimientos-caja",1,20,null,null,default)).Items);
+                var historico=Assert.Single((await historia.ConsultarAsync(a,"cajas",legacyId,"sesiones-caja",1,20,null,null,default)).Items);
+                Assert.Equal(legacySession,historico.Id);Assert.Null(historico.SucursalId);Assert.Null(historico.IdentidadOrigen);
+                Assert.Empty((await historia.ConsultarAsync(a,"cajas",ca.Id,"sesiones-caja",2,1,null,null,default)).Items);
+                await Assert.ThrowsAsync<ForbiddenAccessException>(()=>historia.ExisteAsync(b,"cajas",cb.Id,default));
+                Assert.Empty(lectura.ChangeTracker.Entries());
+            }
             await using var verify=new AppDbContext(options);
             await Assert.ThrowsAsync<MySqlException>(()=>verify.Database.ExecuteSqlInterpolatedAsync($"UPDATE Cajas SET SucursalId={sb} WHERE Id={ca.Id}"));
             await Assert.ThrowsAsync<MySqlException>(()=>verify.Database.ExecuteSqlInterpolatedAsync($"UPDATE Cajas SET ResponsableUsuarioId={ub} WHERE Id={ca.Id}"));

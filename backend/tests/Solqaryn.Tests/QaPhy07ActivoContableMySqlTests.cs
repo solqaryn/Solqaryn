@@ -185,6 +185,16 @@ public sealed partial class QaGeo01CatalogoMySqlTests
             Assert.Equal(80m,revBaja.ValorLibroNuevo);Assert.False(revBaja.DispuestoNuevo);
             Assert.False((await repoFisico.ObtenerAsync(a.Id,x.Asset,ct))!.Activo);
             Assert.Equal(5,(await sa.HistorialAsync(a.Id,x.Asset,1,20,ct)).TotalCount);
+            var historia=new HistorialComercialRepository(adb);
+            var eventos=await historia.ConsultarAsync(a.Id,"activos-fijos",x.Asset,"eventos-contables-activo",1,20,null,null,ct);
+            Assert.Equal(5,eventos.Items.Count);Assert.Equal(5,eventos.Items.Select(i=>i.ClaveFila).Distinct().Count());
+            Assert.Contains(eventos.Items,i=>i.DocumentoId==dep.AsientoId&&i.Importe==dep.Importe);
+            var asientos=await historia.ConsultarAsync(a.Id,"activos-fijos",x.Asset,"asientos-activo",1,20,null,null,ct);
+            Assert.Equal(6,asientos.Items.Count);Assert.Equal(6,asientos.Items.Select(i=>i.Id).Distinct().Count());
+            Assert.Contains(asientos.Items,i=>i.Id==x.Asiento);Assert.All(asientos.Items,i=>Assert.Null(i.Importe));
+            Assert.Empty((await historia.ConsultarAsync(a.Id,"activos-fijos",y.Asset,"asientos-activo",1,20,null,null,ct)).Items);
+            Assert.Empty((await new HistorialComercialRepository(bdb).ConsultarAsync(b.Id,"activos-fijos",y.Asset,"eventos-contables-activo",1,20,null,null,ct)).Items);
+            Assert.Equal(doc.Id,Assert.Single((await historia.ConsultarAsync(a.Id,"activos-fijos",x.Asset,"evidencias-activo",1,20,null,null,ct)).Items).ClaveDocumento);
             // El retiro del documento no destruye el vínculo al evento físico.
             var reservadoRetiro=await docs.IniciarRetiroAsync(tenant,doc,Auth,ct);
             Assert.Equal(2,reservadoRetiro.Estado);
@@ -193,6 +203,10 @@ public sealed partial class QaGeo01CatalogoMySqlTests
             Assert.Contains((await repoFisico.HistorialAsync(a.Id,x.Asset,1,20,ct)).Items,h=>h.Id==bajaFisica.Id&&h.DocumentoId==doc.Id);
             Assert.Equal(5,(await sa.HistorialAsync(a.Id,x.Asset,1,20,ct)).TotalCount);
             Assert.Equal(3,(await docs.ObtenerAsync(tenant,x.Asset,doc.Id,ct))!.Estado);
+            var evidenciaRetirada=Assert.Single((await historia.ConsultarAsync(a.Id,"activos-fijos",x.Asset,"evidencias-activo",1,20,null,null,ct)).Items);
+            Assert.Equal("Retirada",evidenciaRetirada.Estado);Assert.Null(evidenciaRetirada.ClaveDocumento);
+            var eventoHistorico=Assert.Single((await historia.ConsultarAsync(a.Id,"activos-fijos",x.Asset,"eventos-activo",1,20,null,null,ct)).Items);
+            Assert.Equal(bajaFisica.Id.ToString(),eventoHistorico.ClaveFila);Assert.Null(eventoHistorico.ClaveDocumento);
 
             await Assert.ThrowsAnyAsync<Exception>(()=>seed.Database.ExecuteSqlRawAsync("UPDATE ActivosFijosContabilidadEventos SET Motivo='alterado' WHERE EmpresaId={0}",a.Id));
             await Assert.ThrowsAnyAsync<Exception>(()=>seed.Database.ExecuteSqlRawAsync("UPDATE ActivosFijos SET ValorAdquisicion=999,Version=Version+1 WHERE Id={0}",x.Asset));

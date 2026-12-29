@@ -9,6 +9,7 @@ import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { datosConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
+import { HistorialComercialButtonComponent } from '../../shared/historial-comercial/historial-comercial-button.component';
 import { RegistroGaleriaComponent } from '../../shared/registro-galeria/registro-galeria.component';
 import { descargarBlobSeguro } from '../../shared/descarga-segura';
 import { ActivoCicloComponent } from './activo-ciclo.component';
@@ -25,7 +26,7 @@ const copia=(a:Activo):ActivoEntrada=>({tipoId:a.tipoId,codigo:a.codigo,nombre:a
   fechaAdquisicion:a.fechaAdquisicion,valorAdquisicion:a.valorAdquisicion,condicion:a.condicion,sucursalId:a.sucursalId,
   almacenId:a.almacenId,ubicacionAlmacenId:a.ubicacionAlmacenId,custodioUsuarioId:a.custodioUsuarioId,garantiaHasta:a.garantiaHasta,
   compraId:a.compraId,referenciaOrigen:a.referenciaOrigen,descripcion:a.descripcion,version:a.version});
-@Component({selector:'app-activos-fijos',standalone:true,imports:[CommonModule,FormsModule,MatButtonModule,MatIconModule,MatTooltipModule,RegistroGaleriaComponent,ActivoCicloComponent,ActivoContableComponent],
+@Component({selector:'app-activos-fijos',standalone:true,imports:[CommonModule,FormsModule,MatButtonModule,MatIconModule,MatTooltipModule,RegistroGaleriaComponent,HistorialComercialButtonComponent,ActivoCicloComponent,ActivoContableComponent],
   templateUrl:'./activos-fijos.component.html',styleUrl:'./activos-fijos.component.scss'})
 export class ActivosFijosComponent implements OnInit {
   private readonly tenant=inject(TenantContextService); private readonly permisos=inject(PermisosRuntimeService);
@@ -152,6 +153,11 @@ export class ActivosFijosComponent implements OnInit {
     try{const r=await firstValueFrom(this.api.anexar(this.empresa,a.id,this.docId,this.nombreDoc(),this.tipoDoc(),this.retencion(),f));if(!this.autorizado('Ver')||this.detalle()?.id!==a.id)return;if(!r.success||r.data.empresaId!==this.empresa||r.data.activoFijoId!==a.id)throw Error();this.archivo.set(null);this.nombreDoc.set('');await this.cargarDocs();await this.notificar(true,'Documento privado registrado.');}
     catch{await this.notificar(false,'Documento no registrado. Puedes reintentar la misma carga.');}finally{this.ocupado.set(false);}
   }
+  readonly descargarDesdeHistorial=(id:string):void=>{
+    const a=this.detalle();const d=this.documentos().find(x=>x.id===id&&x.activoFijoId===a?.id&&x.empresaId===this.empresa&&x.estado===1);
+    if(a&&d&&this.autorizado('Ver'))void this.descargar(d);
+  };
+  readonly puedeDescargarDesdeHistorial=(id:string):boolean=>this.autorizado('Ver')&&this.documentos().some(x=>x.id===id&&x.activoFijoId===this.detalle()?.id&&x.empresaId===this.empresa&&x.estado===1);
   async descargar(d:DocumentoActivo){const a=this.detalle();if(!a||d.estado!==1||this.ocupado()||!this.autorizado('Ver'))return;this.ocupado.set(true);
     try{const b=await firstValueFrom(this.api.descargar(this.empresa,a.id,d.id));if(this.autorizado('Ver')&&this.detalle()?.id===a.id&&!descargarBlobSeguro(b,d.nombre))throw Error();}
     catch{await this.notificar(false,'No se pudo descargar el archivo privado.');}finally{this.ocupado.set(false);}

@@ -3,10 +3,18 @@ import { Injectable, inject } from '@angular/core';
 import { environment } from '../../environments/environment';
 import { ApiResponse } from '../core/models/api-response.model';
 
-export const TIPOS_HISTORIAL = ["sucursales","almacenes","ubicaciones-almacen","proveedores","clientes","productos","variantes","categorias"] as const;
+export const TIPOS_HISTORIAL = ["sucursales","almacenes","ubicaciones-almacen","proveedores","clientes","productos","variantes","categorias","cajas","activos-fijos"] as const;
 export type TipoHistorialComercial = typeof TIPOS_HISTORIAL[number];
 export interface RegistroHistorialComercial { tipo: TipoHistorialComercial; id: number; }
 export const RUTAS_DETALLE_HISTORIAL = {
+  "sesiones-caja": "",
+  "movimientos-caja": "",
+  "eventos-activo": "",
+  "mantenimiento-activo": "",
+  "compra-activo": "compras",
+  "eventos-contables-activo": "",
+  "asientos-activo": "",
+  "evidencias-activo": "",
   "existencias": "",
   "movimientos": "",
   "transferencias": "inventario/transferencias",
@@ -39,6 +47,11 @@ export interface HistorialFuente { codigo: FuenteHistorialComercial; nombre: str
 export interface HistorialCatalogo { fuentes: HistorialFuente[]; puedeDescendientes?: boolean; }
 export interface HistorialFila {
   id: number;
+  claveFila?: string | null;
+  claveDocumento?: string | null;
+  fechaSoloDia?: boolean;
+  identidadOrigen?: string | null;
+  sucursalId?: number | null;
   documentoId?: number | null;
   fecha: string;
   referencia?: string | null;

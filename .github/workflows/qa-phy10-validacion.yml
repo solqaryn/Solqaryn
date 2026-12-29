@@ -1,0 +1,145 @@
+name: QA - PHY10 integración Caja y Activos
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy10-validacion.yml']
+permissions:
+  contents: read
+jobs:
+  backend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilar, verificar modelo sin DDL y regresión general
+        working-directory: backend
+        env:
+          ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_ownership_design_only;User=root;Password=root;'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/phy10"
+          dotnet tool restore
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'Category!=Integration' --logger 'trx;LogFileName=phy10-regresion.trx' --results-directory "$RUNNER_TEMP/phy10"
+          python3 - <<'PY'
+          import os,pathlib,xml.etree.ElementTree as E
+          c=E.parse(pathlib.Path(os.environ['RUNNER_TEMP'],'phy10','phy10-regresion.trx')).find('.//{*}Counters').attrib
+          assert c['total']==c['executed']==c['passed'] and int(c['total'])>=3456 and c['failed']=='0' and c['notExecuted']=='0',c
+          print('QA_PHY10_REGRESION_Y_MODELO=PASS')
+          PY
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-phy10-regresion
+          path: ${{ runner.temp }}/phy10
+          if-no-files-found: warn
+          retention-days: 14
+  frontend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Alcance exacto QA
+        working-directory: .
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+      - run: npm install -g npm@11.19.0
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run build:prod
+      - run: npm run test:unit -- --include='src/app/services/historial-comercial.service.spec.ts'
+  fisico:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: MySQL aislado Caja, ciclo y contabilidad patrimonial
+        working-directory: backend
+        env:
+          QA_PHY01_MYSQL: 'true'
+          QA_PHY06_MYSQL: 'true'
+          QA_PHY07_MYSQL: 'true'
+          ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=root;'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/phy10-fisico"
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaPhy01CajaFisicaMySqlTests|FullyQualifiedName~QaPhy06ActivoCicloMySqlTests|FullyQualifiedName~PHY07_Contrato_Depreciacion_Reversion_Periodo_Aislamiento' --logger 'trx;LogFileName=phy10-fisico.trx' --results-directory "$RUNNER_TEMP/phy10-fisico"
+          python3 - <<'PY'
+          import os,pathlib,xml.etree.ElementTree as E
+          c=E.parse(pathlib.Path(os.environ['RUNNER_TEMP'],'phy10-fisico','phy10-fisico.trx')).find('.//{*}Counters').attrib
+          assert c['total']==c['executed']==c['passed']=='3' and c['failed']=='0' and c['notExecuted']=='0',c
+          print('QA_PHY10_FISICO=PASS')
+          PY
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-phy10-fisico
+          path: ${{ runner.temp }}/phy10-fisico
+          if-no-files-found: warn
+          retention-days: 14

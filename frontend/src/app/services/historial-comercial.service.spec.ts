@@ -14,7 +14,7 @@ describe('HistorialComercialService', () => {
   });
   afterEach(() => http.verify());
 
-  it('consulta las ocho clases por ruta privada y no efectúa escrituras', () => {
+  it('consulta las diez clases por ruta privada y no efectúa escrituras', () => {
     for (const tipo of TIPOS_HISTORIAL) {
       service.catalogo({ tipo, id: 4 }, 7).subscribe();
       const req = http.expectOne(`${environment.apiUrl}/historial-comercial/${tipo}/4/empresas/7`);
@@ -62,5 +62,21 @@ describe('HistorialComercialService', () => {
     req.flush({success:true,data:{pagina:1,tamanoPagina:20,hayMas:false,items:[],alcanceUbicacion:'descendientes',jerarquiaConsultadaUtc:'2026-12-29T00:00:00Z'}});
     expect(()=>service.consultar({tipo:'almacenes',id:4},7,'movimientos',1,'','',20,'actual','descendientes')).toThrow();
     http.expectNone(()=>true);
+  });
+  it('mantiene claves patrimoniales sin pérdida y consultas GET de Caja/Activos', () => {
+    const fuentes = ['eventos-activo','mantenimiento-activo','compra-activo','eventos-contables-activo','asientos-activo','evidencias-activo'] as const;
+    for (const fuente of fuentes) {
+      service.consultar({tipo:'activos-fijos',id:2},7,fuente,2,'2026-12-01','2026-12-29').subscribe(res=>{
+        expect(res.data.items[0].claveFila).toBe('9223372036854775807');
+      });
+      const req=http.expectOne(r=>r.url.endsWith('/historial-comercial/activos-fijos/2/empresas/7/'+fuente));
+      expect(req.request.method).toBe('GET');expect(req.request.params.get('pagina')).toBe('2');
+      req.flush({success:true,data:{pagina:2,tamanoPagina:20,hayMas:false,items:[{id:0,claveFila:'9223372036854775807',fecha:'2026-12-29'}]}});
+    }
+    for(const fuente of ['sesiones-caja','movimientos-caja'] as const){
+      service.consultar({tipo:'cajas',id:2},7,fuente,1,'','').subscribe();
+      const req=http.expectOne(r=>r.url.endsWith('/historial-comercial/cajas/2/empresas/7/'+fuente));
+      expect(req.request.method).toBe('GET');req.flush({success:true,data:{pagina:1,tamanoPagina:20,hayMas:false,items:[]}});
+    }
   });
 });

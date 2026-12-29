@@ -151,6 +151,32 @@ public sealed class QaPhy06ActivoCicloMySqlTests
             await Assert.ThrowsAsync<BusinessRuleException>(()=>ar.EstadoAsync(a.Empresa,ra.Id,true,baja.VersionResultado,Auth,AA,ct));
             var hist=await ar.HistorialAsync(a.Empresa,ra.Id,1,20,ct);Assert.Equal(10,hist.TotalCount);Assert.Equal(10,hist.Items[0].Tipo);
             Assert.Empty((await br.HistorialAsync(b.Empresa,rb.Id,1,20,ct)).Items);
+            var historia=new HistorialComercialRepository(adb);
+            Assert.True(await historia.ExisteAsync(a.Empresa,"activos-fijos",ra.Id,ct));Assert.False(await historia.ExisteAsync(a.Empresa,"activos-fijos",rb.Id,ct));
+            var todos=await historia.ConsultarAsync(a.Empresa,"activos-fijos",ra.Id,"eventos-activo",1,20,null,null,ct);
+            Assert.Equal(10,todos.Items.Count);Assert.Equal(baja.Id.ToString(),todos.Items[0].ClaveFila);
+            Assert.All(todos.Items,x=>Assert.True(x.FechaSoloDia));
+            Assert.Equal(10,todos.Items.Select(x=>x.ClaveFila).Distinct().Count());
+            var mantenimientoHist=await historia.ConsultarAsync(a.Empresa,"activos-fijos",ra.Id,"mantenimiento-activo",1,20,null,null,ct);
+            Assert.Equal(5,mantenimientoHist.Items.Count);Assert.Equal(12.34m,Assert.Single(mantenimientoHist.Items.Where(x=>x.Estado=="Cierre de reparación")).Importe);
+            Assert.Equal(doc.Id,Assert.Single(todos.Items.Where(x=>x.ClaveFila==baja.Id.ToString())).ClaveDocumento);
+            var evidencia=Assert.Single((await historia.ConsultarAsync(a.Empresa,"activos-fijos",ra.Id,"evidencias-activo",1,20,null,null,ct)).Items);
+            Assert.Equal(doc.Id,evidencia.ClaveDocumento);Assert.Equal("Disponible",evidencia.Estado);
+            Assert.True((await historia.ConsultarAsync(a.Empresa,"activos-fijos",ra.Id,"eventos-activo",1,1,null,null,ct)).HayMas);
+            Assert.Empty((await historia.ConsultarAsync(a.Empresa,"activos-fijos",ra.Id,"eventos-activo",1,20,hoy.AddDays(1),null,ct)).Items);
+            foreach(var f in HistorialComercialCatalogo.Fuentes("activos-fijos"))
+            {
+                Assert.Empty((await historia.ConsultarAsync(a.Empresa,"activos-fijos",rb.Id,f.Codigo,1,20,null,null,ct)).Items);
+                Assert.Empty((await new HistorialComercialRepository(bdb).ConsultarAsync(b.Empresa,"activos-fijos",rb.Id,f.Codigo,1,20,null,null,ct)).Items);
+            }
+            await Assert.ThrowsAsync<ForbiddenAccessException>(()=>historia.ExisteAsync(b.Empresa,"activos-fijos",rb.Id,ct));
+            // Registro histórico sintético, exclusivamente en la base descartable: no ejecutar compra ni pagos.
+            var proveedor=new Proveedor{Nombre="QA origen patrimonio"};adb.Add(proveedor);await adb.SaveChangesAsync(ct);
+            var compra=new Compra{NumeroCompra="PHY10-ORIGEN",ProveedorId=proveedor.Id,ProveedorNombre=proveedor.Nombre,Fecha=fecha.ToDateTime(TimeOnly.MinValue),Estado=EstadoDocumento.Confirmada,ConfirmadoPorUsuarioId=a.Usuario,ConfirmadoPorNombreUsuario="QA",FechaConfirmacion=DateTime.UtcNow};
+            adb.Add(compra);await adb.SaveChangesAsync(ct);
+            var vinculado=await ar.GuardarAsync(a.Empresa,null,entrada with{Codigo="AF-QA-ORIGEN",Serie="SERIE-QA-ORIGEN",Placa="PLACA-QA",CompraId=compra.Id,ReferenciaOrigen=null},Auth,AA,ct);
+            var origenCompra=Assert.Single((await historia.ConsultarAsync(a.Empresa,"activos-fijos",vinculado.Id,"compra-activo",1,20,null,null,ct)).Items);
+            Assert.Equal(compra.Id,origenCompra.DocumentoId);Assert.Equal("PHY10-ORIGEN",origenCompra.Referencia);Assert.Null(origenCompra.Importe);
             await using var verificar=new AppDbContext(opt);
             Assert.Equal(0,await verificar.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM MovimientosInventario").SingleAsync());
             Assert.Equal(0,await verificar.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM AsientosContables").SingleAsync());

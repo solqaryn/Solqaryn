@@ -4,6 +4,8 @@ using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Domain.Entities;
+using Solqaryn.Domain.Entities.Cajas;
+using Solqaryn.Domain.Enums.Cajas;
 using Solqaryn.Domain.Enums;
 using Solqaryn.Infrastructure.Persistence;
 
@@ -46,6 +48,8 @@ public sealed class HistorialComercialRepository(AppDbContext db) : IHistorialCo
             "variantes" => Propios<ProductoVariante>(empresaId).AnyAsync(v => v.Id == id && !v.Eliminado &&
                 productos.Any(p => p.Id == v.ProductoId && !p.Eliminado), ct),
             "categorias" => Propios<Categoria>(empresaId).AnyAsync(c => c.Id == id && !c.Eliminada, ct),
+            "cajas" => Propios<Caja>(empresaId).AnyAsync(c => c.Id == id, ct),
+            "activos-fijos" => new HistorialComercialPatrimonio(db).ExisteAsync(empresaId, id, ct),
             _ => Task.FromResult(false)
         };
     }
@@ -108,6 +112,11 @@ public sealed class HistorialComercialRepository(AppDbContext db) : IHistorialCo
             pagina is < 1 or > 10000 || tamanoPagina is < 1 or > 100 ||
             hasta == DateOnly.MaxValue || (desde.HasValue && hasta.HasValue && desde.Value > hasta.Value))
             throw new BusinessRuleException("Consulta de historial no válida.");
+
+        if (tipo == "activos-fijos")
+            return await new HistorialComercialPatrimonio(db).ConsultarAsync(empresaId, id, fuente, pagina, tamanoPagina, desde, hasta, ct);
+        if (tipo == "cajas")
+            return await ConsultarCajaAsync(empresaId, id, fuente, pagina, tamanoPagina, desde, hasta, ct);
 
         var esFisico = tipo is "sucursales" or "almacenes" or "ubicaciones-almacen";
         var esUbicacion = tipo == "ubicaciones-almacen";
@@ -319,5 +328,41 @@ public sealed class HistorialComercialRepository(AppDbContext db) : IHistorialCo
         if (hayMas) items.RemoveAt(items.Count - 1);
         if (lectura is not null) await lectura.CommitAsync(ct);
         return new HistorialComercialPagina(pagina, tamanoPagina, hayMas, items, modoCategoria, alcanceUbicacion, jerarquiaConsultadaUtc);
+    }
+
+    private async Task<HistorialComercialPagina> ConsultarCajaAsync(int empresaId, int id, string fuente,
+        int pagina, int tamano, DateOnly? desde, DateOnly? hasta, CancellationToken ct)
+    {
+        var cajas = Propios<Caja>(empresaId).Where(c => c.Id == id);
+        var sesiones = db.Set<CajaSesion>().AsNoTracking()
+            .Where(s => cajas.Any(c => c.Id == s.CajaId));
+        IQueryable<HistorialComercialFila> filas = fuente switch
+        {
+            "sesiones-caja" => sesiones.Select(s => new HistorialComercialFila
+            {
+                Id = s.Id, Fecha = s.FechaApertura, IdentidadOrigen = s.CodigoCajaApertura,
+                SucursalId = s.SucursalAperturaId,
+                Estado = s.Estado == EstadoCajaSesion.Apertura ? "Apertura" : s.Estado == EstadoCajaSesion.Operaciones ? "Operaciones" :
+                    s.Estado == EstadoCajaSesion.Arqueo ? "Arqueo" : s.Estado == EstadoCajaSesion.Cerrada ? "Cerrada" : "Estado no reconocido",
+                AlmacenId = s.AlmacenAperturaId, UbicacionId = s.UbicacionAperturaId, Importe = s.FondoInicial
+            }),
+            "movimientos-caja" => db.Set<CajaMovimiento>().AsNoTracking().Where(m => sesiones.Any(s => s.Id == m.CajaSesionId))
+                .Select(m => new HistorialComercialFila
+                {
+                    Id = m.Id, Fecha = m.FechaOperacion, DocumentoId = m.CajaSesionId,
+                    Estado = m.Tipo == TipoMovimientoCaja.Ingreso ? "Ingreso" : m.Tipo == TipoMovimientoCaja.Retiro ? "Retiro" :
+                        m.Tipo == TipoMovimientoCaja.DepositoBanco ? "Depósito bancario" : m.Tipo == TipoMovimientoCaja.DiferenciaSobrante ? "Diferencia sobrante" :
+                        m.Tipo == TipoMovimientoCaja.DiferenciaFaltante ? "Diferencia faltante" : "Estado no reconocido",
+                    Importe = m.Monto
+                }),
+            _ => throw new BusinessRuleException("Fuente de caja no permitida.")
+        };
+        if (desde is { } inicio) { var fecha = inicio.ToDateTime(TimeOnly.MinValue); filas = filas.Where(x => x.Fecha >= fecha); }
+        if (hasta is { } fin) { var fecha = fin.AddDays(1).ToDateTime(TimeOnly.MinValue); filas = filas.Where(x => x.Fecha < fecha); }
+        var items = await filas.OrderByDescending(x => x.Fecha).ThenByDescending(x => x.Id)
+            .Skip((pagina - 1) * tamano).Take(tamano + 1).ToListAsync(ct);
+        var mas = items.Count > tamano;
+        if (mas) items.RemoveAt(items.Count - 1);
+        return new HistorialComercialPagina(pagina, tamano, mas, items);
     }
 }
