@@ -1,0 +1,20 @@
+{
+  "fecha_hn": "2026-12-29",
+  "estado": "Diferido autorizado",
+  "certificado": false,
+  "scope": {"repositorio":"solqaryn/Solqaryn","rama":"qa","runtime":"cd1d33a42f837ac87b6b99d496f880c636ef91d5","base_qa_head":"dbf6cdf90de066bd16e86774cb7f59f44a6d0296","compras":0,"envios":0,"pagos":0,"emisiones_fiscales":0,"cambios_otros_entornos":0},
+  "evidencia_previa": {"base02_job":159151178008,"base02_run":51498523699,"auth04_job":160789965152,"auth04_run":52003794169,"auth04_graph_aceptacion_http":202,"auth04_recepcion_real_controlada":true,"auth04_reset_integrado":false,"auth05_recepcion_real":false,"auth06_recepcion_real":false,"auth10_diferido":true,"phy12_gate":52606318353},
+  "lectura_qa_real": {"admin_canales":0,"empresa_canales":0,"empresa_boton_enabled_sin_canal":true,"empresa_select_required_empty":true,"no_identidad_ingresada":true,"no_submit":true,"hostinger_qa_identity":true,"mysql_tablas":207,"mysql_migraciones":160,"mysql_triggers":179,"worker_recuperacion_activo_observado":false,"render_env_nombres_smtp":true,"render_env_valores_leidos":false,"render_grupos_vinculados_inspeccionados":false,"program_blob":"1fd8cd39de583f0907db0b280e9cea8117f99576"},
+  "canales":[
+    {"id":"correo-recuperacion","pais":"HN y localidades habilitadas por tenant","proveedor":"Microsoft Graph delegado","costo_prueba_previa":0,"acceso_integral":false,"condicion":"Identidad de envio QA, worker privado, enlace y reset real de un uso","siguiente":"AUTH-10"},
+    {"id":"whatsapp-recuperacion","pais":"HN y destinos autorizados","proveedor":"Meta WABA oficial","costo_acreditado":null,"acceso_integral":false,"condicion":"WABA/plantilla/TTL y destino propio; error 131031 pendiente, evidencia de entrega","siguiente":"AUTH-05/AUTH-10"},
+    {"id":"sms-recuperacion","pais":"HN +504 y destinos autorizados","proveedor":"Twilio Verify CustomCode candidato","costo_acreditado":null,"acceso_integral":false,"condicion":"Servicio y número verificado, CustomCode y vigencia/costo compatibles; OTP real","siguiente":"AUTH-06/AUTH-10"},
+    {"id":"correo-comercial","pais":"Por tenant autorizado","proveedor":"SMTP existente o adaptador HTTPS independiente del de seguridad","costo_acreditado":null,"acceso_integral":false,"condicion":"Remitente y destino propio autorizados, entrega y anexo sintético; sin relay ni envío real","siguiente":"INT-03"},
+    {"id":"whatsapp-comercial","pais":"Por tenant autorizado","proveedor":"Meta WABA oficial","costo_acreditado":null,"acceso_integral":false,"condicion":"Plantilla comercial, consentimiento y evidencia de entrega; wa.me no prueba API","siguiente":"INT-03"},
+    {"id":"fiscal-externo","pais":"HN y GT como perfiles sintéticos; otros sólo si se habilitan","proveedor":"SAR / certificador FEL acreditado por SAT","costo_acreditado":null,"acceso_integral":false,"condicion":"Régimen/país, sandbox homologado, autorización/identidad fiscal, pruebas emisión/rechazo/anulación","siguiente":"INT-02"},
+    {"id":"envios-externos","pais":"HN y rutas internacionales acreditadas","proveedor":"DHL MyDHL API candidato","costo_acreditado":null,"acceso_integral":false,"condicion":"Credencial de UAT y cobertura tarifaria; cotización/tracking sin despacho","siguiente":"INT-04"},
+    {"id":"banca-externa","pais":"HN y países habilitados","proveedor":"BAC APIs de Tesorería candidato","costo_acreditado":null,"acceso_integral":false,"condicion":"Habilitación API Center y sandbox lectura solamente, sin cuenta real ni movimiento","siguiente":"INT-05"},
+    {"id":"tarjeta-sandbox","pais":"HN, USD de cobro y monedas locales de origen preservadas","proveedor":"Pagadito Sandbox candidato prioritario","costo_publicado_sandbox":0,"acceso_integral":false,"condicion":"Cuenta de prueba propia, credenciales de sandbox, tarjeta ficticia oficial, sin banco ni tarjeta real; elegibilidad comercial separada","siguiente":"FUT-01"}
+  ],
+  "disposicion":"Inventario completo documental; acceso real de proveedores no acreditado. Orden vigente del propietario de diferir dependencias manuales/externas sin compras; no marcar certificado, continuar INT-02."
+}

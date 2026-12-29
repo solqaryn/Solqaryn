@@ -1,3 +1,7 @@
+## 2026-12-29 HN — QA INT-01 inventario, sin activación
+
+- [Acta INT01](docs/evidencias/QA_INT_01_ACTA_DIFERIDO_2026-12-29.md) y [registro](docs/evidencias/QA_INT_01_INVENTARIO_2026-12-29.json): nueve funciones/canales, alcance, identidad/consentimiento, proveedor, costo, sandbox y condición pendiente. Graph AUTH-04 preservado, canales efectivos ausentes, Meta 131031 y SMS sin acreditación; emisión fiscal, envío y banca externa sin acceso; Pagadito candidato sandbox gratuito, sólo FUT-01. No activación, compras, envío ni cambios de aplicación/otros entornos. Diferido autorizado por orden vigente, no certificado; matriz 61/83 tras gate, cuatro diferidos. Siguiente INT-02.
+
 ## 2026-12-29 HN — QA PHY-12 certificación integrada
 
 - [Acta PHY12](docs/evidencias/QA_PHY_12_ACTA_CIERRE_2026-12-29.md): 127 pares conciliados (110 nuevos en MySQL descartable, 220 positivos/220 negativos), recepción 2/1 con FIFO y tres series, cotizaciones borrador A/B, Caja, activos y contabilidad, 62 observaciones LIVE (51 distintas), 24 negativas, 22 capturas en 16 anchos. API/DB/Chromium en revisión exacta cd1d33a; cuentas, roles, medios, secreto e indicador temporal retirados, historial preservado. Sin cambios de aplicación ni otros entornos. Matriz V88 61/83 sólo tras gate exacto y readback. Siguiente INT-01.

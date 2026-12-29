@@ -1,0 +1,54 @@
+name: QA - INT01 inventario y diferimiento sin activación
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-int01-diferido.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inventario:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verificar alcance y equivalencia
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = dbf6cdf90de066bd16e86774cb7f59f44a6d0296
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code dbf6cdf90de066bd16e86774cb7f59f44a6d0296 HEAD -- backend frontend
+          git diff --exit-code cd1d33a42f837ac87b6b99d496f880c636ef91d5 HEAD -- backend/src backend/ops frontend
+          test "$(git hash-object backend/src/API/Program.cs)" = 1fd8cd39de583f0907db0b280e9cea8117f99576
+          diff -u <(printf '%s\n' .github/workflows/qa-int01-diferido.yml docs/evidencias/QA_INT_01_ACTA_DIFERIDO_2026-12-29.md docs/evidencias/QA_INT_01_INVENTARIO_2026-12-29.json docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md ARCHITECTURE.md PROJECT_CONTEXT.md PROJECT_INDEX.md CHANGELOG_AI.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+      - name: Conciliar evidencia existente y condiciones no acreditadas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162784841362 | jq -e '.run_id==52606318353 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/159151178008 | jq -e '.run_id==51498523699 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/160789965152 | jq -e '.run_id==52003794169 and .conclusion=="success"' >/dev/null
+          test "$(git hash-object docs/evidencias/QA_AUTH_04_ACTA_CIERRE_2026-12-26.md)" = 3231407ad46ac8802b5f13bd7a556f7eb8d83eaa
+          test "$(git hash-object docs/evidencias/QA_AUTH_10_ACTA_DIFERIDO_2026-12-27.md)" = ea6ff2135c6595c6074636800106737866666329
+          python3 - <<'PY'
+          import json,pathlib
+          d=json.loads(pathlib.Path('docs/evidencias/QA_INT_01_INVENTARIO_2026-12-29.json').read_text())
+          assert d['estado']=='Diferido autorizado' and not d['certificado']
+          scope=d['scope'];assert scope['rama']=='qa' and scope['runtime']=='cd1d33a42f837ac87b6b99d496f880c636ef91d5'
+          assert all(scope[k]==0 for k in ['compras','envios','pagos','emisiones_fiscales','cambios_otros_entornos'])
+          p=d['evidencia_previa'];assert p['auth04_graph_aceptacion_http']==202 and p['auth04_recepcion_real_controlada'] and not p['auth04_reset_integrado'] and not p['auth05_recepcion_real'] and not p['auth06_recepcion_real'] and p['auth10_diferido']
+          q=d['lectura_qa_real'];assert q['admin_canales']==q['empresa_canales']==0 and q['no_identidad_ingresada'] and q['no_submit'] and not q['worker_recuperacion_activo_observado'] and not q['render_env_valores_leidos']
+          assert q['empresa_boton_enabled_sin_canal'] and q['empresa_select_required_empty']
+          canales={x['id']:x for x in d['canales']}
+          assert set(canales)=={'correo-recuperacion','whatsapp-recuperacion','sms-recuperacion','correo-comercial','whatsapp-comercial','fiscal-externo','envios-externos','banca-externa','tarjeta-sandbox'}
+          assert all(not x['acceso_integral'] and x['pais'] and x['proveedor'] and x['condicion'] and x['siguiente'] for x in canales.values())
+          assert canales['tarjeta-sandbox']['siguiente']=='FUT-01' and canales['tarjeta-sandbox']['costo_publicado_sandbox']==0
+          print('QA_INT01_INVENTARIO_DIFERIDO=PASS no_certificado=YES no_activacion=YES')
+          PY
+          grep -F 'INT-01' docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md >/dev/null
