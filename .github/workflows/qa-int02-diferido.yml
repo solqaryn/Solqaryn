@@ -1,0 +1,55 @@
+name: QA - INT02 contrato fiscal y diferimiento sin emisión
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-int02-diferido.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fiscal:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance QA y separación de factura interna
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 3e6a076347059b73d0343966b8587f55a87f8bbb
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- backend frontend
+          git diff --exit-code cd1d33a42f837ac87b6b99d496f880c636ef91d5 HEAD -- backend/src backend/ops frontend
+          diff -u <(printf '%s\n' .github/workflows/qa-int02-diferido.yml docs/evidencias/QA_INT_02_ACTA_DIFERIDO_2026-12-29.md docs/evidencias/QA_INT_02_AUDITORIA_2026-12-29.json docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md ARCHITECTURE.md PROJECT_CONTEXT.md PROJECT_INDEX.md CHANGELOG_AI.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git hash-object backend/src/Infrastructure/Services/FiscalInternoService.cs)" = ec79a7e647651b7a4b901283c2c9f4ece35a4d0f
+          test "$(git hash-object backend/src/Domain/Entities/Factura.cs)" = 5718308aad7e3c56d048d0631f73e20b97c389d0
+          test "$(git hash-object backend/src/Application/Services/FacturaService.cs)" = 674df708cba58a2059d32f2c2ede5bc55abd330a
+          test "$(git hash-object backend/src/API/Controllers/FacturasController.cs)" = 9a6f41558530474d3867adb22bb7de69167f95a2
+      - name: Conciliar evidencia anterior y límites por país
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162792795282 | jq -e '.run_id==52608637933 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/51928352994 | jq -e '.conclusion=="success"' >/dev/null
+          test "$(git hash-object docs/evidencias/QA_GEO_09_ACTA_CIERRE_2026-12-26.md)" = a7c55bd22d0a0cca5020f2f1e291a1e7a0119b4f
+          python3 - <<'PY'
+          import json,pathlib
+          a=json.loads(pathlib.Path('docs/evidencias/QA_INT_02_AUDITORIA_2026-12-29.json').read_text())
+          assert a['estado']=='Diferido autorizado' and not a['certificado']
+          s=a['scope'];assert s['rama']=='qa' and s['runtime']=='cd1d33a42f837ac87b6b99d496f880c636ef91d5'
+          assert all(s[k]==0 for k in ['emitidos_externos','solicitudes_reales','compras','cambios_otros_entornos'])
+          d=a['qa_db'];assert d['identidad_verificada'] and d['solo_lectura'] and d['tablas']==207 and d['migraciones']==160 and d['triggers']==179
+          assert d['configuraciones_vigentes_empresas_activas']==0
+          assert [(p['id'],p['perfiles_historicos'],p['vigentes']) for p in d['pais_catalogo']]==[(1,3,0),(2,0,0),(3,3,0)]
+          assert {x['pais'] for x in a['paises']}=={'HN','GT','SV'} and all(not x['sandbox_acreditado'] and not x['firma_acreditada'] and not x['proveedor_acreditado'] and x['condicion'] for x in a['paises'])
+          c=a['diseño'];assert not c['implementado'] and not c['pruebas_sandbox_reales']
+          assert all(c[k] for k in ['estado_erp_separado','operacion_idempotente','worker_y_cas','sin_reenvio_incierto','anulacion_separada','credenciales_por_tenant_y_pais','auditoria_y_r2_privado'])
+          assert a['continuidad']['certificados']==61 and a['continuidad']['siguiente']=='INT-03'
+          print('QA_INT02_CONTRATO_DIFERIDO=PASS no_certificado=YES no_emision=YES')
+          PY
+          grep -F 'INT-02' docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md >/dev/null

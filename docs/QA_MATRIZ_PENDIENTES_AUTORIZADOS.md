@@ -28,3 +28,9 @@ Cada nuevo pendiente debe anotar fecha, punto, motivo, evidencia y condición de
 | INT-04 logística | MyDHL API candidato UAT de cotización/tracking, aún sin credenciales/costo probado. | Sandbox autorizado, cotización/estado y aislamiento, conservar tarificación interna; cero despacho real. |
 | INT-05 banca externa | BAC API Tesorería requiere habilitación/documentación; no acceso sandbox ni cuenta autorizada para lectura externa. | Sólo lectura/sandbox o extracto sintético, idempotencia y conciliación, sin cuentas reales, pagos ni transferencias. |
 | FUT-01 tarjetas sandbox | Pagadito Sandbox oficial gratuito sin vincular tarjeta real, WSPG USD, candidato para HN. PayPal Expanded Checkout no acreditado para vendedor HN. No se creó cuenta. | En su orden, aprobar credenciales sandbox y tarjetas ficticias oficiales, webhook autenticado, consulta server-to-server, conversión explícita, reembolso/reversa a acreditar; sin cargo real ni banco asociado. |
+
+## 29-12-2026 HN — INT-02 contrato fiscal externo
+
+| Punto | Pendiente acreditado | Acción o evidencia de cierre |
+|---|---|---|
+| INT-02 emisión fiscal externa | Lectura QA de catálogo HN/GT/SV activo, cero perfiles vigentes publicados o asignados a empresas activas. Serie interna GEO09 no es identificador externo. HN SAR 739-2026 arts. 54/54-A/57/58, país y contribuyente; GT FEL exige emisor/certificador; SV DTE exige identidad/firma de pruebas y sello. Sin credenciales, sandbox real ni homologación. [Acta](evidencias/QA_INT_02_ACTA_DIFERIDO_2026-12-29.md). | Acreditar modalidad del contribuyente y proveedor por jurisdicción, especificación oficial vigente y firmas/sandbox dedicados sin costo no autorizado. Implementar contrato separado de estado interno, idempotencia, consulta ante incertidumbre, custodia/identidad de firma, cancelación y conciliación con ERP; prueba en dos empresas sin emisión real ni PII. |

@@ -1,3 +1,7 @@
+## QA INT-02 — emisión externa no acreditada
+
+- [Acta INT02](docs/evidencias/QA_INT_02_ACTA_DIFERIDO_2026-12-29.md) y [auditoría](docs/evidencias/QA_INT_02_AUDITORIA_2026-12-29.json): catálogo HN/GT/SV activo, cero perfiles fiscales vigentes publicados/asignados en QA; contrato interno exacto GEO09 no equivale a emisión externa. Diseño separa factura/estado fiscal, identidad, idempotencia/outbox, consulta y anulación, firma por contribuyente/tenant, privacidad y conciliación. Sin sandbox, credencial, proveedor ni homologación acreditados, no se implementa o certifica emisión externa. Cero emisión, compra o cambios de aplicación/otros entornos. Diferido autorizado, matriz 61/83 y cinco diferidos sólo tras gate; siguiente INT-03.
+
 ## QA INT-01 — inventario y diferimiento autorizado
 
 - [Acta INT01](docs/evidencias/QA_INT_01_ACTA_DIFERIDO_2026-12-29.md) y [registro](docs/evidencias/QA_INT_01_INVENTARIO_2026-12-29.json): nueve funciones/canales, alcance, identidad/consentimiento, proveedor, costo, sandbox y condición pendiente. Graph AUTH-04 preservado, canales efectivos ausentes, Meta 131031 y SMS sin acreditación; emisión fiscal, envío y banca externa sin acceso; Pagadito candidato sandbox gratuito, sólo FUT-01. No activación, compras, envío ni cambios de aplicación/otros entornos. Diferido autorizado por orden vigente, no certificado; matriz 61/83 tras gate, cuatro diferidos. Siguiente INT-02.

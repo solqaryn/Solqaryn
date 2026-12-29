@@ -1,0 +1,11 @@
+{
+ "fecha_hn":"2026-12-29",
+ "estado":"Diferido autorizado",
+ "certificado":false,
+ "scope":{"repo":"solqaryn/Solqaryn","rama":"qa","head_base":"3e6a076347059b73d0343966b8587f55a87f8bbb","runtime":"cd1d33a42f837ac87b6b99d496f880c636ef91d5","emitidos_externos":0,"solicitudes_reales":0,"compras":0,"cambios_otros_entornos":0},
+ "qa_db":{"identidad_verificada":true,"tablas":207,"migraciones":160,"triggers":179,"pais_catalogo":[{"id":1,"nombre":"Honduras","activo":true,"perfiles_historicos":3,"vigentes":0},{"id":2,"nombre":"Guatemala","activo":true,"perfiles_historicos":0,"vigentes":0},{"id":3,"nombre":"El Salvador","activo":true,"perfiles_historicos":3,"vigentes":0}],"configuraciones_vigentes_empresas_activas":0,"solo_lectura":true},
+ "source":{"fiscal_interno":"ec79a7e647651b7a4b901283c2c9f4ece35a4d0f","factura":"5718308aad7e3c56d048d0631f73e20b97c389d0","factura_service":"674df708cba58a2059d32f2c2ede5bc55abd330a","facturas_controller":"9a6f41558530474d3867adb22bb7de69167f95a2","geo09_acta":"a7c55bd22d0a0cca5020f2f1e291a1e7a0119b4f"},
+ "paises":[{"pais":"HN","autoridad":"SAR","sandbox_acreditado":false,"firma_acreditada":false,"proveedor_acreditado":false,"condicion":"Protocolo/piloto, autorización y firma del contribuyente, prestador acreditado si corresponde, CAEE y respuesta SAR"},{"pais":"GT","autoridad":"SAT FEL","sandbox_acreditado":false,"firma_acreditada":false,"proveedor_acreditado":false,"condicion":"Emisor y certificador habilitados, contrato y credencial de pruebas, UUID y aceptación SAT"},{"pais":"SV","autoridad":"MH DGII","sandbox_acreditado":false,"firma_acreditada":false,"proveedor_acreditado":false,"condicion":"Versión oficial actual, identidad/solicitud, autorización/firma de pruebas y sello de recepción"}],
+ "diseño":{"estado_erp_separado":true,"operacion_idempotente":true,"worker_y_cas":true,"sin_reenvio_incierto":true,"anulacion_separada":true,"credenciales_por_tenant_y_pais":true,"auditoria_y_r2_privado":true,"implementado":false,"pruebas_sandbox_reales":false},
+ "continuidad":{"prev_gate":52608637933,"certificados":61,"diferidos_tras_gate":5,"pendientes_activos_tras_gate":17,"siguiente":"INT-03"}
+}
