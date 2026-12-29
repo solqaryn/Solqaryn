@@ -1,6 +1,10 @@
-## QA PHY-05 — registro patrimonial (candidato)
+## QA PHY-06 — ciclo de vida y mantenimiento (candidato)
 
-[ADR](docs/adr/QA_PHY05_REGISTRO_PATRIMONIAL.md). Nueva frontera patrimonial independiente de inventario y contabilidad: catálogo tenant dinámico, identidad y documento de adquisición, ubicación/custodia verificados, concurrencia y auditoría. API/RBAC propio, Angular lazy y R2 privado reutilizado con respaldo tenant; sin altas de stock, movimientos, pagos ni depreciación. DDL aditiva pendiente de validación y ensayo; runtime y producción no modificados. MAPA_ARQUITECTURA: ACTUALIZADO.
+[ADR](docs/adr/QA_PHY06_CICLO_PATRIMONIAL.md). Ledger append-only por empresa/activo y proyección lazy, idempotencia de contenido y actor, versiones y bloqueo de empresa, evento/ficha/auditoría atómicos. Evidencia privada del titular; costo declarado sin asiento, compra, pago o stock. Permisos explícitos, API y UI dentro de frontera patrimonial. No producción.
+
+## QA PHY-05 — registro patrimonial (certificado)
+
+[ADR](docs/adr/QA_PHY05_REGISTRO_PATRIMONIAL.md). Nueva frontera patrimonial independiente de inventario y contabilidad: catálogo tenant dinámico, identidad y documento de adquisición, ubicación/custodia verificados, concurrencia y auditoría. API/RBAC propio, Angular lazy y R2 privado reutilizado con respaldo tenant; sin altas de stock, movimientos, pagos ni depreciación. DDL ensayada y aplicada en QA, LIVE Render/Vercel certificado; producción no modificada. MAPA_ARQUITECTURA: ACTUALIZADO.
 
 ## QA — PHY-04 expediente privado de unidad serializada (candidato)
 

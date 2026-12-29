@@ -1,3 +1,6 @@
+## 2026-12-29 — QA PHY06 candidato
+- PHY05 certificado 54/83 (gate 52516648286, matriz V81). Inicio ordenado PHY06: historial patrimonial inmutable, estados de mantenimiento, lecturas y garantía, responsable/evidencia, alerta interna, aislamiento, RBAC explícito, respaldo. No operaciones comerciales/contables ni producción. CI y esquema por validar.
+
 ## 2026-12-29 HN — PHY-05 registro patrimonial independiente (candidato QA)
 
 Matriz 53/83; PHY04 certificado por gate 52461661329. Activos fijos y tipos dinámicos tenant, permisos de catálogo sin grants automáticos, identidad, procedencia, custodia, R2 privado y respaldo. UI lazy Patrimonio. DDL aditiva; CI, ensayo restaurado, LIVE y cierre pendientes. No se duplicó inventario, no se contabilizó ni tocó otros entornos. MAPA_ARQUITECTURA: ACTUALIZADO. [ADR](docs/adr/QA_PHY05_REGISTRO_PATRIMONIAL.md).

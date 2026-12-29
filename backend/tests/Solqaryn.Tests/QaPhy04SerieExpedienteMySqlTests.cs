@@ -151,7 +151,7 @@ public sealed class QaPhy04SerieExpedienteMySqlTests
                 await Assert.ThrowsAsync<MySqlException>(()=>verify.Database.ExecuteSqlInterpolatedAsync($"UPDATE SeriesExpedienteEvidencias SET FechaRegistroUtc=UTC_TIMESTAMP(6) WHERE EmpresaId={a.Empresa} AND Id={u.Id}"));
                 await Assert.ThrowsAsync<MySqlException>(()=>verify.Database.ExecuteSqlInterpolatedAsync($"UPDATE SeriesExpedienteEvidencias SET SerieId={a.SerieHermana!.Value} WHERE EmpresaId={a.Empresa} AND Id={u.Id}"));
                 await Assert.ThrowsAsync<MySqlException>(()=>verify.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM SeriesExpedienteEvidencias WHERE EmpresaId={a.Empresa} AND Id={inmediata.Id}"));
-                var contrato=TenantBackupContract.Cargar();Assert.Equal(203,contrato.Tablas);
+                var contrato=TenantBackupContract.Cargar();Assert.Equal(205,contrato.Tablas);
                 var consulta=Assert.Single(contrato.Preparar(contrato.EsquemaEsperado(),contrato.MigracionBase).Where(x=>x.Tabla=="SeriesExpedienteEvidencias"));
                 Assert.Equal("expediente-serie",consulta.Adjuntos);Assert.DoesNotContain("ResponsableUsuarioId",consulta.Columnas);Assert.Contains("t.EmpresaId=@empresa",consulta.Sql);
             }

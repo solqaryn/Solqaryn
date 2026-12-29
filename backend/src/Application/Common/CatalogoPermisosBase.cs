@@ -158,7 +158,7 @@ public static class CatalogoPermisosBase
             AccionPermiso.Desactivar, AccionPermiso.Actualizar, AccionPermiso.Cerrar, AccionPermiso.Anular
         }),
         (ModuloSistema.VitrinaComercial, new[] { AccionPermiso.Ver, AccionPermiso.Crear, AccionPermiso.Editar, AccionPermiso.Activar, AccionPermiso.Desactivar }),
-        (ModuloSistema.ActivosFijos, new[] { AccionPermiso.Ver, AccionPermiso.Crear, AccionPermiso.Editar, AccionPermiso.Activar, AccionPermiso.Desactivar }),
+        (ModuloSistema.ActivosFijos, new[] { AccionPermiso.Ver, AccionPermiso.Crear, AccionPermiso.Editar, AccionPermiso.Activar, AccionPermiso.Desactivar, AccionPermiso.ConsultarHistorial, AccionPermiso.CambiarEstado, AccionPermiso.Confirmar }),
         (ModuloSistema.Auditoria, new[] { AccionPermiso.Ver, AccionPermiso.Exportar }),
         (ModuloSistema.ReportesAdministrativos, new[] { AccionPermiso.Ver, AccionPermiso.Exportar, AccionPermiso.Imprimir }),
         (ModuloSistema.Configuracion, new[]

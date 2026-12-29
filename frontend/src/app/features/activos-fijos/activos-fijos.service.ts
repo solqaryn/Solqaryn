@@ -12,7 +12,7 @@ export interface Activo {
   fechaAdquisicion:string; valorAdquisicion:number; moneda:string; condicion:number; sucursalId:number; sucursal:string;
   almacenId:number|null; almacen:string|null; ubicacionAlmacenId:number|null; ubicacion:string|null;
   custodioUsuarioId:number; custodio:string; garantiaHasta:string|null; compraId:number|null; compraReferencia:string|null;
-  referenciaOrigen:string|null; descripcion:string|null; activo:boolean; version:number; empresaId:number;
+  referenciaOrigen:string|null; descripcion:string|null; activo:boolean; version:number; empresaId:number; estadoCiclo?:number; tieneHistorial?:boolean;
 }
 export type ActivoEntrada=Pick<Activo,'tipoId'|'codigo'|'nombre'|'serie'|'placa'|'fechaAdquisicion'|'valorAdquisicion'|'condicion'|'sucursalId'|
   'almacenId'|'ubicacionAlmacenId'|'custodioUsuarioId'|'garantiaHasta'|'compraId'|'referenciaOrigen'|'descripcion'>&{version:number|null};

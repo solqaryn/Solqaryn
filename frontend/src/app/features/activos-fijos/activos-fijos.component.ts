@@ -11,6 +11,7 @@ import { AppAlertService } from '../../shared/alerts/app-alert.service';
 import { datosConfirmacionInstitucional } from '../../shared/modal-institucional/confirmacion-institucional';
 import { RegistroGaleriaComponent } from '../../shared/registro-galeria/registro-galeria.component';
 import { descargarBlobSeguro } from '../../shared/descarga-segura';
+import { ActivoCicloComponent } from './activo-ciclo.component';
 import { ActivosFijosService, Activo, ActivoEntrada, TipoActivo, TipoEntrada, DocumentoActivo, OpcionesActivo, OpcionActivo, ClaseReferenciaActivo } from './activos-fijos.service';
 
 const CLASES=[{id:1,nombre:'Vehículos y flota'},{id:2,nombre:'Maquinaria'},{id:3,nombre:'Informática y equipos'},{id:4,nombre:'Mobiliario'},{id:5,nombre:'Otros'}] as const;
@@ -23,7 +24,7 @@ const copia=(a:Activo):ActivoEntrada=>({tipoId:a.tipoId,codigo:a.codigo,nombre:a
   fechaAdquisicion:a.fechaAdquisicion,valorAdquisicion:a.valorAdquisicion,condicion:a.condicion,sucursalId:a.sucursalId,
   almacenId:a.almacenId,ubicacionAlmacenId:a.ubicacionAlmacenId,custodioUsuarioId:a.custodioUsuarioId,garantiaHasta:a.garantiaHasta,
   compraId:a.compraId,referenciaOrigen:a.referenciaOrigen,descripcion:a.descripcion,version:a.version});
-@Component({selector:'app-activos-fijos',standalone:true,imports:[CommonModule,FormsModule,MatButtonModule,MatIconModule,MatTooltipModule,RegistroGaleriaComponent],
+@Component({selector:'app-activos-fijos',standalone:true,imports:[CommonModule,FormsModule,MatButtonModule,MatIconModule,MatTooltipModule,RegistroGaleriaComponent,ActivoCicloComponent],
   templateUrl:'./activos-fijos.component.html',styleUrl:'./activos-fijos.component.scss'})
 export class ActivosFijosComponent implements OnInit {
   private readonly tenant=inject(TenantContextService); private readonly permisos=inject(PermisosRuntimeService);
@@ -35,7 +36,7 @@ export class ActivosFijosComponent implements OnInit {
   readonly filas=signal<Activo[]>([]);readonly tipos=signal<TipoActivo[]>([]);readonly tipoOpciones=signal<TipoActivo[]>([]);
   readonly monedaEdicion=signal("");readonly opciones=signal<OpcionesActivo|null>(null);readonly compras=signal<OpcionActivo[]>([]);private secRefs:Record<ClaseReferenciaActivo,number>={sucursales:0,almacenes:0,ubicaciones:0,custodios:0,compras:0};readonly detalle=signal<Activo|null>(null);readonly documentos=signal<DocumentoActivo[]>([]);
   readonly pagina=signal(1);readonly total=signal(0);readonly termino=signal('');readonly cargando=signal(false);
-  readonly ocupado=signal(false);readonly error=signal('');readonly editarId=signal<number|null>(null);
+  readonly ocupado=signal(false);readonly error=signal('');readonly editarId=signal<number|null>(null);readonly edicionConHistorial=signal(false);
   readonly borrador=signal<ActivoEntrada|null>(null);readonly tipoBorrador=signal<TipoEntrada|null>(null);
   private readonly original=signal('');readonly cambios=computed(()=>this.original()!==''&&this.original()!==JSON.stringify(this.borrador()??this.tipoBorrador()));
   readonly categoria=computed(()=>this.tipoOpciones().find(x=>x.id===this.borrador()?.tipoId));
@@ -71,7 +72,7 @@ export class ActivosFijosComponent implements OnInit {
       if(!this.autorizado(a?'Editar':'Crear')||!op.success||!tipos.success||tipos.data.items.some(t=>t.empresaId!==this.empresa))return;
       this.opciones.set(op.data);this.monedaEdicion.set(a?.moneda??op.data.moneda);this.tipoOpciones.set(tipos.data.items);
       if(a&&!tipos.data.items.some(t=>t.id===a.tipoId)){const exacto=await firstValueFrom(this.api.obtenerTipo(this.empresa,a.tipoId));if(!this.autorizado("Editar")||!exacto.success||exacto.data.empresaId!==this.empresa)return;this.tipoOpciones.set([exacto.data,...tipos.data.items]);}
-      const d=a?copia(a):vacio();this.editarId.set(a?.id??null);this.original.set(JSON.stringify(d));this.borrador.set(d);
+      const d=a?copia(a):vacio();this.editarId.set(a?.id??null);this.edicionConHistorial.set(a?.tieneHistorial===true);this.original.set(JSON.stringify(d));this.borrador.set(d);
       if(a){for(const k of ['sucursales','almacenes','ubicaciones','custodios','compras'] as ClaseReferenciaActivo[])void this.buscarReferencia(k,'');}
       else void this.buscarReferencia('compras','');
     }catch{await this.notificar(false,'No se pudieron cargar las referencias del activo.');}finally{this.ocupado.set(false);}
@@ -83,7 +84,7 @@ export class ActivosFijosComponent implements OnInit {
     this.editarId.set(t?.id??null);this.original.set(JSON.stringify(d));this.tipoBorrador.set(d);
   }
   cambiar<K extends keyof ActivoEntrada>(k:K,value:ActivoEntrada[K]){
-    const d=this.borrador();if(!d||this.ocupado())return;
+    const d=this.borrador();if(!d||this.ocupado()||this.editarId()!==null&&['sucursalId','almacenId','ubicacionAlmacenId','custodioUsuarioId','condicion','garantiaHasta'].includes(k)||this.edicionConHistorial()&&['tipoId','codigo','serie','placa','fechaAdquisicion','valorAdquisicion','compraId','referenciaOrigen'].includes(k))return;
     const n={...d,[k]:value};if(k==='sucursalId'){n.almacenId=null;n.ubicacionAlmacenId=null;}if(k==='almacenId')n.ubicacionAlmacenId=null;
     if(k==='tipoId'&&this.tipoOpciones().find(x=>x.id===Number(value))?.clase!==1)n.placa=null;this.borrador.set(n);
     if(k==='sucursalId')void this.buscarReferencia('almacenes','');if(k==='almacenId')void this.buscarReferencia('ubicaciones','');
@@ -109,7 +110,7 @@ export class ActivosFijosComponent implements OnInit {
     const d=this.tipoBorrador();if(!d||this.ocupado())return;const n={...d,[k]:value};if(k==='clase'&&Number(value)!==1)n.exigePlaca=false;this.tipoBorrador.set(n);
   }
   private async notificar(ok:boolean,mensaje:string){if(this.autorizado('Ver'))await this.alerts.notificar({titulo:ok?'Operación realizada':'No fue posible completar la operación',mensaje,tipo:ok?'success':'error'});}
-  private cerrar(){this.borrador.set(null);this.tipoBorrador.set(null);this.original.set('');this.editarId.set(null);}
+  private cerrar(){this.borrador.set(null);this.tipoBorrador.set(null);this.original.set('');this.editarId.set(null);this.edicionConHistorial.set(false);}
   async descartar():Promise<boolean>{
     if(!this.autorizado('Ver')||!this.cambios()){this.cerrar();return true;}if(this.ocupado())return false;
     this.ocupado.set(true);try{const ok=await this.alerts.confirmar(datosConfirmacionInstitucional('cancelar','Registro patrimonial','Se perderán únicamente los cambios sin guardar.'));if(ok)this.cerrar();return ok;}finally{this.ocupado.set(false);}
@@ -139,6 +140,7 @@ export class ActivosFijosComponent implements OnInit {
       this.detalle.set(r.data);await this.cargarDocs();}
     catch{await this.notificar(false,'Activo no disponible.');}finally{this.ocupado.set(false);}
   }
+  actualizarCiclo(a:Activo){if(this.autorizado('Ver')&&a.empresaId===this.empresa&&this.detalle()?.id===a.id){this.detalle.set(a);void this.cargar();}}
   cerrarDetalle(){if(this.ocupado())return;++this.secDetalle;this.detalle.set(null);this.documentos.set([]);this.archivo.set(null);}
   async cargarDocs(){const a=this.detalle();const seq=this.secDetalle;if(!a||!this.autorizado('Ver'))return;
     try{const r=await firstValueFrom(this.api.documentos(this.empresa,a.id));if(seq===this.secDetalle&&this.detalle()?.id===a.id&&this.autorizado('Ver')&&r.success&&Array.isArray(r.data)&&r.data.every(x=>x.empresaId===this.empresa&&x.activoFijoId===a.id))this.documentos.set(r.data);}

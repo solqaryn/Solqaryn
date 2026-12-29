@@ -1,7 +1,10 @@
 # PROJECT_INDEX — Solqaryn
 
-## QA PHY-05 — registro patrimonial (candidato)
-- Dominio ActivoFijoPolicy; Application ActivoFijoService y ActivoDocumentoService; Infrastructure ActivoFijoRepository, ActivoDocumentoRepository, QaActivoFijoPhysicalContract, R2ActivoDocumentoStorage; API ActivosFijosController y ActivoDocumentosController, galería privada RegistroGaleria tipo ActivoFijo; UI standalone /activos-fijos, menú Patrimonio y módulo 38, sin grants automáticos. Backup manifest y escritor nuevos ámbitos. [ADR](docs/adr/QA_PHY05_REGISTRO_PATRIMONIAL.md). Pendiente CI/DDL/LIVE, sin producción.
+## QA PHY-06 — ciclo patrimonial (candidato)
+- Domain ActivoCicloPolicy; DTO ActivoCicloContracts; Application ActivoCicloService e IActivoCicloRepository; Infra ActivoFijoRepository con ledger/proyección y physical contract QaActivoCicloPhysicalContract; API ActivoCicloController; Angular ActivoCicloComponent dentro de /activos-fijos; RBAC módulo 38 acciones ConsultarHistorial, CambiarEstado, Confirmar sin grants; backup tenant. [ADR](docs/adr/QA_PHY06_CICLO_PATRIMONIAL.md). Pendiente CI, DDL, LIVE y cierre.
+
+## QA PHY-05 — registro patrimonial (certificado)
+- Dominio ActivoFijoPolicy; Application ActivoFijoService y ActivoDocumentoService; Infrastructure ActivoFijoRepository, ActivoDocumentoRepository, QaActivoFijoPhysicalContract, R2ActivoDocumentoStorage; API ActivosFijosController y ActivoDocumentosController, galería privada RegistroGaleria tipo ActivoFijo; UI standalone /activos-fijos, menú Patrimonio y módulo 38, sin grants automáticos. Backup manifest y escritor nuevos ámbitos. [ADR](docs/adr/QA_PHY05_REGISTRO_PATRIMONIAL.md). Certificado en QA Render/Vercel; sin producción.
 
 ## QA PHY-04 — expediente individual (candidato)
 - Application `SerieExpedienteContracts`, `SerieExpedienteService`, `ITransferenciaSerieCustodia`; Infrastructure `SerieExpedienteRepository`, `TransferenciaSerieCustodia`, `QaSerieExpedientePhysicalContract`, `R2SerieExpedienteStorage`; API `SerieExpedienteController`; Angular `serie-expediente`, panel de trazabilidad y selección de unidades de transferencia. [ADR](docs/adr/QA_PHY04_EXPEDIENTE_SERIE.md). Respaldo manifest 199 tablas.

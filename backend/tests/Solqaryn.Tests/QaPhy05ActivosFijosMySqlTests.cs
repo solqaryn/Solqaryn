@@ -116,7 +116,7 @@ public sealed class QaPhy05ActivosFijosMySqlTests
             Assert.Equal(0,await verificar.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM ExistenciasVariante").SingleAsync());
             Assert.Equal(0,await verificar.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM AsientosContables").SingleAsync());
             Assert.Equal(0,await verificar.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM RolPermisos rp JOIN Permisos p ON p.Id=rp.PermisoId WHERE p.Modulo=38").SingleAsync());
-            var respaldo=TenantBackupContract.Cargar();Assert.Equal(203,respaldo.Tablas);
+            var respaldo=TenantBackupContract.Cargar();Assert.Equal(205,respaldo.Tablas);
             Assert.Contains(respaldo.Preparar(respaldo.EsquemaEsperado(),respaldo.MigracionBase),x=>x.Tabla=="ActivosFijosDocumentos"&&x.Adjuntos=="documento-activo");
         }finally{await using var clean=new AppDbContext(opt);await clean.Database.EnsureDeletedAsync();}
     }

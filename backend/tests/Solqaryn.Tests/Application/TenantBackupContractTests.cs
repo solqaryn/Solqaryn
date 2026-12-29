@@ -7,8 +7,8 @@ public sealed class TenantBackupContractTests
     public void ManifiestoCompletoNoExportaIdentidadGlobalCredencialesNiTablasTecnicas()
     {
         var c=TenantBackupContract.Cargar();var schema=c.EsquemaEsperado();var consultas=c.Preparar(schema,c.MigracionBase);
-        Assert.Equal(203,schema.Count);Assert.Equal(144,consultas.Count);
-        Assert.Equal("20261229062000_QaActivoFijo",c.MigracionBase);
+        Assert.Equal(205,schema.Count);Assert.Equal(146,consultas.Count);
+        Assert.Equal("20261229123000_QaActivoCiclo",c.MigracionBase);
         var cajaGaleria=Assert.Single(consultas,q=>q.Tabla=="CajasGalerias");Assert.Equal("galeria-caja",cajaGaleria.Adjuntos);Assert.Equal(new[]{"CajaId","EmpresaId"},cajaGaleria.Columnas);Assert.DoesNotContain("ImagenesJson",cajaGaleria.Sql);Assert.DoesNotContain("PendientesRetiroJson",cajaGaleria.Sql);
         var tema=Assert.Single(consultas,q=>q.Tabla=="TemaCalendarios");Assert.Contains("t.EmpresaId=@empresa",tema.Sql);Assert.DoesNotContain("HistorialJson",tema.Columnas);
         foreach(var tabla in new[]{"CampanasVitrina","CampanaVitrinaProductos","CampanaVitrinaCategorias"})Assert.Contains("t.EmpresaId=@empresa",Assert.Single(consultas,q=>q.Tabla==tabla).Sql);
@@ -16,6 +16,10 @@ public sealed class TenantBackupContractTests
         var fotos=Assert.Single(consultas,q=>q.Tabla=="ActivosFijosGalerias");Assert.Equal("galeria-activo",fotos.Adjuntos);Assert.Equal(new[]{"ActivoFijoId","EmpresaId"},fotos.Columnas);
         var documentos=Assert.Single(consultas,q=>q.Tabla=="ActivosFijosDocumentos");Assert.Equal("documento-activo",documentos.Adjuntos);
         Assert.Contains("t.Estado IN (1,3)",documentos.Sql);Assert.DoesNotContain("CreadoPorUsuarioId",documentos.Columnas);Assert.DoesNotContain("RetiradoPorUsuarioId",documentos.Columnas);
+        var eventos=Assert.Single(consultas,q=>q.Tabla=="ActivosFijosEventos");Assert.Contains("t.EmpresaId=@empresa",eventos.Sql);
+        Assert.DoesNotContain("PayloadSha256",eventos.Columnas);Assert.DoesNotContain("OperacionId",eventos.Columnas);Assert.DoesNotContain("UsuarioId",eventos.Columnas);
+        Assert.Contains("FichaAnterior",eventos.Columnas);Assert.Contains("FichaNueva",eventos.Columnas);
+        Assert.Contains("t.EmpresaId=@empresa",Assert.Single(consultas,q=>q.Tabla=="ActivosFijosCiclos").Sql);
         Assert.Equal("weekly",c.Frecuencia);
         Assert.All(consultas,q=>{Assert.Contains("@empresa",q.Sql);Assert.DoesNotContain("SELECT *",q.Sql);Assert.NotEmpty(q.Columnas);});
         foreach(var tabla in new[]{"EmpresaConfiguraciones","UsuarioRolesPlataforma","SesionesRevisionPlataforma","TiendaSesionesCliente","PoliticasIntentosGlobales","PoliticasIntentosEmpresa","UsuarioEstadoIntentos","CuentaClienteEstadoIntentos","UsuarioRecuperacionDesafios","UsuarioRecuperacionOutbox","UsuarioRecuperacionSesiones","CuentaClienteRecuperacionDesafios","CuentaClienteRecuperacionOutbox","CuentaClienteRecuperacionSesiones","UsuarioContactosRecuperacion","UsuarioDesafiosContacto","CuentaClienteContactosRecuperacion","CuentaClienteDesafiosContacto","EnlacesPublicosFactura","MensajesOutbox","WebhooksEntrantes","Planes","FuentesCatalogoGeografico","RegionesGeograficas","Paises","PrefijosInternacionales","Idiomas","Monedas","ZonasHorarias","PaisPrefijos","PaisIdiomas","PaisMonedas","PaisZonasHorarias","NivelesDivisionAdministrativa","DivisionesAdministrativas","LocalidadesGeograficas","ReglasTelefonicasPais","RangosTelefonicosNacionales","TiposDocumentoPais","ReglasDocumentoPais","MonedaEspecificaciones","ParesTipoCambio","TiposCambioReferencia","FuentesNormativasFiscales","PerfilesFiscalesRegionales","ReglasImpuestoPerfilFiscal","ReglasDocumentoPerfilFiscal"})

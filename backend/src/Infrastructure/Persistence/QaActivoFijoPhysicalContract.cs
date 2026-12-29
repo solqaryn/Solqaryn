@@ -216,9 +216,14 @@ WHERE NOT EXISTS (SELECT 1 FROM Permisos p WHERE p.Modulo=38 AND p.Accion=s.Acci
         if(!checks.ToHashSet(StringComparer.Ordinal).SetEquals(["CK_TiposActivo_Clase","CK_TiposActivo_Identidad","CK_Activos_Identidad","CK_Activos_Adquisicion","CK_Activos_Lugar","CK_ActivosGalerias_Estado","CK_ActivoDocs_Contenido","CK_ActivoDocs_Estado"]))
             throw new InvalidOperationException("PHY05: checks patrimoniales incompletos.");
         var permisos=await db.Database.SqlQueryRaw<string>("SELECT CONCAT(Accion,':',Codigo,':',Ambito,':',Activo+0,':',Eliminado+0,':',EsSistema+0) AS Value FROM Permisos WHERE Modulo=38 OR Codigo LIKE 'ACTIVOSFIJOS.%'").ToListAsync(ct);
-        if(!permisos.ToHashSet(StringComparer.Ordinal).SetEquals(["1:ACTIVOSFIJOS.VER:1:1:0:1","2:ACTIVOSFIJOS.CREAR:1:1:0:1","3:ACTIVOSFIJOS.EDITAR:1:1:0:1","8:ACTIVOSFIJOS.ACTIVAR:1:1:0:1","9:ACTIVOSFIJOS.DESACTIVAR:1:1:0:1"]))throw new InvalidOperationException("PHY05: catálogo RBAC incompatible.");
+        var esperados=new HashSet<string>(["1:ACTIVOSFIJOS.VER:1:1:0:1","2:ACTIVOSFIJOS.CREAR:1:1:0:1","3:ACTIVOSFIJOS.EDITAR:1:1:0:1","8:ACTIVOSFIJOS.ACTIVAR:1:1:0:1","9:ACTIVOSFIJOS.DESACTIVAR:1:1:0:1"],StringComparer.Ordinal);
+        var cicloAplicado=(await db.Database.GetAppliedMigrationsAsync(ct)).Contains(QaActivoCicloPhysicalContract.MigrationId);
+        if(cicloAplicado)esperados.UnionWith(["5:ACTIVOSFIJOS.CONFIRMAR:1:1:0:1","19:ACTIVOSFIJOS.CAMBIARESTADO:1:1:0:1","20:ACTIVOSFIJOS.CONSULTARHISTORIAL:1:1:0:1"]);
+        if(!permisos.ToHashSet(StringComparer.Ordinal).SetEquals(esperados))throw new InvalidOperationException("PHY05/06: catálogo RBAC incompatible.");
         var triggers=await db.Database.SqlQueryRaw<string>("SELECT TRIGGER_NAME AS Value FROM information_schema.triggers WHERE TRIGGER_SCHEMA=DATABASE() AND EVENT_OBJECT_TABLE IN ('TiposActivosFijos','ActivosFijos','ActivosFijosGalerias','ActivosFijosDocumentos')").ToListAsync(ct);
-        if(!triggers.ToHashSet(StringComparer.Ordinal).SetEquals(["TR_TiposActivosFijos_Owner_BU","TR_ActivosFijos_Owner_BI","TR_ActivosFijos_Owner_BU","TR_ActivosFijosGalerias_Owner_BI","TR_ActivosFijosGalerias_Owner_BU","TR_ActivosFijosDocumentos_Owner_BI","TR_ActivosFijosDocumentos_Owner_BU"]))throw new InvalidOperationException("PHY05: triggers patrimoniales incompatibles.");
+        var triggersEsperados=new HashSet<string>(["TR_TiposActivosFijos_Owner_BU","TR_ActivosFijos_Owner_BI","TR_ActivosFijos_Owner_BU","TR_ActivosFijosGalerias_Owner_BI","TR_ActivosFijosGalerias_Owner_BU","TR_ActivosFijosDocumentos_Owner_BI","TR_ActivosFijosDocumentos_Owner_BU"],StringComparer.Ordinal);
+        if(cicloAplicado)triggersEsperados.Add("TR_ActivosFijos_Ciclo_BU");
+        if(!triggers.ToHashSet(StringComparer.Ordinal).SetEquals(triggersEsperados))throw new InvalidOperationException("PHY05/06: triggers patrimoniales incompatibles.");
     }
     public static async Task AdoptarFreshAsync(AppDbContext db,CancellationToken ct=default)
     {

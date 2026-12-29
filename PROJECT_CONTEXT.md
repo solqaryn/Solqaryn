@@ -1,7 +1,10 @@
 # PROJECT_CONTEXT — SOLQARYN
 
-## QA PHY-05 — registro patrimonial (candidato)
-- Matriz v80: 53/83, PHY04 certificado por [acta](docs/evidencias/QA_PHY_04_ACTA_CIERRE_2026-12-29.md). PHY05 registra activos fijos independientes de mercancía e insumo, categorías dinámicas, adquisición, custodia y archivos privados. [ADR](docs/adr/QA_PHY05_REGISTRO_PATRIMONIAL.md). Implementación candidata; CI, DDL, LIVE y cierre aún pendientes, no producción.
+## QA PHY-06 — ciclo de vida y mantenimiento (candidato)
+- Matriz V81: 54/83; PHY05 certificado mediante [acta](docs/evidencias/QA_PHY_05_ACTA_CIERRE_2026-12-29.md) y gate 52516648286. PHY06 incorpora eventos inmutables, proyección, asignación, traslado, inspección, garantía, reparación, mantenimiento, disposición y alertas, sin contabilidad ni operaciones externas. [ADR](docs/adr/QA_PHY06_CICLO_PATRIMONIAL.md). CI, esquema ensayado y LIVE pendientes.
+
+## QA PHY-05 — registro patrimonial (certificado)
+- Matriz V81: 54/83, PHY04 certificado por [acta](docs/evidencias/QA_PHY_04_ACTA_CIERRE_2026-12-29.md). PHY05 registra activos fijos independientes de mercancía e insumo, categorías dinámicas, adquisición, custodia y archivos privados. [ADR](docs/adr/QA_PHY05_REGISTRO_PATRIMONIAL.md). Certificado por acta PHY05 y gate 52516648286; no producción.
 
 ## QA PHY-04 — expediente individual (candidato)
 - Matriz oficial 52/83; PHY-03 certificado por [acta](docs/evidencias/QA_PHY_03_ACTA_CIERRE_2026-12-28.md). PHY-04 amplía evidencia individual, custodia, transferencia explícita, permisos y respaldo privado. CI y prueba real pendientes; no producción. [ADR](docs/adr/QA_PHY04_EXPEDIENTE_SERIE.md).

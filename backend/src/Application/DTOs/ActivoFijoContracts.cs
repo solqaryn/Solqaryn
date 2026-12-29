@@ -10,7 +10,7 @@ public sealed record ActivoFijoDto(int Id,int TipoId,string TipoNombre,string Co
     DateOnly FechaAdquisicion,decimal ValorAdquisicion,string Moneda,int Condicion,int SucursalId,string Sucursal,
     int? AlmacenId,string? Almacen,int? UbicacionAlmacenId,string? Ubicacion,int CustodioUsuarioId,string Custodio,
     DateOnly? GarantiaHasta,int? CompraId,string? CompraReferencia,string? ReferenciaOrigen,string? Descripcion,
-    bool Activo,long Version,int EmpresaId);
+    bool Activo,long Version,int EmpresaId,int EstadoCiclo=1,bool TieneHistorial=false);
 public sealed record GuardarActivoFijoDto(int TipoId,[Required,MaxLength(40)]string Codigo,
     [Required,MaxLength(160)]string Nombre,[MaxLength(120)]string? Serie,[MaxLength(120)]string? Placa,
     DateOnly FechaAdquisicion,decimal ValorAdquisicion,int Condicion,int SucursalId,int? AlmacenId,

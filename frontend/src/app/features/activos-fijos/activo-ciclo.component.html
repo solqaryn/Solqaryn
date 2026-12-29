@@ -1,0 +1,54 @@
+<section class="ciclo" aria-label="Ciclo de vida patrimonial">
+  <div class="barra"><h3>Ciclo de vida y mantenimiento</h3><button mat-icon-button type="button" aria-label="Actualizar historial" matTooltip="Actualizar historial" [disabled]="cargando()||ocupado()||!!borrador()" (click)="cargar()"><mat-icon>refresh</mat-icon></button></div>
+  @if(cargando()){<p role="status">Cargando historial patrimonial…</p>}
+  @if(error()){<p role="alert">{{error()}}</p>}
+  @if(ciclo();as c){
+    <dl class="resumen">
+      <div><dt>Estado físico</dt><dd>{{estado(c.proyeccion.estado)}}</dd></div>
+      <div><dt>Último evento</dt><dd>{{c.ultimoEvento||'Sin eventos'}}</dd></div>
+      @if(clase()===1){<div><dt>Kilometraje</dt><dd>{{c.proyeccion.kilometros??'Sin lectura'}}</dd></div>}
+      @if([1,2,3].includes(clase())){<div><dt>Horas acumuladas</dt><dd>{{c.proyeccion.horas??'Sin lectura'}}</dd></div>}
+      <div><dt>Próximo mantenimiento</dt><dd>{{c.proyeccion.proximaFecha||'Sin fecha'}} @if(c.proyeccion.proximosKilometros!==null){· {{c.proyeccion.proximosKilometros}} km} @if(c.proyeccion.proximasHoras!==null){· {{c.proyeccion.proximasHoras}} h}</dd></div>
+    </dl>
+    @if(c.mantenimientoVencido){<p class="aviso" role="status"><mat-icon>schedule</mat-icon> Mantenimiento pendiente por fecha o lectura alcanzada.</p>}
+    @if(c.activo.activo&&tipoOpciones().length&&!borrador()){
+      <div class="acciones-evento"><label>Evento<select [ngModel]="tipo()" (ngModelChange)="tipo.set($event)" [disabled]="ocupado()">@for(t of tipoOpciones();track t.id){<option [ngValue]="t.id">{{t.nombre}}</option>}</select></label><button mat-icon-button aria-label="Preparar evento patrimonial" matTooltip="Preparar evento patrimonial" [disabled]="ocupado()" (click)="iniciar()"><mat-icon>add</mat-icon></button></div>
+    }
+    @if(borrador();as d){
+      <form #fe="ngForm" (ngSubmit)="registrar()"><fieldset [disabled]="ocupado()"><legend>{{etiqueta(d.tipo)}}</legend><div class="form-grid">
+        <label>Fecha del evento<input required type="date" name="fechaEvento" [ngModel]="d.fecha" (ngModelChange)="cambiar('fecha',$event)"></label>
+        <label>Motivo<textarea required maxlength="1000" rows="3" name="motivoEvento" [ngModel]="d.motivo" (ngModelChange)="cambiar('motivo',$event)"></textarea></label>
+        @if(d.tipo===1){
+          <label>Buscar custodio<input #qcu maxlength="80" (change)="cargarRef('custodios',qcu.value)"></label><label>Custodio responsable<select required name="custodioEvento" [ngModel]="d.custodioUsuarioId" (ngModelChange)="cambiar('custodioUsuarioId',$event)"><option [ngValue]="null">Seleccionar responsable</option>@for(r of refsOpciones().custodios;track r.id){<option [ngValue]="r.id">{{r.nombre}}</option>}</select></label>
+        }
+        @if(d.tipo===2){
+          <label>Buscar sucursal<input #qsu maxlength="80" (change)="cargarRef('sucursales',qsu.value)"></label><label>Sucursal<select required name="sucursalEvento" [ngModel]="d.sucursalId" (ngModelChange)="cambiar('sucursalId',$event)"><option [ngValue]="null">Seleccionar destino</option>@for(r of refsOpciones().sucursales;track r.id){<option [ngValue]="r.id">{{r.nombre}}</option>}</select></label>
+          <label>Buscar almacén<input #qal maxlength="80" (change)="cargarRef('almacenes',qal.value)" [disabled]="!d.sucursalId"></label><label>Almacén<select name="almacenEvento" [disabled]="!d.sucursalId" [ngModel]="d.almacenId" (ngModelChange)="cambiar('almacenId',$event)"><option [ngValue]="null">Sin almacén</option>@for(r of refsOpciones().almacenes;track r.id){<option [ngValue]="r.id">{{r.nombre}}</option>}</select></label>
+          <label>Buscar ubicación<input #qub maxlength="80" (change)="cargarRef('ubicaciones',qub.value)" [disabled]="!d.almacenId"></label><label>Ubicación<select name="ubicacionEvento" [required]="!!d.almacenId" [disabled]="!d.almacenId" [ngModel]="d.ubicacionAlmacenId" (ngModelChange)="cambiar('ubicacionAlmacenId',$event)"><option [ngValue]="null">Seleccionar ubicación</option>@for(r of refsOpciones().ubicaciones;track r.id){<option [ngValue]="r.id">{{r.nombre}}</option>}</select></label>
+        }
+        @if([3,6,9].includes(d.tipo)){<label>Condición física<select name="condicionEvento" [required]="d.tipo===3" [ngModel]="d.condicion" (ngModelChange)="cambiar('condicion',$event)"><option [ngValue]="null">Sin cambio</option><option [ngValue]="1">Nuevo</option><option [ngValue]="2">Bueno</option><option [ngValue]="3">Regular</option><option [ngValue]="4">Requiere revisión</option><option [ngValue]="5">No operativo</option></select></label>}
+        @if(d.tipo===4){<label>Garantía hasta<input type="date" required name="garantiaEvento" [ngModel]="d.garantiaHasta" (ngModelChange)="cambiar('garantiaHasta',$event)"></label>}
+        @if(clase()===1){<label>Kilometraje actual<input type="number" min="0" step="0.01" name="kmEvento" [ngModel]="d.kilometros" (ngModelChange)="cambiar('kilometros',$event)"></label>}
+        @if([1,2,3].includes(clase())){<label>Horas acumuladas<input type="number" min="0" step="0.01" name="horasEvento" [ngModel]="d.horas" (ngModelChange)="cambiar('horas',$event)"></label>}
+        @if([7,9].includes(d.tipo)){
+          <label>Próxima fecha de revisión<input type="date" name="fechaProxima" [ngModel]="d.proximaFecha" (ngModelChange)="cambiar('proximaFecha',$event)"></label>
+          @if(clase()===1){<label>Próximo kilometraje<input type="number" min="0" step="0.01" name="kmProximo" [ngModel]="d.proximosKilometros" (ngModelChange)="cambiar('proximosKilometros',$event)"></label>}
+          @if([1,2,3].includes(clase())){<label>Próximas horas<input type="number" min="0" step="0.01" name="horasProximas" [ngModel]="d.proximasHoras" (ngModelChange)="cambiar('proximasHoras',$event)"></label>}
+        }
+        @if([4,6,9,10].includes(d.tipo)){<label>Costo declarado ({{c.activo.moneda}})<input type="number" min="0" step="0.01" name="costoEvento" [ngModel]="d.costo" (ngModelChange)="cambiar('costo',$event)"></label>}
+        <label>Evidencia privada<select name="documentoEvento" [required]="exigeDoc(d.tipo)" [ngModel]="d.documentoId" (ngModelChange)="cambiar('documentoId',$event)"><option [ngValue]="null">Seleccionar documento</option>@for(doc of documentosValidos();track doc.id){<option [ngValue]="doc.id">{{doc.nombre}}</option>}</select></label>
+        @if(exigeDoc(d.tipo)&&!documentosValidos().length){<p>Adjunta primero la evidencia en Documentos privados.</p>}
+      </div><div class="acciones-evento"><button mat-icon-button type="button" aria-label="Cancelar evento" matTooltip="Cancelar evento" (click)="cancelar()"><mat-icon>close</mat-icon></button><button mat-icon-button type="submit" aria-label="Guardar evento patrimonial" matTooltip="Guardar evento patrimonial" [disabled]="fe.invalid||ocupado()||(exigeDoc(d.tipo)&&!d.documentoId)"><mat-icon>save</mat-icon></button></div></fieldset></form>
+    }
+    <h4>Historial de eventos</h4>
+    @if(!eventos().length&&!cargando()){<p>No hay eventos registrados.</p>}
+    @for(ev of eventos();track ev.id){<article class="evento"><h5>{{etiqueta(ev.tipo)}} · {{ev.fecha}}</h5><p>{{ev.motivo}}</p><dl class="resumen">
+       <div><dt>Responsable</dt><dd>{{ev.responsable}}</dd></div><div><dt>Estado</dt><dd>{{estado(ev.proyeccionAnterior.estado)}} → {{estado(ev.proyeccionNueva.estado)}}</dd></div>
+       @if(ev.tipo===1){<div><dt>Custodio</dt><dd>{{ev.fichaAnterior.custodio}} → {{ev.fichaNueva.custodio}}</dd></div>}
+       @if(ev.tipo===2){<div><dt>Origen</dt><dd>{{ev.fichaAnterior.sucursal}} · {{ev.fichaAnterior.almacen||'Sin almacén'}} · {{ev.fichaAnterior.ubicacion||'Sin ubicación'}}</dd></div><div><dt>Destino</dt><dd>{{ev.fichaNueva.sucursal}} · {{ev.fichaNueva.almacen||'Sin almacén'}} · {{ev.fichaNueva.ubicacion||'Sin ubicación'}}</dd></div>}
+       @if(ev.costo!==null){<div><dt>Costo declarado</dt><dd>{{ev.costo|number:'1.2-2'}} {{ev.moneda}}</dd></div>}
+       @if(ev.documentoNombre){<div><dt>Evidencia</dt><dd>{{ev.documentoNombre}}</dd></div>}
+    </dl></article>}
+    <div class="acciones-evento"><span>{{total()}} eventos · Página {{pagina()}}</span><button mat-icon-button aria-label="Página anterior del historial" matTooltip="Anterior" [disabled]="pagina()<=1||!!borrador()" (click)="mover(-1)"><mat-icon>chevron_left</mat-icon></button><button mat-icon-button aria-label="Página siguiente del historial" matTooltip="Siguiente" [disabled]="pagina()*20>=total()||!!borrador()" (click)="mover(1)"><mat-icon>chevron_right</mat-icon></button></div>
+  }
+</section>
