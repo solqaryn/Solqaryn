@@ -134,8 +134,23 @@ public sealed partial class QaGeo01CatalogoMySqlTests
             var dep=await sa.DepreciarAsync(a.Id,x.Asset,op,ct);Assert.Equal(40m,dep.Importe);Assert.Equal(80m,dep.ValorLibroNuevo);Assert.NotNull(dep.AsientoId);
             Assert.Equal(dep,await sa.DepreciarAsync(a.Id,x.Asset,op,ct));
             await Assert.ThrowsAsync<ConflictException>(()=>sa.DepreciarAsync(a.Id,x.Asset,op with{Motivo="Alterado"},ct));
-            var rev=new RevertirActivoContableDto(hoy,dep.Id,Guid.NewGuid().ToString("N"),2,"Reversión QA");
-            var revertido=await sa.RevertirAsync(a.Id,x.Asset,rev,ct);Assert.Equal(120m,revertido.ValorLibroNuevo);
+            // Dos contextos y dos claves distintas compiten por la misma versión.
+            var inicioCompetencia=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            async Task<(ActivoContableEventoDto? Evento,ConflictException? Conflicto,RevertirActivoContableDto Entrada)> Competir(RevertirActivoContableDto solicitud)
+            {
+                await using var competidor=new AppDbContext(opts,httpContextAccessor:ContextoMonetario(false,a.Id));
+                await inicioCompetencia.Task.WaitAsync(ct);
+                try{return (await Svc(competidor,a.Id).RevertirAsync(a.Id,x.Asset,solicitud,ct),null,solicitud);}
+                catch(ConflictException conflicto){return (null,conflicto,solicitud);}
+            }
+            var r1=Competir(new(hoy,dep.Id,Guid.NewGuid().ToString("N"),2,"Reversión QA competencia A"));
+            var r2=Competir(new(hoy,dep.Id,Guid.NewGuid().ToString("N"),2,"Reversión QA competencia B"));
+            inicioCompetencia.SetResult(true);
+            var resultados=await Task.WhenAll(r1,r2);
+            var ganador=Assert.Single(resultados.Where(r=>r.Evento is not null));
+            Assert.Single(resultados.Where(r=>r.Conflicto is not null));
+            var rev=ganador.Entrada;var revertido=ganador.Evento!;
+            Assert.Equal(120m,revertido.ValorLibroNuevo);
             Assert.Equal(revertido,await sa.RevertirAsync(a.Id,x.Asset,rev,ct));
             await Assert.ThrowsAsync<ConflictException>(()=>sa.RevertirAsync(a.Id,x.Asset,rev with{OperacionId=Guid.NewGuid().ToString("N"),Version=3},ct));
             Assert.Equal(2,(await sa.HistorialAsync(a.Id,x.Asset,1,20,ct)).TotalCount);
@@ -170,6 +185,15 @@ public sealed partial class QaGeo01CatalogoMySqlTests
             Assert.Equal(80m,revBaja.ValorLibroNuevo);Assert.False(revBaja.DispuestoNuevo);
             Assert.False((await repoFisico.ObtenerAsync(a.Id,x.Asset,ct))!.Activo);
             Assert.Equal(5,(await sa.HistorialAsync(a.Id,x.Asset,1,20,ct)).TotalCount);
+            // El retiro del documento no destruye el vínculo al evento físico.
+            var reservadoRetiro=await docs.IniciarRetiroAsync(tenant,doc,Auth,ct);
+            Assert.Equal(2,reservadoRetiro.Estado);
+            var retirado=await docs.TerminarRetiroAsync(tenant,reservadoRetiro,Auth,ct);
+            Assert.Equal(3,retirado.Estado);
+            Assert.Contains((await repoFisico.HistorialAsync(a.Id,x.Asset,1,20,ct)).Items,h=>h.Id==bajaFisica.Id&&h.DocumentoId==doc.Id);
+            Assert.Equal(5,(await sa.HistorialAsync(a.Id,x.Asset,1,20,ct)).TotalCount);
+            Assert.Equal(3,(await docs.ObtenerAsync(tenant,x.Asset,doc.Id,ct))!.Estado);
+
             await Assert.ThrowsAnyAsync<Exception>(()=>seed.Database.ExecuteSqlRawAsync("UPDATE ActivosFijosContabilidadEventos SET Motivo='alterado' WHERE EmpresaId={0}",a.Id));
             await Assert.ThrowsAnyAsync<Exception>(()=>seed.Database.ExecuteSqlRawAsync("UPDATE ActivosFijos SET ValorAdquisicion=999,Version=Version+1 WHERE Id={0}",x.Asset));
             var periodo=await seed.PeriodosContables.SingleAsync(p=>p.Id==x.Periodo,ct);periodo.Cerrar(DateTime.UtcNow);await seed.SaveChangesAsync(ct);
