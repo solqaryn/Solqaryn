@@ -1,0 +1,80 @@
+name: QA - PHY02 cierre de certificación galería privada
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy02-cierre.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cierre:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance, producto y evidencia previa
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 5a2a2def7027ff8cdcbf94913cf8717b2f308ccf
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code 3919fed54c6eaa131b9b882958ec7252d9b4a7a4 HEAD -- backend scripts .agents AGENTS.md render.yaml
+          git diff --exit-code 346099d9cbedd45ca9882e6084124939ace2fe5b HEAD -- frontend
+          gh api repos/solqaryn/Solqaryn/actions/runs/52424640200 | jq -e '.head_sha=="5a2a2def7027ff8cdcbf94913cf8717b2f308ccf" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162168955868 | jq -e '.run_id==52424640200 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18105091145 | jq -e '.workflow_run.id==52424640200 and .digest=="sha256:afd4db0b7d0e1a705c9e1e7e5924ed515f3de845765c125d4ee9a5832175e3a6" and .expired==false' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162152123760 | jq -e '.run_id==52419675469 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162155014267 | jq -e '.run_id==52420521906 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162165379321 | jq -e '.run_id==52423576687 and .conclusion=="success"' >/dev/null
+      - name: Validación independiente de archivo, JSON y capturas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/phy02-closure"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18105091145/zip > "$RUNNER_TEMP/phy02-evidence.zip"
+          printf '%s  %s\n' afd4db0b7d0e1a705c9e1e7e5924ed515f3de845765c125d4ee9a5832175e3a6 "$RUNNER_TEMP/phy02-evidence.zip" | sha256sum -c
+          python3 - <<'PY'
+          import os,zipfile,json,pathlib,struct,zlib,re,collections
+          t=pathlib.Path(os.environ['RUNNER_TEMP'])
+          expected={'companyA-galeria.png':(320,900),'companyB-galeria.png':(1280,900),'reader.png':(1280,900),'inactive.png':(320,900)}
+          with zipfile.ZipFile(t/'phy02-evidence.zip') as z:
+              assert z.testzip() is None
+              assert set(z.namelist())==set(expected)|{'result.json'},z.namelist()
+              d=json.loads(z.read('result.json'))
+              assert set(d)=={'backend','frontend','preflight','postflight','authenticated','negative','registered','order','retired','inactive','privateHeaders','readOnly','objects'}
+              assert d['backend']=='3919fed54c6eaa131b9b882958ec7252d9b4a7a4'
+              assert d['frontend']=='346099d9cbedd45ca9882e6084124939ace2fe5b'
+              assert all(d[k] is True for k in ('preflight','postflight','order','retired','inactive','privateHeaders','readOnly'))
+              assert (d['authenticated'],d['negative'],d['registered'])==(3,17,3), (d['authenticated'],d['negative'],d['registered'])
+              o=d['objects']
+              assert len(o)==4 and all(set(x)=={'empresa','caja','id'} and re.fullmatch('[a-f0-9]{32}',x['id']) for x in o)
+              assert len({x['id'] for x in o})==4 and collections.Counter((x['empresa'],x['caja']) for x in o)=={(242,7):3,(243,9):1}
+              for name,dim in expected.items():
+                  p=z.read(name); assert p.startswith(b'\x89PNG\r\n\x1a\n') and len(p)>5000
+                  assert struct.unpack('>II',p[16:24])==dim,(name,struct.unpack('>II',p[16:24]))
+                  at=8;end=False
+                  while at+12<=len(p):
+                      n=struct.unpack('>I',p[at:at+4])[0]; ty=p[at+4:at+8]; data=p[at+8:at+8+n]
+                      assert at+12+n<=len(p) and zlib.crc32(ty+data)&0xffffffff==struct.unpack('>I',p[at+8+n:at+12+n])[0]
+                      at+=12+n
+                      if ty==b'IEND':end=True;break
+                  assert end and at==len(p),name
+              (t/'phy02-closure'/'verified-result.json').write_text(json.dumps(d,indent=2))
+          print('QA_PHY02_CIERRE=PASS exact_artifact=PASS auth=3 negatives=17 boxes=3 retired=PASS screenshots=4')
+          PY
+          test -s docs/evidencias/QA_PHY_02_ACTA_CIERRE_2026-12-28.md
+          grep -F 'Limpieza aprobada' docs/evidencias/QA_PHY_02_ACTA_CIERRE_2026-12-28.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-phy02-cierre-verificado
+          path: ${{ runner.temp }}/phy02-closure/
+          if-no-files-found: error
+          retention-days: 14
