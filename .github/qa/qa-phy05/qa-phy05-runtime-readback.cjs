@@ -19,7 +19,29 @@ mkdirSync(out,{recursive:true});
 const authPaths=new Set(['/api/auth/login','/api/auth/renovar','/api/auth/seleccionar-empresa','/api/auth/actividad','/api/auth/logout']);
 
 const stage=e=>{const s=String(e?.message||'');return /^[A-Z0-9_]+$/.test(s)?s:/Timeout/i.test(s)?'TIMEOUT':'ASSERTION_FAILED'};
-async function health(){const o={redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(45000)};const r=await fetch(RENDER+'/health/ready',o);const j=await r.json();need(r.status===200&&j.status==='ready'&&j.database==='connected','READY');const a=await fetch(ADMIN+'/api/health',o);need(a.status===200&&a.headers.get('x-solqaryn-backend-commit')===backend&&a.headers.get('x-solqaryn-frontend-commit')===frontend,'REVISION_RUNTIME');need((await fetch(PUBLIC+'/activos-fijos',o)).status===404,'PUBLIC_ROUTE');}
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+async function health(){
+ const get=async(url,label,recover=false)=>{
+  step(label);
+  for(let attempt=0;attempt<=(recover?1:0);attempt++){
+   let r;try{r=await fetch(url,{redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(55000)});}catch(e){throw Error(label+'_NETWORK');}
+   const ct=(r.headers.get('content-type')||'').split(';')[0];
+   console.log('QA_PHY05_PROBE '+label+' HTTP_'+r.status+' CONTENT_'+(ct==='application/json'?'JSON':ct==='text/html'?'HTML':'OTHER'));
+   if(recover&&attempt===0&&[502,503,504].includes(r.status)){await r.body?.cancel();await pause(5000);continue}
+   return r;
+  }
+ };
+ const r=await get(RENDER+'/health/ready','RENDER_READY',true);
+ need(r.status===200,'RENDER_HTTP_'+r.status);
+ let j;try{j=await r.json()}catch{throw Error('RENDER_READY_NON_JSON')}
+ need(j.status==='ready'&&j.database==='connected','READY');
+ const a=await get(ADMIN+'/api/health','QA_ALIAS_READY',true);
+ need(a.status===200,'QA_ALIAS_HTTP_'+a.status);
+ need(a.headers.get('x-solqaryn-environment')==='QA'&&a.headers.get('x-solqaryn-backend-commit')===backend&&a.headers.get('x-solqaryn-frontend-commit')===frontend,'REVISION_RUNTIME');
+ const p=await get(PUBLIC+'/activos-fijos','PUBLIC_DENIAL');
+ need(p.status===404,'PUBLIC_ROUTE_HTTP_'+p.status);
+}
+
 async function login(browser,k){
  const t=k==='companyB'?f.B:f.A;const ctx=await browser.newContext({baseURL:ADMIN,viewport:{width:1280,height:900}});
  await ctx.route('**/*',async rt=>{

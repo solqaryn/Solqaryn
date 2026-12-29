@@ -22,12 +22,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = c3abaa9361aef6e846930b3b08d6b82b78b01450
+          test "$(git rev-parse HEAD^)" = 6e60121a4fc7191e4811851b3b81d0cda8102413
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           diff -u <(printf '%s\n' .github/workflows/qa-phy05-runtime-readback.yml .github/qa/qa-phy05/qa-phy05-runtime-readback.cjs | sort) <(git diff --name-only HEAD^ HEAD | sort)
-          test "$(git hash-object .github/qa/qa-phy05/qa-phy05-runtime-readback.cjs)" = 5ca928f686b550824bd0e1060208bde50fe1db7f
+          test "$(git hash-object .github/qa/qa-phy05/qa-phy05-runtime-readback.cjs)" = e8f2e629e2ef05486b7b3a9b8d4b79009922ca8e
           node --check .github/qa/qa-phy05/qa-phy05-runtime-readback.cjs
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162470367935 | jq -e '.run_id==52515145709 and .conclusion=="failure"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/runs/52470741445 | jq -e '.head_sha=="1ca3c2ecbf9cfe4d91f4d90b6fa79617ab89cf25" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/162321536875 | jq -e '.run_id==52470741445 and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/runs/52470250898 | jq -e '.head_sha=="d0b60f2bb79ea154fd7a008a2ace3a8099164277" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
