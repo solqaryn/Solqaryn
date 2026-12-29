@@ -191,7 +191,8 @@ public sealed class QaPhy04SerieExpedienteMySqlTests
                 var writer=new KardexMovimientoWriter(new MovimientoInventarioRepository(db,new Mock<IUsuarioScopeService>().Object));
                 var service=new TransferenciaInventarioMovimientoService(new TransferenciaInventarioRepository(db),
                     new TransferenciaInventarioExistenciaService(new ExistenciaVarianteConcurrencyService(db,new ExistenciaVarianteRepository(db))),
-                    writer,Current(a.Usuario).Object,uow.Object,new TransferenciaSerieCustodia(db,new TrazabilidadInventarioRepository(db)));
+                    writer,Current(a.Usuario).Object,uow.Object,new TransferenciaSerieCustodia(db,new TrazabilidadInventarioRepository(db)),
+                    new CosteoTransferenciaInventario(db,new CosteoSalidaPedidoConfirmado(db)));
                 return await op(service);
             }
             DespacharTransferenciaInventarioDto Despacho(params int[] ids)=>new(){Detalles=[new(){DetalleId=detalleId,CantidadDespachada=1,PartidasSerieIds=[..ids]}]};
@@ -210,6 +211,11 @@ public sealed class QaPhy04SerieExpedienteMySqlTests
                 Assert.Equal(0,(await db.Set<ExistenciaVariante>().SingleAsync(x=>x.ProductoVarianteId==a.Variante&&x.AlmacenId==destino)).StockFisico);
                 var consulta=new ConsultaTrazabilidadComercial(db);
                 Assert.DoesNotContain((await consulta.ListarAsync(a.Variante,a.Almacen,null,0,default))!,p=>p.Id==partida);
+                var capa=Assert.Single(await db.Set<CapaCostoInventario>().Where(c=>c.ProductoVarianteId==a.Variante).ToListAsync());
+                Assert.Equal(a.Almacen,capa.AlmacenId);Assert.Equal(1,capa.CantidadRestante);
+                var momento=Assert.Single(await db.MovimientosInventario.Where(m=>m.TransferenciaInventarioId==traslado).ToListAsync());
+                var costo=Assert.Single(await db.Set<AsignacionCostoMovimientoInventario>().Where(c=>c.MovimientoInventarioId==momento.Id).ToListAsync());
+                Assert.Equal(1,costo.Cantidad);Assert.Equal(capa.Id,costo.CapaCostoInventarioId);Assert.Equal(10m,costo.CostoTotal);
             }
             Assert.Equal("Recibida",(await Movimiento(s=>s.RecibirAsync(traslado,Recepcion(partida))))!.Estado);
             Assert.Equal(partida,Assert.Single(await Opciones(a)).PartidaId);
@@ -225,11 +231,58 @@ public sealed class QaPhy04SerieExpedienteMySqlTests
                 var eventos=await db.TransicionesTrazabilidadComercial.Where(e=>e.PartidaTrazabilidadComercialId==partida).OrderBy(e=>e.Id).ToListAsync();
                 Assert.Equal(new[]{EtapaCustodiaComercial.Entrada,EtapaCustodiaComercial.DespachoTransferencia,EtapaCustodiaComercial.RecepcionTransferencia},eventos.Select(e=>e.Etapa));
                 Assert.All(eventos,e=>Assert.NotNull(e.MovimientoInventarioId));
+                var capas=await db.Set<CapaCostoInventario>().Where(c=>c.ProductoVarianteId==a.Variante).OrderBy(c=>c.Id).ToListAsync();
+                Assert.Equal(2,capas.Count);
+                var capaOrigen=Assert.Single(capas.Where(c=>c.AlmacenId==a.Almacen));
+                var capaDestino=Assert.Single(capas.Where(c=>c.AlmacenId==destino));
+                Assert.Equal(1,capaOrigen.CantidadRestante);Assert.Equal(1,capaDestino.CantidadRestante);
+                Assert.Equal(capaOrigen.Id,capaDestino.CapaCostoOrigenId);
+                Assert.Equal(capaOrigen.CostoUnitario,capaDestino.CostoUnitario);
+                Assert.Equal(capaOrigen.FechaOrigenUtc,capaDestino.FechaOrigenUtc);
+                Assert.Equal(20m,capas.Sum(c=>c.ValorRestante));
+                var m=await db.MovimientosInventario.Where(m=>m.TransferenciaInventarioId==traslado).OrderBy(m=>m.Id).ToArrayAsync();
+                Assert.Equal(2,m.Length);Assert.Equal(capaOrigen.CostoUnitario,m[0].CostoUnitario);
+                Assert.Equal(capaOrigen.CostoUnitario,m[1].CostoUnitario);
+                var ids=m.Select(x=>x.Id).ToArray();
+                var costo=await db.Set<AsignacionCostoMovimientoInventario>().Where(x=>ids.Contains(x.MovimientoInventarioId)).OrderBy(x=>x.MovimientoInventarioId).ToArrayAsync();
+                Assert.Equal(2,costo.Length);Assert.Equal(capaOrigen.Id,costo[0].CapaCostoInventarioId);Assert.Equal(capaDestino.Id,costo[1].CapaCostoInventarioId);
+                Assert.Equal(costo[0].CostoTotal,costo[1].CostoTotal);
+
+            }
+            // Cancelación de la hermana: restaurar la capa original, no crear una nueva adquisición.
+            int cancelarId,cancelarDetalle,hermana;
+            await using(var db=new AppDbContext(opt,httpContextAccessor:Http(a.Empresa)))
+            {
+                var t=new TransferenciaInventario{Numero="TRF-PHY04-CANCEL",AlmacenOrigenId=a.Almacen,AlmacenDestinoId=destino};
+                var d=new TransferenciaInventarioDetalle{ProductoVarianteId=a.Variante};d.EstablecerCantidadSolicitada(1);t.Detalles.Add(d);
+                t.Solicitar(a.Usuario,DateTime.UtcNow);d.AprobarCantidad(1);t.Aprobar(a.Usuario,DateTime.UtcNow);
+                db.Add(t);await db.SaveChangesAsync();cancelarId=t.Id;cancelarDetalle=d.Id;
+                hermana=await db.PartidasTrazabilidadComercial.Where(p=>p.SerieInventarioId==a.SerieHermana).Select(p=>p.Id).SingleAsync();
+            }
+            Assert.Equal("EnTransito",(await Movimiento(s=>s.DespacharAsync(cancelarId,new(){Detalles=[new(){DetalleId=cancelarDetalle,CantidadDespachada=1,PartidasSerieIds=[hermana]}]})))!.Estado);
+            Assert.Equal("Cancelada",(await Movimiento(s=>s.CancelarAsync(cancelarId,new(){Motivo="Control cancelación de costo QA"})))!.Estado);
+            Assert.Equal("Cancelada",(await Movimiento(s=>s.CancelarAsync(cancelarId,new(){Motivo="Control cancelación de costo QA"})))!.Estado);
+            await using(var db=new AppDbContext(opt,httpContextAccessor:Http(a.Empresa)))
+            {
+                var capas=await db.Set<CapaCostoInventario>().Where(c=>c.ProductoVarianteId==a.Variante).ToListAsync();
+                Assert.Equal(2,capas.Count);Assert.Equal(20m,capas.Sum(c=>c.ValorRestante));
+                var capa=Assert.Single(capas.Where(c=>c.AlmacenId==a.Almacen));Assert.Equal(1,capa.CantidadRestante);
+                var io=await db.MovimientosInventario.Where(m=>m.TransferenciaInventarioId==cancelarId).OrderBy(m=>m.Id).ToArrayAsync();
+                Assert.Equal(2,io.Length);
+                var ids=io.Select(m=>m.Id).ToArray();
+                var costos=await db.Set<AsignacionCostoMovimientoInventario>().Where(x=>ids.Contains(x.MovimientoInventarioId)).ToArrayAsync();
+                Assert.Equal(2,costos.Length);Assert.All(costos,c=>Assert.Equal(capa.Id,c.CapaCostoInventarioId));
+                Assert.Equal(EstadoSerieInventario.Disponible,(await db.Set<SerieInventario>().SingleAsync(x=>x.Id==a.SerieHermana)).Estado);
             }
             var expediente=await Run(a,(r,t)=>r.EventosAsync(t,a.Variante,a.Serie,0,default));
             Assert.Equal(new[]{1,13,14},expediente.Select(x=>x.Etapa));Assert.All(expediente,x=>Assert.Equal(a.Serie,x.SerieId));
             Assert.Equal(confirmed,await Run(a,(r,t)=>r.ObtenerAsync(t,a.Variante,a.Serie,a.Evento,u.Id,default)));
             Assert.Equal(beforeB,await Snap(b));
+            await using(var db=new AppDbContext(opt,httpContextAccessor:Http(b.Empresa)))
+            {
+                var capa=Assert.Single(await db.Set<CapaCostoInventario>().Where(c=>c.ProductoVarianteId==b.Variante).ToListAsync());
+                Assert.Equal(1,capa.CantidadRestante);Assert.Equal(10m,capa.ValorRestante);
+            }
         }
         finally{await using var cleanup=new AppDbContext(opt);await cleanup.Database.EnsureDeletedAsync();}
     }

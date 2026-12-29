@@ -197,6 +197,7 @@ builder.Services.AddScoped<AjusteInventarioExistenciaCutoverService>();
 builder.Services.AddScoped<TransferenciaInventarioExistenciaService>();
 builder.Services.AddScoped<RecepcionCompraExistenciaMaterializador>();
 builder.Services.AddScoped<ITransferenciaInventarioMovimientoService, TransferenciaInventarioMovimientoService>();
+builder.Services.AddScoped<ITransferenciaCosteo, CosteoTransferenciaInventario>();
 builder.Services.AddScoped<ITransferenciaInventarioService, TransferenciaInventarioService>();
 builder.Services.AddScoped<ISolicitudCompraService, SolicitudCompraService>();
 builder.Services.AddScoped<IDependenciasAnulacionCompra, DependenciasAnulacionCompra>();

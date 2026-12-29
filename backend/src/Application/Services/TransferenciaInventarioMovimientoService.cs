@@ -18,6 +18,7 @@ public sealed class TransferenciaInventarioMovimientoService : ITransferenciaInv
     private readonly ICurrentUserService _currentUser;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ITransferenciaSerieCustodia? _series;
+    private readonly ITransferenciaCosteo? _costeo;
 
     public TransferenciaInventarioMovimientoService(
         ITransferenciaInventarioRepository repository,
@@ -25,7 +26,8 @@ public sealed class TransferenciaInventarioMovimientoService : ITransferenciaInv
         IKardexMovimientoWriter kardexWriter,
         ICurrentUserService currentUser,
         IUnitOfWork unitOfWork,
-        ITransferenciaSerieCustodia? series = null)
+        ITransferenciaSerieCustodia? series = null,
+        ITransferenciaCosteo? costeo = null)
     {
         _repository = repository;
         _existencias = existencias;
@@ -33,6 +35,7 @@ public sealed class TransferenciaInventarioMovimientoService : ITransferenciaInv
         _currentUser = currentUser;
         _unitOfWork = unitOfWork;
         _series = series;
+        _costeo = costeo;
     }
 
     public async Task<TransferenciaInventarioDto?> DespacharAsync(
@@ -60,6 +63,7 @@ public sealed class TransferenciaInventarioMovimientoService : ITransferenciaInv
 
             ValidarQueNoLiberaCuarentena(transferencia);
             AplicarDespacho(transferencia, dto);
+            var valorar = _costeo is not null && await _costeo.PrepararAsync(transferencia, cierre: false);
             var lockSet = await _existencias.BloquearParaDespachoAsync(transferencia);
             var transiciones = await _existencias.AplicarDespachoCompletoAsync(lockSet, transferencia);
             await _kardex.RegistrarDespachoAsync(
@@ -70,6 +74,7 @@ public sealed class TransferenciaInventarioMovimientoService : ITransferenciaInv
 
             ExigirCustodiaSiSerializada(transferencia);
             if (_series is not null) await _series.DespacharAsync(transferencia, dto);
+            if (valorar) await _costeo!.DespacharAsync(transferencia);
             transferencia.MarcarEnTransito(usuarioId, DateTime.UtcNow);
             MarcarActualizacion(transferencia, usuarioId);
             _repository.Update(transferencia);
@@ -108,6 +113,7 @@ public sealed class TransferenciaInventarioMovimientoService : ITransferenciaInv
             if (transferencia.Detalles.Any(x => !x.RecepcionCerrada))
                 throw new BusinessRuleException("Todos los detalles deben cerrar su recepción antes de completar la transferencia.");
 
+            var valorar = _costeo is not null && await _costeo.PrepararAsync(transferencia, cierre: true);
             var lockSet = await _existencias.BloquearParaRecepcionAsync(transferencia);
             var transiciones = await _existencias.AplicarRecepcionAsync(lockSet, transferencia);
             await _kardex.RegistrarRecepcionAsync(
@@ -118,6 +124,7 @@ public sealed class TransferenciaInventarioMovimientoService : ITransferenciaInv
 
             ExigirCustodiaSiSerializada(transferencia);
             if (_series is not null) await _series.RecibirAsync(transferencia, dto);
+            if (valorar) await _costeo!.CompletarAsync(transferencia, cancelar: false);
             transferencia.Recibir(usuarioId, DateTime.UtcNow);
             MarcarActualizacion(transferencia, usuarioId);
             _repository.Update(transferencia);
@@ -151,6 +158,7 @@ public sealed class TransferenciaInventarioMovimientoService : ITransferenciaInv
 
             if (transferencia.Estado == EstadoTransferenciaInventario.EnTransito)
             {
+                var valorar = _costeo is not null && await _costeo.PrepararAsync(transferencia, cierre: true);
                 var lockSet = await _existencias.BloquearParaCancelacionEnTransitoAsync(transferencia);
                 var transiciones = await _existencias.AplicarCancelacionEnTransitoAsync(lockSet, transferencia);
                 await _kardex.RegistrarCancelacionAsync(
@@ -160,6 +168,7 @@ public sealed class TransferenciaInventarioMovimientoService : ITransferenciaInv
                     _currentUser.NombreUsuario);
                 ExigirCustodiaSiSerializada(transferencia);
                 if (_series is not null) await _series.CancelarAsync(transferencia);
+                if (valorar) await _costeo!.CompletarAsync(transferencia, cancelar: true);
             }
 
             try
