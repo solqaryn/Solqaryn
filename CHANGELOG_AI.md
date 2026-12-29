@@ -1,3 +1,7 @@
+## QA AUD-01 — conciliación residual y prueba del frontend QA desplegado
+
+- Modal/búsqueda: recuperación 52632346982, dos fallos causales reproducidos y 7/7 pruebas aprobadas, presupuesto 649,59 kB. Trece nuevos fallos reproducidos y corregidos en tres grupos. Vercel administrativo QA despliegue dpl_CM7YPwxswS8xrx8iDXCamgz3h9EJ READY, fuente funcional 482738f538d41ab11e8667880c73fa89ea35e560; portal público, backend, base y producción intactos. Conciliación de 35 componentes agregados, 132 modificados, uno retirado, 50 fuentes por hash y cinco paquetes de evidencia. Verificar acceso real y simulación explícita de estados del cliente sin lectura/escritura de negocio sobre la cuenta QA previamente autorizada. Todavía no certificado.
+
 ## QA AUD-01 — recuperar exclusivamente los arneses de prueba
 
 - Run 52632060747: cinco pruebas existentes aprobadas; dos nuevas fallaron por inyección local de MatDialog y espera incompleta de la consulta, tanto en fuente anterior como candidata. No se acredita reproducción causal con esos arneses. Se corrige sólo prueba/CI: proveedor local explícito y espera de promesa de consulta. Reproducir sobre fuente anterior exacta y confirmar candidato sin cambios runtime.

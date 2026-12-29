@@ -1,0 +1,2316 @@
+{
+  "status": "conciliación residual previa al cierre, no certificación general por mera presencia",
+  "base": "45ee1a076a07e9656971d0bf5e53642ddac9cef7",
+  "delta": "5a630b0a8354e856921c63633944f125fbeacab4",
+  "runtimeFrontend": "482738f538d41ab11e8667880c73fa89ea35e560",
+  "stats": {
+    "rutasHistoricas": 150,
+    "pantallasHistoricas": 149,
+    "redireccionHistorica": 1,
+    "agregados": 35,
+    "modificados": 132,
+    "retirados": 1
+  },
+  "added": [
+    {
+      "path": "frontend/src/app/features/configuracion/catalogo-documentos-dialog.component.ts",
+      "blob_pre_aud": "51383ddb2a7fcc8068b1c78dd6251277c5be2d05",
+      "template_blob_pre_aud": null,
+      "spec_blob_pre_aud": null,
+      "e": [
+        "GEO04",
+        "GEO09"
+      ],
+      "scope": "Editor de catálogos, cancelación, desactivación y consulta separada. Brecha falsa ausencia corregida.",
+      "aud": "52631704575"
+    },
+    {
+      "path": "frontend/src/app/features/caja/tesoreria-caja.component.ts",
+      "blob_pre_aud": "440094ea814091a9bc0a0af0e265ec8835db4185",
+      "template_blob_pre_aud": null,
+      "spec_blob_pre_aud": "e1a3631472f22cdc22d9633220f46f5be31f83f7",
+      "e": [
+        "PHY01",
+        "PHY02",
+        "PHY10",
+        "UX04"
+      ],
+      "scope": "Caja, selección de turno/custodio, alta/edición restringida, confirmación, histórico, galería y cancelación; sin saldo inventado."
+    },
+    {
+      "path": "frontend/src/app/features/activos-fijos/activos-fijos.component.ts",
+      "blob_pre_aud": "9e40a6871fc8cee53b8e56c0cb8b8badeb7d3500",
+      "template_blob_pre_aud": "8ff594dc52fda897bc078df51d58d3795f9ed9e2",
+      "spec_blob_pre_aud": null,
+      "e": [
+        "PHY05",
+        "PHY06",
+        "PHY07",
+        "PHY12"
+      ],
+      "scope": "Listado y categorías, alta, consulta, documentos privados y lector. Brecha carga/error/vacío y pérdida de permiso recuperada en AUD01.",
+      "aud": "52631340343"
+    },
+    {
+      "path": "frontend/src/app/features/activos-fijos/activo-ciclo.component.ts",
+      "blob_pre_aud": "c3e9bbd21cc951a6f48a965d5a959277e558b353",
+      "template_blob_pre_aud": "184e1a65dfa87aacd599964594820f4955f4fdf0",
+      "spec_blob_pre_aud": null,
+      "e": [
+        "PHY06",
+        "PHY10",
+        "PHY12"
+      ],
+      "scope": "Consulta histórica, mantenimiento, alta de evento, negaciones y evidencia privada; formulario y relectura de evento en QA. Lectura vacía sólo dentro de ciclo válido."
+    },
+    {
+      "path": "frontend/src/app/features/activos-fijos/activo-contable.component.ts",
+      "blob_pre_aud": "0cec3d18c74a915bd03e134c686d469298d00cbd",
+      "template_blob_pre_aud": "248af24612f0ab2600e5dd51a4a15c5e5b72923b",
+      "spec_blob_pre_aud": null,
+      "e": [
+        "PHY07",
+        "PHY12"
+      ],
+      "scope": "Contrato, selección fiscal, movimiento, depreciación, baja y reversión; formularios y permisos propios; evidencia de asiento equilibrado y relectura."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/catalogo-telefonia-dialog.component.ts",
+      "blob_pre_aud": "0a50545d0974d33be6dcfaa9365f1da3a13287b8",
+      "template_blob_pre_aud": null,
+      "spec_blob_pre_aud": "36e71e3387abd789d4d9b995b406ac35856d4cbd",
+      "e": [
+        "GEO03",
+        "AUTH01"
+      ],
+      "scope": "Regla, selección, cancelación, reintento y persistencia; catálogo vacío sólo tras lectura.",
+      "aud": "52631704575"
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/catalogo-fiscal-regional-dialog.component.ts",
+      "blob_pre_aud": "455d500e1fa4550e9b95f65bc8549b94b41f7e36",
+      "template_blob_pre_aud": null,
+      "spec_blob_pre_aud": null,
+      "e": [
+        "GEO09",
+        "GEO11",
+        "PHY07"
+      ],
+      "scope": "Perfil fiscal, selección empresarial y reglas, datos de formulario y permiso; ausencia confirmada, bloqueo de guardar con consulta no confirmada. No autoriza fiscal externo.",
+      "aud": "52631704575"
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/catalogo-geografico-dialog.component.ts",
+      "blob_pre_aud": "43d6d08acea985dd380169077223c41ff9c90d6f",
+      "template_blob_pre_aud": "919f06da2c9007d2ec32782e3887b2892a256e4c",
+      "spec_blob_pre_aud": "f01913ce74c11333927937972acccce952018b46",
+      "e": [
+        "GEO01",
+        "GEO02"
+      ],
+      "scope": "Catálogo y búsqueda paginada, editor y autoridad. Error de búsqueda explícito y reintento recuperados.",
+      "aud": "52632346982"
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/catalogo-territorial-dialog.component.ts",
+      "blob_pre_aud": "d9591e8ebb26fb13e6ae3052970554c96ca4df63",
+      "template_blob_pre_aud": "246acb1f205dfcead50613fc48f2b6161b179869",
+      "spec_blob_pre_aud": "ce5aedff7ea6ea568221f6af8887409f82285a73",
+      "e": [
+        "GEO02",
+        "GEO07"
+      ],
+      "scope": "Consulta, carga, reintento de error, filtros, referencias, alta, cancelar y guardar, negativa por dependencia."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/catalogo-monedas-dialog.component.ts",
+      "blob_pre_aud": "f71613cb50e3bee6a7012098420b29c23f334e0b",
+      "template_blob_pre_aud": null,
+      "spec_blob_pre_aud": null,
+      "e": [
+        "GEO05",
+        "GEO06",
+        "GEO11"
+      ],
+      "scope": "Listado monetario, editor, selección y desactivación; ausencia requiere lectura confirmada.",
+      "aud": "52631704575"
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/catalogo-tipo-cambio-dialog.component.ts",
+      "blob_pre_aud": "8865603143b1c1bf5b9effedecbf07846d62ccc6",
+      "template_blob_pre_aud": null,
+      "spec_blob_pre_aud": null,
+      "e": [
+        "GEO06",
+        "GEO08"
+      ],
+      "scope": "Tasas, publicación/retiro, cotización y permisos, destino de cotización invalidado al fallar consulta.",
+      "aud": "52631704575"
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/politica-intentos-card.component.ts",
+      "blob_pre_aud": "80ab5978be47c9447765a8ef6c39d640d885f4f6",
+      "template_blob_pre_aud": null,
+      "spec_blob_pre_aud": "ce96fca2d745daa6028472b5555cf4a70d3ccec6",
+      "e": [
+        "AUTH02",
+        "AUTH08"
+      ],
+      "scope": "Formulario de política, bloqueo y desbloqueo, guardias, reintento y permisos; sin OTP expuestos."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/respaldo-empresa-card.component.ts",
+      "blob_pre_aud": "2c56cce52a1de4f0b4d9fc5afa22b611ac2a184d",
+      "template_blob_pre_aud": null,
+      "spec_blob_pre_aud": "c3f0d285b7ed1f7865ae87151e71d48be1a2918f",
+      "e": [
+        "GEO10",
+        "PHY11",
+        "UX04"
+      ],
+      "scope": "Vista de plan, disponibilidad, agenda, trabajos, lector y acciones limitadas; respaldo/restauración real bajo alcance PHY11 y fuera de esta auditoría visual."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/tema-calendario.component.ts",
+      "blob_pre_aud": "30536bc5f3fd1f9710c8be3d82fafee20a41ed6f",
+      "template_blob_pre_aud": "bf1733cbd9203b90c72e10c9336507e5b581bda0",
+      "spec_blob_pre_aud": null,
+      "e": [
+        "VIS06",
+        "VIS07"
+      ],
+      "scope": "Carga de revisión, vacío confirmado, conflicto, programación, confirmación y restauración de calendario; permiso."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/identidad-visual-editor.component.ts",
+      "blob_pre_aud": "0627332304592e10c15eb0d0a7d19913716a0869",
+      "template_blob_pre_aud": "e9dc46d51af1b655ddc6331f100a9173ec87e696",
+      "spec_blob_pre_aud": "6f120bbc237493018c41b2a266758ef445f8abdb",
+      "e": [
+        "VIS01",
+        "VIS02",
+        "VIS03",
+        "VIS04",
+        "VIS05",
+        "VIS07"
+      ],
+      "scope": "Editor por campos, preview sin escritura, estados visuales ilustrativos, error de contraste, guardado, restauración y permisos."
+    },
+    {
+      "path": "frontend/src/app/features/recepciones-compra/recepcion-trazable-dialog.component.ts",
+      "blob_pre_aud": "35d3b235ce6b7f4e767647bb6d8a02189d258f9c",
+      "template_blob_pre_aud": null,
+      "spec_blob_pre_aud": "5538b623f247fc3e2188b0f07ba30761a0bec6bd",
+      "e": [
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Recepción trazable: lote, serie, evidencia, validación y cancelación; resultado confirmado y pertenencia de empresa."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/lote-expediente.component.ts",
+      "blob_pre_aud": "2e3b45beec61abe7bdfdb61e411af3592fa8f9e0",
+      "template_blob_pre_aud": null,
+      "spec_blob_pre_aud": null,
+      "e": [
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Expediente privado de eventos/evidencias, permiso, selección, formulario, reintento y retiro; falso vacío/cursor corregidos.",
+      "aud": "52631340343"
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/tienda-publicacion-card.component.ts",
+      "blob_pre_aud": "897e4effdf9b1b9e903f0040be7a5e9c4395ef0e",
+      "template_blob_pre_aud": null,
+      "spec_blob_pre_aud": "b291507f4f5a0bd6cd208472d7569be78944dba7",
+      "e": [
+        "AUTH09",
+        "COM06",
+        "UX03"
+      ],
+      "scope": "Consulta de modalidades contratadas y principal, carga/error, no hay edición por empresa; escritura N/A (plataforma controla)."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/serie-expediente.component.ts",
+      "blob_pre_aud": "105726f64a4401845c096ec00da2ec250fceaabc",
+      "template_blob_pre_aud": null,
+      "spec_blob_pre_aud": null,
+      "e": [
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Custodia, serie enmascarada, evidencia, permisos y reintentos; falso vacío/cursor/identidad revocada corregidos.",
+      "aud": "52631340343"
+    },
+    {
+      "path": "frontend/src/app/features/plataforma/plataforma.component.ts",
+      "blob_pre_aud": "5b3134b368fe28555d1f69732545fbb8e4af8cb8",
+      "template_blob_pre_aud": "e5c171f467e282fd016d777ff7de6b4c5cddc891",
+      "spec_blob_pre_aud": null,
+      "e": [
+        "UX06",
+        "AUTH08",
+        "AUTH09",
+        "VIS07"
+      ],
+      "scope": "Roles, usuarios, empresas/planes, auditoría y revisión; carga/error/permiso de modal con reintento. Permanecen controles institucionales de mutación.",
+      "aud": "52632346982"
+    },
+    {
+      "path": "frontend/src/app/features/storefront/storefront-gallery-controls.component.ts",
+      "blob_pre_aud": "059c0b5b4b1d709cc083a4a5d9ecc2cd90d6d6b6",
+      "template_blob_pre_aud": null,
+      "spec_blob_pre_aud": null,
+      "e": [
+        "COM06",
+        "COM08"
+      ],
+      "scope": "Controles de galería: anterior/pausa/siguiente y cuenta; una imagen sin controles; carga/error en consumidor, no formulario ni escritura propia."
+    },
+    {
+      "path": "frontend/src/app/features/storefront/storefront-publicacion.component.ts",
+      "blob_pre_aud": "8bbb1fe3f1cfb2c7144b50f7a9691af2a688a5b0",
+      "template_blob_pre_aud": null,
+      "spec_blob_pre_aud": null,
+      "e": [
+        "AUTH09",
+        "COM06"
+      ],
+      "scope": "Resolución de portada por dirección, carga, dirección no disponible, fallo y portada confirmada. No escribe ni contiene formularios y diálogos propios."
+    },
+    {
+      "path": "frontend/src/app/features/storefront/storefront-commercial-styles.component.ts",
+      "blob_pre_aud": "07db99eb75c56c2e65d719a4025db96537d8d624",
+      "template_blob_pre_aud": null,
+      "spec_blob_pre_aud": null,
+      "e": [
+        "COM06",
+        "COM08",
+        "UX05"
+      ],
+      "scope": "Componente sin plantilla ni interacción, únicamente estilos; estados/formulario/modal/permiso no aplican a este contenedor; verificados en consumidores."
+    },
+    {
+      "path": "frontend/src/app/features/storefront/storefront-journey.public-qa.component.ts",
+      "blob_pre_aud": "426f79af7cf7bc3453ae9f1244a86a1687e8b60c",
+      "template_blob_pre_aud": null,
+      "spec_blob_pre_aud": null,
+      "e": [
+        "AUTH07",
+        "AUTH09",
+        "COM06",
+        "COM08"
+      ],
+      "scope": "Resolución por dirección, carga/error/reintento/no disponible y recorrido público completo; permisos de cuenta en consumidores."
+    },
+    {
+      "path": "frontend/src/app/features/storefront/storefront-directorio.public-qa.component.ts",
+      "blob_pre_aud": "c87f4c52f7834770d9e6f4733552383bf5d20723",
+      "template_blob_pre_aud": null,
+      "spec_blob_pre_aud": null,
+      "e": [
+        "AUTH09",
+        "COM06"
+      ],
+      "scope": "Directorio: carga, fallo/reintento, vacío, resultados y enlace principal; no guarda datos de negocio ni requiere sesión pública."
+    },
+    {
+      "path": "frontend/src/app/shared/documentos/documento-selector.component.ts",
+      "blob_pre_aud": "b052c4fa0d2ff8f2608358dc460c35638cc744ef",
+      "template_blob_pre_aud": null,
+      "spec_blob_pre_aud": null,
+      "e": [
+        "GEO04",
+        "GEO09"
+      ],
+      "scope": "Tipo de documento normalizado y referencias, selección explícita; carga, fallo y permisos heredados del formulario consumidor."
+    },
+    {
+      "path": "frontend/src/app/shared/localizacion/localizacion-selector.component.ts",
+      "blob_pre_aud": "662da1bbe272fc4328c89a3b9eebe01b108e4c5e",
+      "template_blob_pre_aud": null,
+      "spec_blob_pre_aud": null,
+      "e": [
+        "GEO08"
+      ],
+      "scope": "Selección de formato, idioma/zona, carga de catálogo y selección explícita; sin escritura independiente."
+    },
+    {
+      "path": "frontend/src/app/shared/localizacion/localizacion-personal-card.component.ts",
+      "blob_pre_aud": "2bf547059533be34cffa794b85f80a4650b2fc50",
+      "template_blob_pre_aud": null,
+      "spec_blob_pre_aud": null,
+      "e": [
+        "GEO08",
+        "AUTH08"
+      ],
+      "scope": "Preferencia individual, formato, guardado y restauración; aislada de autoridad empresarial."
+    },
+    {
+      "path": "frontend/src/app/shared/direcciones/direccion-selector.component.ts",
+      "blob_pre_aud": "55635db4b7a84c3d46d1f754a2664727688c02ae",
+      "template_blob_pre_aud": null,
+      "spec_blob_pre_aud": null,
+      "e": [
+        "GEO07"
+      ],
+      "scope": "Referencias y selección geográfica, carga/error, aplica selección explícita; no escritura independiente, formulario consumidor."
+    },
+    {
+      "path": "frontend/src/app/features/vitrina-comercial/vitrina-comercial.component.ts",
+      "blob_pre_aud": "6c78915ee0177d92da41790b3ffb86c893a919c8",
+      "template_blob_pre_aud": "2f623e22cc1edf403678af8e0b75ff0ed61bb58f",
+      "spec_blob_pre_aud": null,
+      "e": [
+        "COM02",
+        "COM03",
+        "COM04",
+        "COM05",
+        "COM06",
+        "COM07",
+        "COM08"
+      ],
+      "scope": "Listado, error 503/reintento, búsqueda y vacío, editor, guardado, descarte, pausa, calendario, stock, permisos y A/B."
+    },
+    {
+      "path": "frontend/src/app/shared/tesoreria/destino-tesoreria.component.ts",
+      "blob_pre_aud": "7f5e3c55245fa5fff18ed06b84a11f70c1ccb008",
+      "template_blob_pre_aud": null,
+      "spec_blob_pre_aud": null,
+      "e": [
+        "UX04",
+        "PHY01",
+        "PHY12",
+        "GEO05"
+      ],
+      "scope": "Seleccionar destino por moneda/empresa, caja/cuenta/no movimiento, carga/error/ausencia. La persistencia y permisos están en formulario/operación propietaria; nunca cobra por sí mismo."
+    },
+    {
+      "path": "frontend/src/app/shared/monedas/moneda-selector.component.ts",
+      "blob_pre_aud": "a261751b04dbf2ca2eea99254dd649dda4c52e48",
+      "template_blob_pre_aud": null,
+      "spec_blob_pre_aud": null,
+      "e": [
+        "GEO05",
+        "GEO06",
+        "GEO11"
+      ],
+      "scope": "Moneda/país, paginación, selector, lectura histórica y selección por usuario; no escritura independiente."
+    },
+    {
+      "path": "frontend/src/app/shared/recuperacion/contactos-recuperacion.component.ts",
+      "blob_pre_aud": "70d554f4be5c66cf891091c6eb9aaa7fd076fc14",
+      "template_blob_pre_aud": null,
+      "spec_blob_pre_aud": "e98422cd7f2f97515c7c07ae46ed4fbb91df292a",
+      "e": [
+        "AUTH01",
+        "AUTH02",
+        "AUTH08"
+      ],
+      "scope": "Contactos privados, verificación/desafío, formulario/diálogo y permisos; canales externos no habilitados quedan diferidos."
+    },
+    {
+      "path": "frontend/src/app/shared/telefonia/telefono-regla-selector.component.ts",
+      "blob_pre_aud": "5ab8170c924ec3ed8173554e8907f6c3a5add731",
+      "template_blob_pre_aud": null,
+      "spec_blob_pre_aud": "65f4bdc0e46b82fdec7fbfaba5acc75102780f91",
+      "e": [
+        "GEO03",
+        "AUTH01"
+      ],
+      "scope": "Reglas, carga y fallo/reintento, selección explícita, sin escritura independiente."
+    },
+    {
+      "path": "frontend/src/app/shared/recuperacion/recuperar-password.component.ts",
+      "blob_pre_aud": "49d78b1a3653757dc16c0e22c9f17f5688a3f824",
+      "template_blob_pre_aud": "79fd503bc05dc916e5083e74c77b644144edb1ba",
+      "spec_blob_pre_aud": "4f321f3bc3efc4b6e89df9eeead37765ac746f68",
+      "e": [
+        "AUTH07",
+        "AUTH04",
+        "AUTH08"
+      ],
+      "scope": "Solicitar/confirmar/restablecer, fallo y seguridad de canal, UI teclado; WhatsApp/SMS reales diferidos."
+    }
+  ],
+  "modified": [
+    {
+      "path": "frontend/src/app/app.component.ts",
+      "family": "app",
+      "e": [
+        "UI01",
+        "AUTH09",
+        "VIS01",
+        "UX06"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/almacenes/almacen-form.component.ts",
+      "family": "almacenes",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO07",
+        "PHY08",
+        "PHY09"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/almacenes/almacenes-list.component.ts",
+      "family": "almacenes",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO07",
+        "PHY08",
+        "PHY09"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/asientos-contables/asientos-contables.component.ts",
+      "family": "asientos-contables",
+      "e": [
+        "UI01",
+        "UX04",
+        "PHY07",
+        "GEO08"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/asientos-contables/evento-contable-panel.component.ts",
+      "family": "asientos-contables",
+      "e": [
+        "UI01",
+        "UX04",
+        "PHY07",
+        "GEO08"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/auditoria/auditoria-list.component.ts",
+      "family": "auditoria",
+      "e": [
+        "UI01",
+        "AUTH08",
+        "GEO08",
+        "UX06"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/caja/caja-flujo-shell.component.ts",
+      "family": "caja",
+      "e": [
+        "UI01",
+        "UX04",
+        "PHY01",
+        "PHY02",
+        "PHY10"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/cargas-masivas/cargas-masivas.component.ts",
+      "family": "cargas-masivas",
+      "e": [
+        "UI01",
+        "UX04",
+        "GEO04",
+        "GEO08",
+        "GEO11"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/catalogos-producto/catalogo-producto-list.component.ts",
+      "family": "catalogos-producto",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX06",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/categorias/categoria-form.component.ts",
+      "family": "categorias",
+      "e": [
+        "UI01",
+        "UX03",
+        "PHY08",
+        "PHY09",
+        "COM02"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/categorias/categorias-list.component.ts",
+      "family": "categorias",
+      "e": [
+        "UI01",
+        "UX03",
+        "PHY08",
+        "PHY09",
+        "COM02"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/centro-reportes/centro-reportes.component.ts",
+      "family": "centro-reportes",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "GEO08"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/centros-costo/centros-costo.component.ts",
+      "family": "centros-costo",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "GEO08"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/clientes/cliente-form.component.ts",
+      "family": "clientes",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "GEO04",
+        "GEO07",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/clientes/clientes-list.component.ts",
+      "family": "clientes",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "GEO04",
+        "GEO07",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/compras/compra-detail.component.ts",
+      "family": "compras",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "GEO05",
+        "GEO08",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/compras/compra-form.component.ts",
+      "family": "compras",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "GEO05",
+        "GEO08",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/compras/compras-list.component.ts",
+      "family": "compras",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "GEO05",
+        "GEO08",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/compras/evaluaciones-proveedor/evaluaciones-proveedor.component.ts",
+      "family": "compras",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "GEO05",
+        "GEO08",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/compras/three-way-match/three-way-match.component.ts",
+      "family": "compras",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "GEO05",
+        "GEO08",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/automatizacion-configuracion-card.component.ts",
+      "family": "configuracion",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "AUTH02",
+        "AUTH08",
+        "GEO01",
+        "GEO08",
+        "VIS07"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/configuracion.component.ts",
+      "family": "configuracion",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "AUTH02",
+        "AUTH08",
+        "GEO01",
+        "GEO08",
+        "VIS07"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/email-empresarial-card.component.ts",
+      "family": "configuracion",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "AUTH02",
+        "AUTH08",
+        "GEO01",
+        "GEO08",
+        "VIS07"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/empresa-administracion-card.component.ts",
+      "family": "configuracion",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "AUTH02",
+        "AUTH08",
+        "GEO01",
+        "GEO08",
+        "VIS07"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/empresa-configuracion-plantillas-tenant-card.component.ts",
+      "family": "configuracion",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "AUTH02",
+        "AUTH08",
+        "GEO01",
+        "GEO08",
+        "VIS07"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts",
+      "family": "configuracion",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "AUTH02",
+        "AUTH08",
+        "GEO01",
+        "GEO08",
+        "VIS07"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/secuencia-documento-card.component.ts",
+      "family": "configuracion",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "AUTH02",
+        "AUTH08",
+        "GEO01",
+        "GEO08",
+        "VIS07"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/suscripcion-saas-card.component.ts",
+      "family": "configuracion",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "AUTH02",
+        "AUTH08",
+        "GEO01",
+        "GEO08",
+        "VIS07"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/whatsapp-business-card.component.ts",
+      "family": "configuracion",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "AUTH02",
+        "AUTH08",
+        "GEO01",
+        "GEO08",
+        "VIS07"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/costos-envio/costos-envio.component.ts",
+      "family": "costos-envio",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "GEO07"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.ts",
+      "family": "cuentas-bancarias",
+      "e": [
+        "UI01",
+        "UX04",
+        "GEO05",
+        "GEO08"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/cuentas-por-cobrar/cuentas-por-cobrar.component.ts",
+      "family": "cuentas-por-cobrar",
+      "e": [
+        "UI01",
+        "UX04",
+        "GEO05",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/dashboard/dashboard.component.ts",
+      "family": "dashboard",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO08",
+        "AUTH09"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/descuentos/descuento-form.component.ts",
+      "family": "descuentos",
+      "e": [
+        "UI01",
+        "UX03",
+        "COM03",
+        "GEO08"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/descuentos/descuentos-list.component.ts",
+      "family": "descuentos",
+      "e": [
+        "UI01",
+        "UX03",
+        "COM03",
+        "GEO08"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/estados-financieros/estados-financieros.component.ts",
+      "family": "estados-financieros",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO05",
+        "GEO08"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/facturas/factura-fiscal-emision.component.ts",
+      "family": "facturas",
+      "e": [
+        "UI01",
+        "UX04",
+        "GEO09",
+        "GEO11",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/facturas/factura-pagos.component.ts",
+      "family": "facturas",
+      "e": [
+        "UI01",
+        "UX04",
+        "GEO09",
+        "GEO11",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/facturas/factura-view.component.ts",
+      "family": "facturas",
+      "e": [
+        "UI01",
+        "UX04",
+        "GEO09",
+        "GEO11",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/finanzas/cuentas-por-pagar/cuentas-por-pagar.component.ts",
+      "family": "finanzas",
+      "e": [
+        "UI01",
+        "UX04",
+        "GEO05",
+        "GEO08",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/finanzas/finanzas.component.ts",
+      "family": "finanzas",
+      "e": [
+        "UI01",
+        "UX04",
+        "GEO05",
+        "GEO08",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/impuestos/impuesto-form.component.ts",
+      "family": "impuestos",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO09",
+        "GEO11"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/impuestos/impuestos-list.component.ts",
+      "family": "impuestos",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO09",
+        "GEO11"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/ajuste-detail.component.ts",
+      "family": "inventario",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/ajuste-form.component.ts",
+      "family": "inventario",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/ajustes-list.component.ts",
+      "family": "inventario",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/conteo-inventario-detail.component.ts",
+      "family": "inventario",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/conteo-inventario-form.component.ts",
+      "family": "inventario",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/conteos-inventario-list.component.ts",
+      "family": "inventario",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/costeo-inventario.component.ts",
+      "family": "inventario",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/existencia-variante-form.component.ts",
+      "family": "inventario",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/existencias-variante-list.component.ts",
+      "family": "inventario",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/movimientos-list.component.ts",
+      "family": "inventario",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/reserva-inventario-detail.component.ts",
+      "family": "inventario",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/reserva-inventario-form.component.ts",
+      "family": "inventario",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/reservas-inventario-list.component.ts",
+      "family": "inventario",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/transferencia-detail.component.ts",
+      "family": "inventario",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/transferencia-form.component.ts",
+      "family": "inventario",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/transferencias-list.component.ts",
+      "family": "inventario",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/trazabilidad-variante-page.component.ts",
+      "family": "inventario",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/login/login.component.ts",
+      "family": "login",
+      "e": [
+        "UI01",
+        "AUTH02",
+        "AUTH07",
+        "AUTH09"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/metodos-pago/metodos-pago.component.ts",
+      "family": "metodos-pago",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "GEO05"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/ordenes-compra/orden-compra-form.component.ts",
+      "family": "ordenes-compra",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX06",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/ordenes-compra/ordenes-compra-shell.component.ts",
+      "family": "ordenes-compra",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX06",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/perfil/perfil.component.ts",
+      "family": "perfil",
+      "e": [
+        "UI01",
+        "UX03",
+        "AUTH01",
+        "GEO08"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/periodos-contables/periodos-contables.component.ts",
+      "family": "periodos-contables",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO08",
+        "PHY07"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/permisos/permisos-matrix.component.ts",
+      "family": "permisos",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX06",
+        "AUTH08"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/plan-cuentas/plan-cuentas.component.ts",
+      "family": "plan-cuentas",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "PHY07"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/preparaciones-pedido-venta/preparaciones-pedido-venta.component.ts",
+      "family": "preparaciones-pedido-venta",
+      "e": [
+        "UI01",
+        "UX06",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/productos/producto-combination-generator.component.ts",
+      "family": "productos",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX06",
+        "COM02",
+        "COM07",
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/productos/producto-detail.component.ts",
+      "family": "productos",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX06",
+        "COM02",
+        "COM07",
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/productos/producto-form.component.ts",
+      "family": "productos",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX06",
+        "COM02",
+        "COM07",
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/productos/producto-variantes.component.ts",
+      "family": "productos",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX06",
+        "COM02",
+        "COM07",
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/productos/productos-list.component.ts",
+      "family": "productos",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX06",
+        "COM02",
+        "COM07",
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/productos/trazabilidad-variante-panel.component.ts",
+      "family": "productos",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX06",
+        "COM02",
+        "COM07",
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva.",
+      "aud": "52630177808"
+    },
+    {
+      "path": "frontend/src/app/features/proveedores/proveedor-form.component.ts",
+      "family": "proveedores",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "GEO04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/proveedores/proveedores-list.component.ts",
+      "family": "proveedores",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "GEO04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/recepciones-compra/recepcion-compra-detail.component.ts",
+      "family": "recepciones-compra",
+      "e": [
+        "UI01",
+        "UX03",
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/recepciones-compra/recepcion-compra-form.component.ts",
+      "family": "recepciones-compra",
+      "e": [
+        "UI01",
+        "UX03",
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/recepciones-compra/recepciones-compra-shell.component.ts",
+      "family": "recepciones-compra",
+      "e": [
+        "UI01",
+        "UX03",
+        "PHY03",
+        "PHY04",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/rentabilidad/filtros/rentabilidad-filtros.component.ts",
+      "family": "rentabilidad",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO08",
+        "GEO11"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/rentabilidad/rentabilidad.component.ts",
+      "family": "rentabilidad",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO08",
+        "GEO11"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/rentabilidad/tabla/rentabilidad-resultados-tabla/rentabilidad-resultados-tabla.component.ts",
+      "family": "rentabilidad",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO08",
+        "GEO11"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/reportes-administrativos/reportes-administrativos.component.ts",
+      "family": "reportes-administrativos",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO08"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/reportes-compras/filtros/reporte-compras-filtros.component.ts",
+      "family": "reportes-compras",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO08",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/reportes-compras/reportes-compras.component.ts",
+      "family": "reportes-compras",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO08",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/reportes-compras/tabla/reportes-compras-tabla.component.ts",
+      "family": "reportes-compras",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO08",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/reportes-inventario/kardex/kardex.component.ts",
+      "family": "reportes-inventario",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO08",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/reportes-inventario/reconciliacion/reconciliacion.component.ts",
+      "family": "reportes-inventario",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO08",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/reportes-inventario/shared/components/reporte-inventario-filtro-base.component.ts",
+      "family": "reportes-inventario",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO08",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/reportes-inventario/stock-health/stock-health.component.ts",
+      "family": "reportes-inventario",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO08",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/reportes-inventario/valorizacion/valorizacion.component.ts",
+      "family": "reportes-inventario",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO08",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/reportes-ventas/detalle/reporte-ventas-detalle.component.ts",
+      "family": "reportes-ventas",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO08",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/reportes-ventas/filtros/reporte-ventas-filtros.component.ts",
+      "family": "reportes-ventas",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO08",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/reportes-ventas/reportes-ventas.component.ts",
+      "family": "reportes-ventas",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO08",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/reportes-ventas/resumen/reporte-ventas-resumen.component.ts",
+      "family": "reportes-ventas",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO08",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/roles/rol-form.component.ts",
+      "family": "roles",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX06",
+        "AUTH08"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/roles/roles-list.component.ts",
+      "family": "roles",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX06",
+        "AUTH08"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/solicitudes-compra/solicitudes-compra-shell.component.ts",
+      "family": "solicitudes-compra",
+      "e": [
+        "UI01",
+        "UX06",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/storefront/storefront-carrito.component.ts",
+      "family": "storefront",
+      "e": [
+        "UI01",
+        "AUTH07",
+        "AUTH09",
+        "GEO07",
+        "COM03",
+        "COM06",
+        "COM08"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/storefront/storefront-catalog-footer.component.ts",
+      "family": "storefront",
+      "e": [
+        "UI01",
+        "AUTH07",
+        "AUTH09",
+        "GEO07",
+        "COM03",
+        "COM06",
+        "COM08"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/storefront/storefront-categoria.component.ts",
+      "family": "storefront",
+      "e": [
+        "UI01",
+        "AUTH07",
+        "AUTH09",
+        "GEO07",
+        "COM03",
+        "COM06",
+        "COM08"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/storefront/storefront-categorias.component.ts",
+      "family": "storefront",
+      "e": [
+        "UI01",
+        "AUTH07",
+        "AUTH09",
+        "GEO07",
+        "COM03",
+        "COM06",
+        "COM08"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/storefront/storefront-checkout.component.ts",
+      "family": "storefront",
+      "e": [
+        "UI01",
+        "AUTH07",
+        "AUTH09",
+        "GEO07",
+        "COM03",
+        "COM06",
+        "COM08"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/storefront/storefront-cuenta.component.ts",
+      "family": "storefront",
+      "e": [
+        "UI01",
+        "AUTH07",
+        "AUTH09",
+        "GEO07",
+        "COM03",
+        "COM06",
+        "COM08"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/storefront/storefront-header.component.ts",
+      "family": "storefront",
+      "e": [
+        "UI01",
+        "AUTH07",
+        "AUTH09",
+        "GEO07",
+        "COM03",
+        "COM06",
+        "COM08"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/storefront/storefront-pedido.component.ts",
+      "family": "storefront",
+      "e": [
+        "UI01",
+        "AUTH07",
+        "AUTH09",
+        "GEO07",
+        "COM03",
+        "COM06",
+        "COM08"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/storefront/storefront-producto.component.ts",
+      "family": "storefront",
+      "e": [
+        "UI01",
+        "AUTH07",
+        "AUTH09",
+        "GEO07",
+        "COM03",
+        "COM06",
+        "COM08"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/storefront/storefront-productos.component.ts",
+      "family": "storefront",
+      "e": [
+        "UI01",
+        "AUTH07",
+        "AUTH09",
+        "GEO07",
+        "COM03",
+        "COM06",
+        "COM08"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/storefront/storefront.component.ts",
+      "family": "storefront",
+      "e": [
+        "UI01",
+        "AUTH07",
+        "AUTH09",
+        "GEO07",
+        "COM03",
+        "COM06",
+        "COM08"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/sucursales/sucursal-form.component.ts",
+      "family": "sucursales",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO07",
+        "PHY01",
+        "PHY09"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/sucursales/sucursal-galeria.component.ts",
+      "family": "sucursales",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO07",
+        "PHY01",
+        "PHY09"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/sucursales/sucursales-list.component.ts",
+      "family": "sucursales",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO07",
+        "PHY01",
+        "PHY09"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/tipo-clientes/tipo-cliente-form.component.ts",
+      "family": "tipo-clientes",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX06",
+        "GEO04"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/tipo-clientes/tipo-clientes-list.component.ts",
+      "family": "tipo-clientes",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX06",
+        "GEO04"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/ubicaciones-almacen/ubicacion-almacen-form.component.ts",
+      "family": "ubicaciones-almacen",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO07",
+        "PHY08",
+        "PHY09"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/ubicaciones-almacen/ubicaciones-almacen-list.component.ts",
+      "family": "ubicaciones-almacen",
+      "e": [
+        "UI01",
+        "UX03",
+        "GEO07",
+        "PHY08",
+        "PHY09"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/usuarios/usuario-detail.component.ts",
+      "family": "usuarios",
+      "e": [
+        "UI01",
+        "UX03",
+        "AUTH08",
+        "GEO04"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/usuarios/usuario-form.component.ts",
+      "family": "usuarios",
+      "e": [
+        "UI01",
+        "UX03",
+        "AUTH08",
+        "GEO04"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/usuarios/usuarios.component.ts",
+      "family": "usuarios",
+      "e": [
+        "UI01",
+        "UX03",
+        "AUTH08",
+        "GEO04"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/ventas/venta-detail.component.ts",
+      "family": "ventas",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "GEO05",
+        "COM03",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/ventas/venta-form.component.ts",
+      "family": "ventas",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "GEO05",
+        "COM03",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/features/ventas/ventas-list.component.ts",
+      "family": "ventas",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "GEO05",
+        "COM03",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/shared/anular-dialog.component.ts",
+      "family": "anular-dialog.component.ts",
+      "e": [
+        "UI01",
+        "UX04",
+        "UX06"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/shared/codigo-scanner-dialog/codigo-scanner-dialog.component.ts",
+      "family": "codigo-scanner-dialog",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX06",
+        "PHY04"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/shared/codigo-scanner-input/codigo-scanner-input.component.ts",
+      "family": "codigo-scanner-input",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX06",
+        "PHY04"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/shared/confirm-dialog.component.ts",
+      "family": "confirm-dialog.component.ts",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "UX06"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/shared/historial-comercial/historial-comercial-button.component.ts",
+      "family": "historial-comercial",
+      "e": [
+        "UI01",
+        "PHY08",
+        "PHY09",
+        "PHY10",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/shared/historial-comercial/historial-comercial-dialog.component.ts",
+      "family": "historial-comercial",
+      "e": [
+        "UI01",
+        "PHY08",
+        "PHY09",
+        "PHY10",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/shared/metodo-pago-select/metodo-pago-select.component.ts",
+      "family": "metodo-pago-select",
+      "e": [
+        "UI01",
+        "UX03",
+        "UX04",
+        "GEO05"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/shared/navigation/app-navigation-menu.component.ts",
+      "family": "navigation",
+      "e": [
+        "UI01",
+        "UX06",
+        "AUTH09",
+        "COM06"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    },
+    {
+      "path": "frontend/src/app/shared/registro-galeria/registro-galeria.component.ts",
+      "family": "registro-galeria",
+      "e": [
+        "UI01",
+        "UX04",
+        "PHY02",
+        "PHY11",
+        "PHY12"
+      ],
+      "scope": "Componente existente: conserva acreditación histórica de estados y controles causales de esta familia; no equivale a prueba individual nueva."
+    }
+  ],
+  "removed": {
+    "path": "frontend/src/app/features/productos/producto-variante-trazabilidad.component.ts",
+    "blob": "9d4806b005412389ef420df762b973e01d4bf5dc",
+    "run": 52630177808,
+    "justificacion": "Sin referencias; 36/36 pruebas y builds byte por byte iguales."
+  },
+  "sources": {
+    "AUTH01": {
+      "path": "docs/evidencias/QA_AUTH_01_ACTA_CIERRE_2026-12-26.md",
+      "blob": "a93be8468e6c2d145d2c1627d351e4a5eaf48ce2"
+    },
+    "AUTH02": {
+      "path": "docs/evidencias/QA_AUTH_02_ACTA_CIERRE_2026-12-26.md",
+      "blob": "abe87a14f51c54a7267dc6d5e75a8b1a46127f3d"
+    },
+    "AUTH03": {
+      "path": "docs/evidencias/QA_AUTH_03_ACTA_CIERRE_2026-12-26.md",
+      "blob": "81f23dd2aa9a6640905a9bbff2d553465459583b"
+    },
+    "AUTH04": {
+      "path": "docs/evidencias/QA_AUTH_04_ACTA_CIERRE_2026-12-26.md",
+      "blob": "3231407ad46ac8802b5f13bd7a556f7eb8d83eaa"
+    },
+    "AUTH07": {
+      "path": "docs/evidencias/QA_AUTH_07_ACTA_CIERRE_2026-12-26.md",
+      "blob": "f96714c197cc4d12b8050d9c13f5b2647d8995ba"
+    },
+    "AUTH08": {
+      "path": "docs/evidencias/QA_AUTH_08_ACTA_CIERRE_2026-12-26.md",
+      "blob": "a0fd7a93d8f723739142c99e083ecc8c71b544cc"
+    },
+    "AUTH09": {
+      "path": "docs/evidencias/QA_AUTH_09_ACTA_CIERRE_2026-12-27.md",
+      "blob": "9382e5cecc5d6a8e45a9c9b62a383257f2406dec"
+    },
+    "COM01": {
+      "path": "docs/evidencias/QA_COM_01_ACTA_CIERRE_2026-12-28.md",
+      "blob": "4eb9887f068b6179f726964162c48c48d102e799"
+    },
+    "COM02": {
+      "path": "docs/evidencias/QA_COM_02_ACTA_CIERRE_2026-12-28.md",
+      "blob": "c59f405f59823422fecc9f9f07727bc2db888d4c"
+    },
+    "COM03": {
+      "path": "docs/evidencias/QA_COM_03_ACTA_CIERRE_2026-12-28.md",
+      "blob": "395af627d5f952f129b64a02ee661d9280dbf6fb"
+    },
+    "COM04": {
+      "path": "docs/evidencias/QA_COM_04_ACTA_CIERRE_2026-12-28.md",
+      "blob": "852b0962bd27414c622d7cfa11738af0c31d1ce8"
+    },
+    "COM05": {
+      "path": "docs/evidencias/QA_COM_05_ACTA_CIERRE_2026-12-28.md",
+      "blob": "b2d69121858a188330496c5e0420898ca00e911f"
+    },
+    "COM06": {
+      "path": "docs/evidencias/QA_COM_06_ACTA_CIERRE_2026-12-28.md",
+      "blob": "ec13b5e9f8ab57603003da2569a93eacdefebf5d"
+    },
+    "COM07": {
+      "path": "docs/evidencias/QA_COM_07_ACTA_CIERRE_2026-12-28.md",
+      "blob": "e1ca3276490773738641314c0470cfad6667371c"
+    },
+    "COM08": {
+      "path": "docs/evidencias/QA_COM_08_ACTA_CIERRE_2026-12-28.md",
+      "blob": "b46ad9ea8ce405aefa5da07b845d39a566defb9a"
+    },
+    "GEO01": {
+      "path": "docs/evidencias/QA_GEO_01_ACTA_CIERRE_2026-12-25.md",
+      "blob": "f34b75b8e3138a6ebbea3e04f912a2866cc7e2e1"
+    },
+    "GEO02": {
+      "path": "docs/evidencias/QA_GEO_02_ACTA_CIERRE_2026-12-25.md",
+      "blob": "7bfa61a2a27146a386c37de1dbbfd9495b89bc80"
+    },
+    "GEO03": {
+      "path": "docs/evidencias/QA_GEO_03_ACTA_CIERRE_2026-12-25.md",
+      "blob": "a26c43dba7b4f1999d65734712b8c190d5a50c3e"
+    },
+    "GEO04": {
+      "path": "docs/evidencias/QA_GEO_04_ACTA_CIERRE_2026-12-26.md",
+      "blob": "0b44c3d687901c301e313a5779673087c1d8b5ed"
+    },
+    "GEO05": {
+      "path": "docs/evidencias/QA_GEO_05_ACTA_CIERRE_2026-12-26.md",
+      "blob": "6617e79449a79f30543d1b493f0d2afa08dd6209"
+    },
+    "GEO06": {
+      "path": "docs/evidencias/QA_GEO_06_ACTA_CIERRE_2026-12-26.md",
+      "blob": "0a0c1238abfe9b4c6f671086a3eab5b0bea1cf11"
+    },
+    "GEO07": {
+      "path": "docs/evidencias/QA_GEO_07_ACTA_CIERRE_2026-12-26.md",
+      "blob": "54a8f543366f4a96b7a8c7c57d765f2f15658180"
+    },
+    "GEO08": {
+      "path": "docs/evidencias/QA_GEO_08_ACTA_CIERRE_2026-12-26.md",
+      "blob": "0bee02fa06ee0f8d4c3b57a39f7019dded98a0f7"
+    },
+    "GEO09": {
+      "path": "docs/evidencias/QA_GEO_09_ACTA_CIERRE_2026-12-26.md",
+      "blob": "a7c55bd22d0a0cca5020f2f1e291a1e7a0119b4f"
+    },
+    "GEO10": {
+      "path": "docs/evidencias/QA_GEO_10_ACTA_CIERRE_2026-12-26.md",
+      "blob": "ad78364a7ee94f9d608bc33e26a2a43e8e76487d"
+    },
+    "GEO11": {
+      "path": "docs/evidencias/QA_GEO_11_ACTA_CIERRE_2026-12-26.md",
+      "blob": "da90d4d8407b086f12cbf51f3fa87c9ae8f62f89"
+    },
+    "PHY01": {
+      "path": "docs/evidencias/QA_PHY_01_ACTA_CIERRE_2026-12-28.md",
+      "blob": "9a9200a0b433ecb2dda24790698168ee8dfea961"
+    },
+    "PHY02": {
+      "path": "docs/evidencias/QA_PHY_02_ACTA_CIERRE_2026-12-28.md",
+      "blob": "42c7c2e9b260e2fb2b2db4b60734fe61210ba7e3"
+    },
+    "PHY03": {
+      "path": "docs/evidencias/QA_PHY_03_ACTA_CIERRE_2026-12-28.md",
+      "blob": "0a770e2ece40d77cc8669b13c313aa2a6904e0de"
+    },
+    "PHY04": {
+      "path": "docs/evidencias/QA_PHY_04_ACTA_CIERRE_2026-12-29.md",
+      "blob": "ebf5147055aba2c94224802a88636c5672e814fe"
+    },
+    "PHY05": {
+      "path": "docs/evidencias/QA_PHY_05_ACTA_CIERRE_2026-12-29.md",
+      "blob": "28df7275b380fb0df587e04cd27618420608b41c"
+    },
+    "PHY06": {
+      "path": "docs/evidencias/QA_PHY_06_ACTA_CIERRE_2026-12-29.md",
+      "blob": "93a04afa4f85beb059140638a087e142e302a04d"
+    },
+    "PHY07": {
+      "path": "docs/evidencias/QA_PHY_07_ACTA_CIERRE_2026-12-29.md",
+      "blob": "f2253e2df83cbcf9d25fe7019cd03b883947ecb6"
+    },
+    "PHY08": {
+      "path": "docs/evidencias/QA_PHY_08_ACTA_CIERRE_2026-12-29.md",
+      "blob": "396a7d2e4caccf21916f8a848f7c65cdbff749cb"
+    },
+    "PHY09": {
+      "path": "docs/evidencias/QA_PHY_09_ACTA_CIERRE_2026-12-29.md",
+      "blob": "6c42df67d36f13e5e8a8f2fb9c9e3fe71fb48d0f"
+    },
+    "PHY10": {
+      "path": "docs/evidencias/QA_PHY_10_ACTA_CIERRE_2026-12-29.md",
+      "blob": "1161254ca37564a13b31a052188aaac73c059e43"
+    },
+    "PHY11": {
+      "path": "docs/evidencias/QA_PHY_11_ACTA_CIERRE_2026-12-29.md",
+      "blob": "6e5f0f907e5769b9f7d1fd9571c5e1bec9efb856"
+    },
+    "PHY12": {
+      "path": "docs/evidencias/QA_PHY_12_ACTA_CIERRE_2026-12-29.md",
+      "blob": "13785d47671cec82eb3a70de1e28f0f746fbe6e5"
+    },
+    "UX04": {
+      "path": "docs/evidencias/QA_UX_04_ACTA_CIERRE_2026-12-24.md",
+      "blob": "75e4e25c85dfbf910a764f688d40a87c6901624c"
+    },
+    "UX05": {
+      "path": "docs/evidencias/QA_UX_05_ACTA_CIERRE_2026-12-25.md",
+      "blob": "1ec51ee2464dc657a5df0f07189fe197d13b0abb"
+    },
+    "UX06": {
+      "path": "docs/evidencias/QA_UX_06_ACTA_CIERRE_2026-12-25.md",
+      "blob": "18509bcd2e74619528caa5b5d4a8d169a9afe26b"
+    },
+    "VIS01": {
+      "path": "docs/evidencias/QA_VIS_01_ACTA_CIERRE_2026-12-28.md",
+      "blob": "7905e4d5317d964730f7bbba1b109ba6900a1363"
+    },
+    "VIS02": {
+      "path": "docs/evidencias/QA_VIS_02_ACTA_CIERRE_2026-12-28.md",
+      "blob": "8c5f807d07db34a73b210c0ec047cec08b603870"
+    },
+    "VIS03": {
+      "path": "docs/evidencias/QA_VIS_03_ACTA_CIERRE_2026-12-28.md",
+      "blob": "ec713f725f682536bf5e8d30104871d362e4677f"
+    },
+    "VIS04": {
+      "path": "docs/evidencias/QA_VIS_04_ACTA_CIERRE_2026-12-28.md",
+      "blob": "7e1b68fa0420b4ace4c20714ad4503998c0a4734"
+    },
+    "VIS05": {
+      "path": "docs/evidencias/QA_VIS_05_ACTA_CIERRE_2026-12-28.md",
+      "blob": "0dc5e3da1097ae0b7ea4e550e038f703a0d4c7d8"
+    },
+    "VIS06": {
+      "path": "docs/evidencias/QA_VIS_06_ACTA_CIERRE_2026-12-28.md",
+      "blob": "73f4e3901c49737944d7bca5df7fa84dee186f70"
+    },
+    "VIS07": {
+      "path": "docs/evidencias/QA_VIS_07_ACTA_CIERRE_2026-12-28.md",
+      "blob": "c92ea1c09d25151dd34ae1bbfdb03f1306029c75"
+    },
+    "UI01": {
+      "path": "docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md",
+      "blob": "50d064d813e5c7b7bf2b13f27f4cba35fbed3457",
+      "run": 49890662476
+    },
+    "UX03": {
+      "path": "docs/evidencias/QA_UX_03_CIERRE_2026-12-24.md",
+      "blob": "3fc717e20bfe55cef2dda9eb009eab06d0cdc436",
+      "run": 51676067739
+    }
+  },
+  "tests": [
+    {
+      "run": 52630177808,
+      "job": 162866224566,
+      "tests": 36,
+      "artifact": 18191511656,
+      "digest": "353c6f67b14be5d966ef8385cb831387a699066e89e98dfb0960cf3ad1240e34"
+    },
+    {
+      "run": 52630754228,
+      "job": 162868231609,
+      "tests": 11,
+      "artifact": 18190447457,
+      "digest": "b3bfb134cbfe236be633d1913d89adbd9087045774f4169e88f28ae412c3e33e"
+    },
+    {
+      "run": 52631340343,
+      "job": 162870204871,
+      "new": 5,
+      "tests": 5,
+      "artifact": 18190159183,
+      "digest": "cbf1f223c7d2b895122bd5a16fd52fa5853286feaaba5635cb5bcde76bf3558f"
+    },
+    {
+      "run": 52631704575,
+      "job": 162871433685,
+      "new": 6,
+      "tests": 7,
+      "artifact": 18191147434,
+      "digest": "c16948d1601df2f8ff1b9b01a23e67fdece13235bf974abbae8bbaa1e5311cf5"
+    },
+    {
+      "run": 52632346982,
+      "job": 162873635375,
+      "new": 2,
+      "tests": 7,
+      "artifact": 18190654133,
+      "digest": "30df55dc0ad879d8a9ad36ab8c4e48676bca16764c65510a7a93e106f820c226"
+    }
+  ],
+  "excluded": [
+    "Proveedores externos diferidos en AUTH/INT/FUT; no se les cambia estado.",
+    "Rutas históricas verdes no reabiertas; sólo regresión causal.",
+    "Auditoría física de base, VPS y responsive global pertenecen a sus puntos separados."
+  ]
+}
