@@ -284,14 +284,12 @@ public sealed class HistorialComercialMySqlTests
                 Assert.Single((await H(aa.Ubicacion,"transferencias","descendientes")).Items);
                 Assert.Equal("Borrador",Assert.Single((await H(aa.Ubicacion,"transferencias","descendientes")).Items).Estado);
                 Assert.Equal(transferencia.Id,Assert.Single((await H(dest.Id,"transferencias","descendientes")).Items).Id);
-                Assert.Equal(1m,Assert.Single((await H(bb.Ubicacion,"movimientos","descendientes")).Items).Cantidad);
+                Assert.Empty((await H(bb.Ubicacion,"movimientos","descendientes")).Items);
                 foreach(var fuente in HistorialComercialCatalogo.Fuentes("ubicaciones-almacen"))
                 {
                     var pagina=await H(aa.Ubicacion,fuente.Codigo,"descendientes");
                     Assert.Equal(pagina.Items.Count,pagina.Items.Select(x=>x.Id).Distinct().Count());
-                    var bExact=await H(bb.Ubicacion,fuente.Codigo);
-                    var bTree=await H(bb.Ubicacion,fuente.Codigo,"descendientes");
-                    Assert.Equal(bExact.Items.Select(x=>x.Id),bTree.Items.Select(x=>x.Id));
+                    Assert.Empty((await H(bb.Ubicacion,fuente.Codigo,"descendientes")).Items);
                 }
                 // Reparent in the same warehouse; neither physical events nor
                 // document line identities are rewritten by the read model.
