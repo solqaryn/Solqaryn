@@ -31,7 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/qa
-          test "$(git rev-parse HEAD^)" = 3c777f349f87f6537abcdfec574773de45c5034d
+          test "$(git rev-parse HEAD^)" = e9f4e374accfd36c92e864df99a8a5274971b40e
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           git diff --exit-code cd1d33a42f837ac87b6b99d496f880c636ef91d5 HEAD -- backend/src frontend

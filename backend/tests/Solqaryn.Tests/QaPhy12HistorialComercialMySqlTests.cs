@@ -163,7 +163,7 @@ public sealed class QaPhy12HistorialComercialMySqlTests
                 var fd=new FacturaProveedorDetalle{FacturaProveedorId=bill.Id,OrdenCompraDetalleId=od.Id,ProductoId=f.Producto,ProductoVarianteId=f.Variante,ProductoNombreSnapshot="QA"};
                 fd.EstablecerValores(2m,5m);bill.Detalles.Add(fd);db.Add(fd);
                 bill.Registrar(actor.Id,actor.NombreUsuario,Fecha);await db.SaveChangesAsync();
-                var dr=new DevolucionProveedor{NumeroDevolucion="PHY12-DP",ProveedorId=f.Proveedor,OrdenCompraId=order.Id,RecepcionCompraId=reception.Id,FacturaProveedorId=bill.Id,ProveedorNombreSnapshot="QA",Moneda="HNL",Motivo="Fixture de lectura"};
+                var dr=new DevolucionProveedor{NumeroDevolucion="PHY12-DP-"+f.Empresa,ProveedorId=f.Proveedor,OrdenCompraId=order.Id,RecepcionCompraId=reception.Id,FacturaProveedorId=bill.Id,ProveedorNombreSnapshot="QA",Moneda="HNL",Motivo="Fixture de lectura"};
                 await Insert(dr,x=>x.Id);
                 var drd=new DevolucionProveedorDetalle{DevolucionProveedorId=dr.Id,RecepcionCompraDetalleId=rd.Id,OrdenCompraDetalleId=od.Id,ProductoId=f.Producto,ProductoVarianteId=f.Variante,AlmacenId=f.Almacen,UbicacionAlmacenId=f.Ubicacion,Cantidad=1m,CostoUnitarioSnapshot=5m,ProductoNombreSnapshot="QA"};
                 dr.Detalles.Add(drd);db.Add(drd);dr.Confirmar(actor.Id,actor.NombreUsuario,Fecha);await db.SaveChangesAsync();
@@ -206,7 +206,7 @@ public sealed class QaPhy12HistorialComercialMySqlTests
                 Expect("ventas",sale.Id,locationsAndGoods,"Confirmada");
                 Expect("ventas",sale.Id,new[]{"clientes"},"Confirmada",9m);
                 // Documento histórico sintético sin emisión fiscal externa. No se llama a un proveedor.
-                var inv=new Factura{VentaId=sale.Id,NumeroFactura="PHY12-FV",FechaEmision=Fecha,Estado=EstadoFactura.Emitida,Moneda="HNL",EmpresaNombre="QA",ClienteNombre="QA",VendedorUsuarioId=actor.Id,VendedorNombreUsuario=actor.NombreUsuario,ImporteBruto=9m,Subtotal=9m,Total=9m};
+                var inv=new Factura{VentaId=sale.Id,NumeroFactura="PHY12-FV-"+f.Empresa,FechaEmision=Fecha,Estado=EstadoFactura.Emitida,Moneda="HNL",EmpresaNombre="QA",ClienteNombre="QA",VendedorUsuarioId=actor.Id,VendedorNombreUsuario=actor.NombreUsuario,ImporteBruto=9m,Subtotal=9m,Total=9m};
                 await Insert(inv,x=>x.Id);
                 db.Add(new FacturaDetalle{FacturaId=inv.Id,ProductoId=f.Producto,ProductoVarianteId=f.Variante,ProductoNombre="QA",Cantidad=1,PrecioUnitario=9m,Subtotal=9m,TotalLinea=9m});
                 await db.SaveChangesAsync();
