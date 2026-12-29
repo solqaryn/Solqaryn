@@ -170,6 +170,19 @@ public sealed class QaPhy04SerieExpedienteMySqlTests
                 db.Add(t);await db.SaveChangesAsync();traslado=t.Id;detalleId=d.Id;
                 partida=await db.PartidasTrazabilidadComercial.Where(p=>p.SerieInventarioId==a.Serie).Select(p=>p.Id).SingleAsync();
             }
+            // El contrato físico guarda el estado de transferencia como texto, no ordinal.
+            async Task<IReadOnlyList<OpcionSerieTransferencia>> Opciones(Fixture f,int cursor=0)
+            {
+                await using var db=new AppDbContext(opt,httpContextAccessor:Http(f.Empresa));
+                return await new TransferenciaSerieCustodia(db,new TrazabilidadInventarioRepository(db)).OpcionesAsync(traslado,detalleId,cursor,default);
+            }
+            var opciones=await Opciones(a);
+            Assert.Equal(2,opciones.Count);
+            Assert.Equal(new[]{a.Serie,a.SerieHermana!.Value}.Order(),opciones.Select(x=>x.SerieId).Order());
+            Assert.Contains(opciones,x=>x.PartidaId==partida&&x.SerieId==a.Serie);
+            Assert.Empty(await Opciones(b));
+            var siguiente=Assert.Single(await Opciones(a,opciones[0].PartidaId));
+            Assert.Equal(opciones[1].PartidaId,siguiente.PartidaId);
             async Task<T> Movimiento<T>(Func<TransferenciaInventarioMovimientoService,Task<T>> op)
             {
                 await using var db=new AppDbContext(opt,httpContextAccessor:Http(a.Empresa));
@@ -185,6 +198,8 @@ public sealed class QaPhy04SerieExpedienteMySqlTests
             RecibirTransferenciaInventarioDto Recepcion(params int[] ids)=>new(){Detalles=[new(){DetalleId=detalleId,CantidadRecibida=1,PartidasSerieIds=[..ids]}]};
             await Assert.ThrowsAsync<BusinessRuleException>(()=>Movimiento(s=>s.DespacharAsync(traslado,Despacho())));
             Assert.Equal("EnTransito",(await Movimiento(s=>s.DespacharAsync(traslado,Despacho(partida))))!.Estado);
+            Assert.Equal(partida,Assert.Single(await Opciones(a)).PartidaId);
+            Assert.Empty(await Opciones(b));
             Assert.Equal("EnTransito",(await Movimiento(s=>s.DespacharAsync(traslado,Despacho(partida))))!.Estado);
             await Assert.ThrowsAsync<BusinessRuleException>(()=>Movimiento(s=>s.RecibirAsync(traslado,Recepcion())));
             await Assert.ThrowsAsync<BusinessRuleException>(()=>Movimiento(s=>s.RecibirAsync(traslado,new(){Detalles=[new(){DetalleId=detalleId,CantidadFaltante=1,PartidasSerieIds=[partida]}]})));
@@ -197,6 +212,8 @@ public sealed class QaPhy04SerieExpedienteMySqlTests
                 Assert.DoesNotContain((await consulta.ListarAsync(a.Variante,a.Almacen,null,0,default))!,p=>p.Id==partida);
             }
             Assert.Equal("Recibida",(await Movimiento(s=>s.RecibirAsync(traslado,Recepcion(partida))))!.Estado);
+            Assert.Equal(partida,Assert.Single(await Opciones(a)).PartidaId);
+            Assert.Empty(await Opciones(b));
             Assert.Equal("Recibida",(await Movimiento(s=>s.RecibirAsync(traslado,Recepcion(partida))))!.Estado);
             await using(var db=new AppDbContext(opt,httpContextAccessor:Http(a.Empresa)))
             {

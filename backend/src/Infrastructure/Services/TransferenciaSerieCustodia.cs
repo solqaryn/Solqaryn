@@ -38,11 +38,11 @@ public sealed class TransferenciaSerieCustodia(AppDbContext db, ITrazabilidadInv
                 AND z.PartidaTrazabilidadComercialId=p.Id AND z.Etapa IN (13,14,15))
             LEFT JOIN MovimientosInventario m ON m.Id=u.MovimientoInventarioId AND m.EmpresaId=p.EmpresaId
             WHERE t.EmpresaId={empresa} AND t.Id={transferenciaId} AND d.Id={detalleId} AND p.Id>{despuesDe}
-              AND ((t.Estado=2 AND s.Estado=1 AND p.CantidadInicial=1
+              AND ((t.Estado={EstadoTransferenciaInventario.Aprobada.ToString()} AND s.Estado=1 AND p.CantidadInicial=1
                 AND NOT EXISTS(SELECT 1 FROM TransicionesTrazabilidadComercial e WHERE e.EmpresaId=p.EmpresaId AND e.PartidaTrazabilidadComercialId=p.Id AND e.Etapa=6)
                 AND ((u.Id IS NULL AND p.AlmacenId=t.AlmacenOrigenId AND p.UbicacionAlmacenId <=> d.UbicacionOrigenId)
                   OR (u.Etapa IN (14,15) AND m.AlmacenId=t.AlmacenOrigenId AND m.UbicacionAlmacenId <=> d.UbicacionOrigenId)))
-               OR (t.Estado IN (3,4,5) AND EXISTS(SELECT 1 FROM TransicionesTrazabilidadComercial e
+               OR (t.Estado IN ({EstadoTransferenciaInventario.EnTransito.ToString()},{EstadoTransferenciaInventario.Recibida.ToString()},{EstadoTransferenciaInventario.Cancelada.ToString()}) AND EXISTS(SELECT 1 FROM TransicionesTrazabilidadComercial e
                   JOIN MovimientosInventario k ON k.Id=e.MovimientoInventarioId AND k.EmpresaId=e.EmpresaId
                   WHERE e.EmpresaId=p.EmpresaId AND e.PartidaTrazabilidadComercialId=p.Id AND e.Etapa=13
                     AND e.DetalleOrigenId=d.Id AND k.TransferenciaInventarioId=t.Id)))

@@ -12,3 +12,6 @@ Estado: implementación candidata, no certificado. Base 6a1845092e1d73f72173819d
 
 ## Seguridad / reversión
 Deshabilitar flag SerieExpediente y revertir aplicación al último SHA acreditado si hay incidencia; no ejecutar Down destructivo ni borrar historia/medios. No tocar otros entornos. Pruebas synthetic QA únicamente, sin dinero o documentos reales.
+
+## Contrato físico del selector de transferencias
+El LIVE acreditó el expediente privado A/B, pero el traslado sintético aprobado devolvió opciones vacías porque TransferenciasInventario.Estado se persiste como texto. El selector debe usar los nombres canónicos del enum (Aprobada, EnTransito, Recibida y Cancelada), enlazados como parámetros SQL, sin suprimir filtros de empresa, variante, custodia, origen ni partida. La prueba MySQL real debe consultar opciones antes del despacho, tras despacho y tras recepción, verificar unidad hermana, paginación y empresa ajena. No exige cambio de esquema ni repetir recepciones.
