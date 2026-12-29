@@ -1,0 +1,93 @@
+name: QA - PHY06 cierre documental y regresión final
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy06-cierre.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  conciliacion:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Conciliar evidencia sin repetir las pruebas vivas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 0a6f4f2efa216188e67be224c7a3cad44e3e82d9
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-phy06-cierre.yml docs/evidencias/QA_PHY_06_ACTA_CIERRE_2026-12-29.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git hash-object docs/evidencias/QA_PHY_06_ACTA_CIERRE_2026-12-29.md)" = 8f1ab720dd3520ecd5810bf2af26afad00768483
+          git diff --exit-code 64456df73a67d74d5114f7a737d1d4bfb6336e59 HEAD -- backend/src backend/ops
+          git diff --exit-code 956935f45c31510d664af8b7a952b2c152a55318 HEAD -- frontend/
+          git diff --exit-code --ignore-space-at-eol ede4ee24849c3ee961fa2302ff1505c4f579b703 HEAD -- frontend/
+          for item in 162485095732:52519516643:success 162486061204:52519801269:failure 162492353619:52521661338:success 162492352088:52521660946:success 162507354686:52526070677:success 162502644041:52524684094:failure 162512853822:52527696041:failure 162519347997:52529602291:success; do
+            IFS=: read -r job run status <<< "$item"
+            gh api "repos/solqaryn/Solqaryn/actions/jobs/$job" | jq -e --argjson run "$run" --arg status "$status" '.run_id==$run and .conclusion==$status' >/dev/null
+          done
+          download(){
+            gh api "repos/solqaryn/Solqaryn/actions/artifacts/$1/zip" > "$RUNNER_TEMP/$2.zip"
+            printf '%s  %s\n' "$3" "$RUNNER_TEMP/$2.zip" | sha256sum -c
+          }
+          download 18144825604 initial a066e5df524d6ae9117408f4f1a7af8123a2e0021c7788e6b4988ae8c8195e7b
+          download 18144688166 physical 053f8151f90deedef13afd31181f835c723f36b5e5cc68832dbbe8162c4ff946
+          download 18144683345 legacy 71bc5c3566959510d5251fd50457cb5ad189b62cbd9f6c17b3d6614275f8a093
+          download 18145548593 money 5aac09eab2b54271a75cf34463818a539b3ba4ff890573132527156e91676b46
+          download 18147991286 partial af38133727e6affbb361dc444b78d997c040bc090c6ae5d121c948d2d411b5a8
+          download 18147038931 resume 10aa1f2ca3cd40878df38d86369db3b8d4b549a744313a35c70181ff1f4552d5
+          python3 - <<'PY'
+          import os,zipfile,xml.etree.ElementTree as E
+          for name,passed,failed in [('initial',82,1),('physical',4,0),('legacy',42,0),('money',2,0)]:
+              with zipfile.ZipFile(os.path.join(os.environ['RUNNER_TEMP'],name+'.zip')) as z:
+                  names=[x for x in z.namelist() if x.endswith('.trx')]
+                  assert len(names)==1,names
+                  c=E.fromstring(z.read(names[0])).find('.//{*}Counters').attrib
+                  assert int(c['passed'])==passed and int(c['failed'])==failed and int(c['total'])==passed+failed,c
+          PY
+          unzip -p "$RUNNER_TEMP/partial.zip" result.json | jq -e '.auth==3 and .assets==2 and .documents==2 and .eventsA==3 and .eventsB==0 and .negative==12 and .preflight and (.postflight|not)'
+          unzip -p "$RUNNER_TEMP/resume.zip" result.json | jq -e '.backend=="64456df73a67d74d5114f7a737d1d4bfb6336e59" and .frontend=="956935f45c31510d664af8b7a952b2c152a55318" and .preflight and .postflight and .auth==3 and .eventsA==7 and .eventsB==1 and .negative==6 and .assets==0 and .documents==0 and .visual==20 and .historyPreserved and .dependencyBlocked and .readerReadOnly and .uiMutation and .resumed.assets==2 and .resumed.documents==2 and .resumed.eventsA==3 and .resumed.negative==12 and .resumed.priorRun==52527696041'
+          test "$(unzip -Z1 "$RUNNER_TEMP/resume.zip" | grep -c '\.png$')" = 20
+          echo QA_PHY06_CONCILIACION_EVIDENCIA=PASS
+  regression-backend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Regresión no integrada del backend modificado
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/phy06-regression"
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet test Solqaryn.sln --configuration Release --no-build --filter 'Category!=Integration' --logger 'trx;LogFileName=qa-tests.trx' --results-directory "$RUNNER_TEMP/phy06-regression"
+          python3 - <<'PY'
+          import os,pathlib,xml.etree.ElementTree as E
+          p=list(pathlib.Path(os.environ['RUNNER_TEMP'],'phy06-regression').glob('*.trx'))
+          assert len(p)==1,p
+          c=E.parse(p[0]).find('.//{*}Counters').attrib
+          assert int(c['passed'])>=3421 and c['total']==c['executed']==c['passed'] and c['failed']=='0' and c['notExecuted']=='0',c
+          print('QA_PHY06_GENERAL_BACKEND=PASS',c['passed'])
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-phy06-regression
+          path: ${{ runner.temp }}/phy06-regression/
+          retention-days: 14
