@@ -1,3 +1,7 @@
+## QA AUD-01 — recuperar binding del ensayo LIVE, sin repetir conciliación
+
+- Run 52633360884: mapa (35/132/1; 50 fuentes) y cinco ZIP exactos PASS, navegador instalado; guard FIXTURE_AUTHORITY rechazó variables vacías antes de cualquier autenticación. Se corrige vínculo a nombres institucionales existentes del flujo histórico QA-UI-01 lote 62, se conserva el guard de identidad y no se crean secretos, usuarios ni permisos. Usar Chromium disponible del runner, registrar versión y no repetir conciliación ya aprobada. Sin cambio runtime.
+
 ## QA AUD-01 — conciliación residual y prueba del frontend QA desplegado
 
 - Modal/búsqueda: recuperación 52632346982, dos fallos causales reproducidos y 7/7 pruebas aprobadas, presupuesto 649,59 kB. Trece nuevos fallos reproducidos y corregidos en tres grupos. Vercel administrativo QA despliegue dpl_CM7YPwxswS8xrx8iDXCamgz3h9EJ READY, fuente funcional 482738f538d41ab11e8667880c73fa89ea35e560; portal público, backend, base y producción intactos. Conciliación de 35 componentes agregados, 132 modificados, uno retirado, 50 fuentes por hash y cinco paquetes de evidencia. Verificar acceso real y simulación explícita de estados del cliente sin lectura/escritura de negocio sobre la cuenta QA previamente autorizada. Todavía no certificado.

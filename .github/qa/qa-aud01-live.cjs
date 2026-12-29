@@ -11,8 +11,6 @@ const ev={front,backend,checks:[],auth:false,scope:false,uiMocked:false,assetPer
 const mark=x=>{ev.checks.push(x);console.log('QA_AUD01_LIVE_'+x+'=PASS')};
 let stage='SCOPE';
 function requireThat(v,label){if(!v)throw Error(label)}
-requireThat(process.env.CI==='true'&&process.env.GITHUB_REPOSITORY==='solqaryn/Solqaryn'&&process.env.GITHUB_REF==='refs/heads/qa'&&process.env.GITHUB_EVENT_NAME==='push','SCOPE');
-requireThat(tenant==='1'&&!!process.env.QA_LIVE_USERNAME&&!!process.env.QA_LIVE_PASSWORD,'FIXTURE_AUTHORITY');
 async function health(){
   const r=await fetch(api+'/health/ready',{cache:'no-store',signal:AbortSignal.timeout(85000)});requireThat(r.status===200,'RENDER_READY');const j=await r.json();requireThat(j.status==='ready'&&j.database==='connected','DATABASE_CONNECTED');
   const a=await fetch(admin+'/api/health',{cache:'no-store',signal:AbortSignal.timeout(85000)});requireThat(a.status===200&&a.headers.get('x-solqaryn-environment')==='QA'&&a.headers.get('x-solqaryn-backend-commit')===backend&&a.headers.get('x-solqaryn-frontend-commit')===front,'EXACT_QA');
@@ -35,8 +33,11 @@ async function logout(){
 }
 (async()=>{
   try{
+    requireThat(process.env.CI==='true'&&process.env.GITHUB_REPOSITORY==='solqaryn/Solqaryn'&&process.env.GITHUB_REF==='refs/heads/qa'&&process.env.GITHUB_EVENT_NAME==='push','SCOPE');
+    requireThat(tenant==='1'&&!!process.env.QA_LIVE_USERNAME&&!!process.env.QA_LIVE_PASSWORD,'FIXTURE_AUTHORITY');
     stage='PREFLIGHT';await health();mark('EXACT_PREFLIGHT');
-    browser=await chromium.launch({headless:true});
+    browser=await chromium.launch({headless:true,...(process.env.QA_AUD01_CHROME?{executablePath:process.env.QA_AUD01_CHROME}:{})});
+    console.log('QA_AUD01_BROWSER_VERSION '+browser.version());
     context=await browser.newContext({viewport:{width:1280,height:900},baseURL:admin,serviceWorkers:'block',acceptDownloads:false});
     await context.route('**/*',async route=>{
       const q=route.request(),u=new URL(q.url()),m=q.method();

@@ -1,0 +1,62 @@
+name: QA - AUD01 recuperación exclusiva de binding LIVE
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud01-live-recuperacion.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    environment: QA
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identidad, alcance y conciliación anterior preservada
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD^)" = 2313942938e14b83556c8e7b7294daea42d574b0
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-aud01-live.cjs .github/workflows/qa-aud01-live-recuperacion.yml CHANGELOG_AI.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code HEAD^ HEAD -- backend frontend/src docs/evidencias
+          test "$(git rev-parse HEAD:docs/evidencias/QA_AUD_01_CONCILIACION_RESIDUAL_2026-12-29.json)" = 03843eae7358f3117fe9205a0208416c6e8fe0e2
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162876981126 | jq -e '.run_id==52633360884 and .conclusion=="failure" and any(.steps[]; .name=="Conciliación exacta y exclusión de cambios de negocio" and .conclusion=="success") and any(.steps[]; .name=="Instalar Chromium en runner descartable" and .conclusion=="success")' >/dev/null
+          node --check .github/qa/qa-aud01-live.cjs
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar navegador Chromium compatible
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          if command -v google-chrome >/dev/null 2>&1; then
+            google-chrome --version
+            echo "QA_AUD01_CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          else
+            npx playwright install chromium
+          fi
+      - name: Comprobar cuenta QA histórica con binding institucional
+        env:
+          QA_LIVE_USERNAME: ${{ secrets.SOLQARYN_QA_LIVE_TEST_USERNAME }}
+          QA_LIVE_PASSWORD: ${{ secrets.SOLQARYN_QA_LIVE_TEST_PASSWORD }}
+          QA_LIVE_TENANT: ${{ vars.SOLQARYN_QA_LIVE_TEST_TENANT_ID }}
+        run: node .github/qa/qa-aud01-live.cjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud01-live-recovery
+          path: ${{ runner.temp }}/aud01-live
+          if-no-files-found: warn
+          retention-days: 14
