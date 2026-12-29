@@ -1,5 +1,5 @@
 # ADR QA PHY-01 — Caja física
-Estado: candidato, pendiente evidencia técnica y QA real. Rama exclusiva qa.
+Estado: certificado en QA. Rama exclusiva qa. [Acta de cierre](../evidencias/QA_PHY_01_ACTA_CIERRE_2026-12-28.md).
 
 Se amplía Caja, sin segundo agregado de tesorería. EmpresaId es la autoridad existente; código normalizado y único por empresa; sucursal, almacén derivado de la ubicación y responsable de membresía activa. Se valida la cadena completa y los estados vigentes en transacción; las opciones sólo muestran referencias mínimas de la empresa autorizada. No hay concesión automática de permisos por ser responsable. Acciones preexistentes Caja Crear/Actualizar/Ver/Activar gobiernan las mutaciones y aperturas; auditoría estricta participa en la transacción. Identidad no se modifica durante turno activo.
 

@@ -1,6 +1,6 @@
-## QA — PHY-01 Caja física (candidato, 2026-12-28 HN)
+## QA — PHY-01 Caja física (certificado en QA, 2026-12-28 HN)
 
-[ADR](docs/adr/QA_PHY01_CAJA_FISICA.md). Caja conserva la autoridad empresarial, agrega identidad física validada y snapshot de apertura. No crea un subsistema monetario ni atribuye retrospectivamente sucursales. Migración aditiva, seguridad y certificación real pendientes.
+[ADR](docs/adr/QA_PHY01_CAJA_FISICA.md). Caja conserva la autoridad empresarial, agrega identidad física validada y snapshot de apertura. No crea un subsistema monetario ni atribuye retrospectivamente sucursales. Migración aditiva aplicada tras ensayo, seguridad y certificación real A/B aprobadas. [Acta](docs/evidencias/QA_PHY_01_ACTA_CIERRE_2026-12-28.md).
 
 ## QA — COM-02 editor administrativo comercial (2026-12-28 HN)
 

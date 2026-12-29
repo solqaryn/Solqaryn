@@ -1,3 +1,7 @@
+## 2026-12-28 HN — PHY-01 certificación de Caja física QA
+
+Backend 18/18, coordinador 3373/3373, Sucursal V8 42/42, frontend lint/build y 10/10, UX04B integral verde después de corregir habilitación de edición con turno activo. Migración 20261228234000_QaCajaFisica ensayada sobre respaldo cifrado aislado, aplicada una vez QA 196/153/111; historia original preservada, sin IAM. Render/Vercel exacto 2b00e31729c32f782984b5d26e1b3ae412afe5c0, LIVE52415786505 éxito: A/B, lector, identidad, 3 turnos cerrados, 4 movimientos sintéticos, sin pagos ni inventario real. 3 actores revocados, 2 empresas archivadas, timer inactivo y secreto eliminado; acta y cierre exactos. Matriz 50/83. Sin producción/DNS/compras.
+
 ## 2026-12-28 HN — PHY-01 candidato Caja física
 
 Extiende Caja existente, valida empresa/sucursal/ubicación/responsable y conserva snapshot histórico; incluye migración aditiva, prueba A/B, panel institucional y ADR. Sin certificación, DDL activo ni producción. Matriz permanece 49/83.

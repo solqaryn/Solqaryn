@@ -1,5 +1,5 @@
-## QA PHY-01 — 2026-12-28 HN (candidato)
-- [ADR](docs/adr/QA_PHY01_CAJA_FISICA.md): identidad física de Caja, permisos, auditabilidad, restricciones y snapshot no retroactivo. MAPA_ARQUITECTURA: ACTUALIZADO. Pruebas y QA real pendientes.
+## QA PHY-01 — 2026-12-28 HN (certificado en QA)
+- [ADR](docs/adr/QA_PHY01_CAJA_FISICA.md): identidad física de Caja, permisos, auditabilidad, restricciones y snapshot no retroactivo. MAPA_ARQUITECTURA: ACTUALIZADO. Pruebas dirigidas, migración ensayada/aplicada y QA real A/B aprobadas; auditoría y limpieza verificadas.
 
 ## QA COM-01 — 2026-12-28 HN (candidato)
 - [Contrato de vitrina comercial](docs/adr/QA_COM01_CONTRATO_VITRINA_COMERCIAL.md): tres relaciones tenant, seis tipos, vigencia, RBAC y auditoría. Sin nueva autoridad de precio ni publicación automática. MAPA_ARQUITECTURA: ACTUALIZADO.
