@@ -77,6 +77,39 @@ public class FacturaCompartirServiceTests
         Assert.DoesNotContain("READ", guardado.Resultado, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData("Correo", "Enviado")]
+    [InlineData("correo", "DELIVERED")]
+    [InlineData("WhatsApp", "READ")]
+    public async Task RegistrarIntentoAsync_Rechaza_Resultado_Sin_Proveedor(string canal, string resultado)
+    {
+        var factura = CrearFactura();
+        _facturaService.Setup(s => s.GetByIdAsync(factura.Id)).ReturnsAsync(factura);
+        await Assert.ThrowsAsync<BusinessRuleException>(() => _service.RegistrarIntentoAsync(
+            factura.Id, new RegistrarEnvioDto
+            {
+                Canal = canal, Destinatario = "+50499999999", Resultado = resultado
+            }));
+        _repository.Verify(r => r.AddHistorialAsync(It.IsAny<HistorialEnvioFactura>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GetHistorialAsync_No_Devuelve_Correo_Historico_Ni_Error_Con_Pii()
+    {
+        var factura = CrearFactura();
+        _facturaService.Setup(s => s.GetByIdAsync(factura.Id)).ReturnsAsync(factura);
+        _repository.Setup(r => r.GetHistorialAsync(factura.Id)).ReturnsAsync(new List<HistorialEnvioFactura>
+        {
+            new() { FacturaId = factura.Id, Canal = "Correo", Destinatario = "privado@example.com",
+                    Error = "privado@example.com token secreto", Resultado = "Enviado" }
+        });
+        var item = Assert.Single(await _service.GetHistorialAsync(factura.Id));
+        Assert.Equal("***@***", item.Destinatario);
+        Assert.Equal("Histórico sin verificar", item.Resultado);
+        Assert.DoesNotContain("privado@example.com", item.Error!);
+        Assert.DoesNotContain("token", item.Error!);
+    }
+
     [Fact]
     public async Task RegistrarIntentoAsync_WhatsApp_Rechaza_Numero_PreEnmascarado()
     {
@@ -215,10 +248,12 @@ public class FacturaCompartirServiceTests
         Assert.Equal(2, resultado.Intentos);
         Assert.Equal("solqaryn-test", resultado.MessageId);
         Assert.Contains("2 intentos", resultado.Mensaje);
+        Assert.Contains("entrega final no está confirmada", resultado.Mensaje);
         _repository.Verify(r => r.AddHistorialAsync(It.Is<HistorialEnvioFactura>(h =>
             h.FacturaId == factura.Id &&
             h.Canal == "Correo" &&
-            h.Resultado == "Enviado (2 intentos)" &&
+            h.Destinatario == "***@***" &&
+            h.Resultado == "Aceptado SMTP (2)" &&
             h.Error == null)), Times.Once);
     }
 
@@ -283,6 +318,36 @@ public class FacturaCompartirServiceTests
         _repository.Verify(r => r.AddHistorialAsync(It.Is<HistorialEnvioFactura>(h =>
             h.Resultado == "Error" &&
             h.Error == "SMTP_TEMPORAL: El servidor de correo presentó un problema temporal.")), Times.Once);
+    }
+
+    [Fact]
+    public async Task EnviarPorCorreoAsync_Estado_Incierto_No_Reenvia_Ni_Expone_Error_Proveedor()
+    {
+        var factura = CrearFactura();
+        var clave = $"incertidumbre-{Guid.NewGuid():N}";
+        _facturaService.Setup(s => s.GetByIdAsync(factura.Id)).ReturnsAsync(factura);
+        _pdfService.Setup(s => s.GenerarPdfAsync(factura)).ReturnsAsync(Encoding.UTF8.GetBytes("%PDF-test"));
+        _emailService.Setup(s => s.EnviarAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
+                It.IsAny<List<AdjuntoCorreo>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ResultadoEntregaEmail
+            {
+                Codigo = "SMTP_ESTADO_INCIERTO", Error = "privado@example.com token secreto",
+                Intentos = 1, Exito = false, EsTransitorio = false
+            });
+        var primero = await _service.EnviarPorCorreoAsync(factura.Id, "cliente@example.com", clave);
+        var segundo = await _service.EnviarPorCorreoAsync(factura.Id, "cliente@example.com", clave);
+        Assert.False(primero.Exito);
+        Assert.False(primero.EsTransitorio);
+        Assert.Equal("SMTP_ESTADO_INCIERTO", primero.Codigo);
+        Assert.DoesNotContain("privado@example.com", primero.Mensaje);
+        Assert.True(segundo.YaProcesado);
+        Assert.False(segundo.Exito);
+        _emailService.Verify(s => s.EnviarAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
+            It.IsAny<List<AdjuntoCorreo>>(), It.IsAny<CancellationToken>()), Times.Once);
+        _repository.Verify(r => r.AddHistorialAsync(It.Is<HistorialEnvioFactura>(h =>
+            h.Resultado == "Indeterminado" && h.Destinatario == "***@***" &&
+            h.Error != null && !h.Error.Contains("privado@example.com"))), Times.Once);
     }
 
     private static FacturaDto CrearFactura() => new()

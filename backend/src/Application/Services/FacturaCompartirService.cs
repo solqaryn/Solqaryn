@@ -107,33 +107,28 @@ public class FacturaCompartirService : IFacturaCompartirService
 
     public async Task RegistrarIntentoAsync(int facturaId, RegistrarEnvioDto dto)
     {
-        var factura = await _facturaService.GetByIdAsync(facturaId)
-            ?? throw new BusinessRuleException("La factura no existe o no está disponible para el usuario actual.");
+        // Únicamente el servidor que ejecuta el transporte puede registrar correo.
+        if (!string.Equals(dto.Canal?.Trim(), "WhatsApp", StringComparison.OrdinalIgnoreCase))
+            throw new BusinessRuleException("El registro manual solo admite la preparación o apertura de WhatsApp.");
 
-        var canal = dto.Canal?.Trim();
-        if (!string.Equals(canal, "WhatsApp", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(canal, "Correo", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new BusinessRuleException("El canal de envío debe ser WhatsApp o Correo.");
-        }
-
-        var destinatario = string.Equals(canal, "WhatsApp", StringComparison.OrdinalIgnoreCase)
-            ? WhatsAppSharePolicy.MaskPhone(dto.Destinatario)
-            : Truncar(dto.Destinatario?.Trim(), 200);
+        var factura = await ObtenerFacturaCompartibleAsync(facturaId);
+        var destinatario = WhatsAppSharePolicy.MaskPhone(dto.Destinatario);
         if (string.IsNullOrWhiteSpace(destinatario))
-            throw new BusinessRuleException(string.Equals(canal, "WhatsApp", StringComparison.OrdinalIgnoreCase)
-                ? "El teléfono de WhatsApp no tiene un formato válido."
-                : "El destinatario del envío es obligatorio.");
+            throw new BusinessRuleException("El teléfono de WhatsApp no tiene un formato válido.");
 
-        var resultado = string.Equals(canal, "WhatsApp", StringComparison.OrdinalIgnoreCase)
-            ? NormalizarResultadoWhatsApp(dto.Resultado)
-            : (string.IsNullOrWhiteSpace(dto.Resultado) ? "Iniciado" : Truncar(dto.Resultado.Trim(), 20)!);
-        var error = Truncar(dto.Error?.Trim(), 500);
+        var resultado = NormalizarResultadoWhatsApp(dto.Resultado);
+        // No persistir errores arbitrarios enviados por el cliente.
+        await RegistrarResultadoInternoAsync(factura, "WhatsApp", destinatario, resultado, null);
+    }
 
+    private async Task RegistrarResultadoInternoAsync(
+        FacturaDto factura, string canal, string destinatario, string resultado, string? error)
+    {
+        var facturaId = factura.Id;
         await _repository.AddHistorialAsync(new HistorialEnvioFactura
         {
             FacturaId = facturaId,
-            Canal = string.Equals(canal, "Correo", StringComparison.OrdinalIgnoreCase) ? "Correo" : "WhatsApp",
+            Canal = canal,
             Destinatario = destinatario,
             Resultado = resultado,
             Error = error,
@@ -143,7 +138,8 @@ public class FacturaCompartirService : IFacturaCompartirService
         await _repository.SaveChangesAsync();
 
         var esError = string.Equals(resultado, "Error", StringComparison.OrdinalIgnoreCase) ||
-                      resultado.StartsWith("Error ", StringComparison.OrdinalIgnoreCase);
+                      resultado.StartsWith("Error ", StringComparison.OrdinalIgnoreCase) ||
+                      resultado == "Indeterminado";
         await _auditoria.RegistrarAsync(
             ModuloSistema.Facturacion,
             AccionPermiso.Compartir,
@@ -165,9 +161,12 @@ public class FacturaCompartirService : IFacturaCompartirService
         {
             Id = h.Id,
             Canal = h.Canal,
-            Destinatario = h.Destinatario,
-            Resultado = h.Resultado,
-            Error = h.Error,
+            Destinatario = string.Equals(h.Canal, "Correo", StringComparison.OrdinalIgnoreCase)
+                ? "***@***" : h.Destinatario,
+            Resultado = string.Equals(h.Canal, "Correo", StringComparison.OrdinalIgnoreCase) &&
+                h.Resultado.StartsWith("Enviado", StringComparison.OrdinalIgnoreCase)
+                ? "Histórico sin verificar" : h.Resultado,
+            Error = string.IsNullOrEmpty(h.Error) ? null : "Consulta el diagnóstico autorizado del envío.",
             UsuarioNombre = h.UsuarioNombre,
             Fecha = h.Fecha
         }).ToList();
@@ -274,7 +273,7 @@ public class FacturaCompartirService : IFacturaCompartirService
                 return ClonarComoProcesado(procesado!);
 
             var resultado = await EnviarCorreoCoreAsync(facturaId, destinatario, cancellationToken);
-            if (resultado.Exito)
+            if (resultado.Exito || resultado.Codigo == "SMTP_ESTADO_INCIERTO")
             {
                 var minutos = Math.Clamp(
                     _configuration.GetValue<int?>("AppSettings:CorreoFacturaIdempotenciaMinutos") ?? 15,
@@ -308,13 +307,8 @@ public class FacturaCompartirService : IFacturaCompartirService
         }
         catch
         {
-            await RegistrarIntentoAsync(facturaId, new RegistrarEnvioDto
-            {
-                Canal = "Correo",
-                Destinatario = destinatario,
-                Resultado = "Error PDF",
-                Error = "No fue posible generar el PDF oficial A4 de la factura."
-            });
+            await RegistrarResultadoInternoAsync(factura, "Correo", "***@***", "Error PDF",
+                "No fue posible generar el PDF oficial A4 de la factura.");
             return new ResultadoEnvioCorreoDto
             {
                 Exito = false,
@@ -371,29 +365,22 @@ public class FacturaCompartirService : IFacturaCompartirService
             cancellationToken);
 
         var resultadoHistorial = entrega.Exito
-            ? entrega.Intentos > 1 ? $"Enviado ({entrega.Intentos} intentos)" : "Enviado"
-            : "Error";
-        var errorHistorial = entrega.Exito
-            ? null
-            : $"{entrega.Codigo}: {entrega.Error ?? "No se pudo enviar el correo."}";
+            ? entrega.Intentos > 1 ? $"Aceptado SMTP ({entrega.Intentos})" : "Aceptado SMTP"
+            : entrega.Codigo == "SMTP_ESTADO_INCIERTO" ? "Indeterminado" : "Error";
+        var errorSeguro = entrega.Exito ? null : MensajeCorreoSeguro(entrega.Codigo);
+        var errorHistorial = entrega.Exito ? null : $"{CodigoCorreoSeguro(entrega.Codigo)}: {errorSeguro}";
 
-        await RegistrarIntentoAsync(facturaId, new RegistrarEnvioDto
-        {
-            Canal = "Correo",
-            Destinatario = destinatario,
-            Resultado = resultadoHistorial,
-            Error = errorHistorial
-        });
+        await RegistrarResultadoInternoAsync(factura, "Correo", "***@***", resultadoHistorial, errorHistorial);
 
         return new ResultadoEnvioCorreoDto
         {
             Exito = entrega.Exito,
-            Codigo = entrega.Codigo,
+            Codigo = CodigoCorreoSeguro(entrega.Codigo),
             Mensaje = entrega.Exito
                 ? entrega.Intentos > 1
-                    ? $"Correo enviado correctamente después de {entrega.Intentos} intentos."
-                    : "Correo enviado correctamente."
-                : entrega.Error ?? "No se pudo enviar el correo.",
+                    ? $"Correo aceptado por el servidor después de {entrega.Intentos} intentos; la entrega final no está confirmada."
+                    : "Correo aceptado por el servidor; la entrega final no está confirmada."
+                : errorSeguro!,
             EsTransitorio = entrega.EsTransitorio,
             Intentos = entrega.Intentos,
             MessageId = entrega.MessageId
@@ -479,7 +466,8 @@ public class FacturaCompartirService : IFacturaCompartirService
         if (string.IsNullOrWhiteSpace(claveIdempotencia)) return null;
 
         var usuario = _currentUser.UsuarioId?.ToString() ?? _currentUser.NombreUsuario ?? "anonimo";
-        var valor = $"{facturaId}|{destinatario.ToLowerInvariant()}|{usuario}|{claveIdempotencia}";
+        var alcance = _currentUser.EmpresaEntradaId?.ToString() ?? (_currentUser.EsSesionPlataforma ? "plataforma" : "sin-empresa");
+        var valor = $"{alcance}|{facturaId}|{destinatario.ToLowerInvariant()}|{usuario}|{claveIdempotencia}";
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(valor)));
     }
 
@@ -501,7 +489,9 @@ public class FacturaCompartirService : IFacturaCompartirService
     {
         Exito = resultado.Exito,
         Codigo = resultado.Codigo,
-        Mensaje = "Esta solicitud ya había sido procesada; no se envió un correo duplicado.",
+        Mensaje = resultado.Codigo == "SMTP_ESTADO_INCIERTO"
+            ? "El resultado del envío anterior es indeterminado. No se reenvió; requiere conciliación."
+            : "Esta solicitud ya había sido procesada; no se envió un correo duplicado.",
         EsTransitorio = resultado.EsTransitorio,
         YaProcesado = true,
         Intentos = resultado.Intentos,
@@ -515,6 +505,24 @@ public class FacturaCompartirService : IFacturaCompartirService
         foreach (var item in CorreosProcesados.Where(x => x.Value.ExpiraUtc <= ahora).Take(100))
             CorreosProcesados.TryRemove(item.Key, out _);
     }
+
+    private static string CodigoCorreoSeguro(string codigo) => codigo switch
+    {
+        "ENVIADO" or "SMTP_TEMPORAL" or "SMTP_TIMEOUT" or "SMTP_NO_CONFIGURADO" or
+        "SMTP_OAUTH2" or "SMTP_AUTENTICACION" or "SMTP_TLS" or "SMTP_DESTINATARIO_RECHAZADO" or
+        "SMTP_RECHAZADO" or "SMTP_CONEXION" or "SMTP_ESTADO_INCIERTO" or "SMTP_ERROR" or
+        "DESTINATARIO_INVALIDO" or "ASUNTO_INVALIDO" or "ADJUNTOS_INVALIDOS" => codigo,
+        _ => "SMTP_ERROR"
+    };
+
+    private static string MensajeCorreoSeguro(string codigo) => codigo switch
+    {
+        "SMTP_ESTADO_INCIERTO" => "No fue posible confirmar la aceptación del correo. No reintentar sin conciliación.",
+        "SMTP_TEMPORAL" => "El servidor de correo presentó un problema temporal.",
+        "SMTP_NO_CONFIGURADO" => "El transporte de correo no está configurado.",
+        "DESTINATARIO_INVALIDO" => "El correo indicado no tiene un formato válido.",
+        _ => "No fue posible enviar el correo. Consulta el diagnóstico autorizado."
+    };
 
     private static bool EsCorreoValido(string correo) =>
         MailAddress.TryCreate(correo, out var direccion) &&

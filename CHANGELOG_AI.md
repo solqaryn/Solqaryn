@@ -1,3 +1,7 @@
+## QA INT-03 — frontera de resultado y privacidad (candidato)
+
+- [ADR INT03](docs/adr/QA_INT03_COMUNICACIONES_SEGURAS.md): correo registrado exclusivamente por el servidor; WhatsApp manual solo prepara/apertura. SMTP no repite DATA incierto ni el mensaje ya aceptado ante fallo de cierre. Historial enmascarado, aceptación no equivale a entrega; HTTP 409 para incertidumbre. Idempotencia de memoria por sesión/empresa y clave; falta cola durable, consentimiento por empresa, remitente comercial acreditado y entrega real. Candidato QA sin cambio DDL ni frontend, no certificado; pendiente CI y verificación de entorno. No envío externo, compra ni cambio en otros entornos.
+
 ## 2026-12-29 HN — QA INT-02 contrato fiscal y diferimiento
 
 - [Acta INT02](docs/evidencias/QA_INT_02_ACTA_DIFERIDO_2026-12-29.md) y [auditoría](docs/evidencias/QA_INT_02_AUDITORIA_2026-12-29.json): catálogo HN/GT/SV activo, cero perfiles fiscales vigentes publicados/asignados en QA; contrato interno exacto GEO09 no equivale a emisión externa. Diseño separa factura/estado fiscal, identidad, idempotencia/outbox, consulta y anulación, firma por contribuyente/tenant, privacidad y conciliación. Sin sandbox, credencial, proveedor ni homologación acreditados, no se implementa o certifica emisión externa. Cero emisión, compra o cambios de aplicación/otros entornos. Diferido autorizado, matriz 61/83 y cinco diferidos sólo tras gate; siguiente INT-03.

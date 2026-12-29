@@ -168,6 +168,8 @@ public sealed partial class SmtpEmailService : IEmailService
         for (var intento = 1; intento <= configuracion.MaximoIntentos; intento++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var envioIniciado = false;
+            var aceptado = false;
 
             try
             {
@@ -194,14 +196,16 @@ public sealed partial class SmtpEmailService : IEmailService
                     async token =>
                     {
                         await ConectarYAutenticarAsync(cliente, configuracion, token);
+                        envioIniciado = true;
                         await cliente.SendAsync(mensaje, token);
+                        aceptado = true;
                         await cliente.DisconnectAsync(true, token);
                     },
                     configuracion.TimeoutSegundos,
                     cancellationToken);
 
                 _logger.LogInformation(
-                    "Correo enviado a {DestinatarioEnmascarado} en {Intentos} intento(s). MessageId={MessageId}.",
+                    "Correo aceptado por SMTP para {DestinatarioEnmascarado} en {Intentos} intento(s). MessageId={MessageId}.",
                     EnmascararCorreo(direccionDestino.Address),
                     intento,
                     messageId);
@@ -213,6 +217,29 @@ public sealed partial class SmtpEmailService : IEmailService
                     Intentos = intento,
                     MessageId = messageId
                 };
+            }
+            catch (Exception) when (aceptado)
+            {
+                // El servidor ya aceptó DATA. Un fallo posterior (incluido QUIT)
+                // no autoriza repetir el mensaje ni cambiarlo a rechazado.
+                _logger.LogWarning("SMTP aceptó el mensaje; cierre de sesión incompleto. MessageId={MessageId}.", messageId);
+                return new ResultadoEntregaEmail
+                {
+                    Exito = true,
+                    Codigo = "ENVIADO",
+                    Intentos = intento,
+                    MessageId = messageId
+                };
+            }
+            catch (Exception ex) when (envioIniciado && ex is not SmtpCommandException)
+            {
+                // Sin respuesta SMTP explícita no sabemos si DATA fue aceptado.
+                // No repetir automáticamente una operación de resultado incierto.
+                _logger.LogWarning("Resultado SMTP indeterminado. ErrorType={ErrorType}; MessageId={MessageId}.",
+                    ex.GetType().Name, messageId);
+                return Fallo("SMTP_ESTADO_INCIERTO",
+                    "No fue posible confirmar la aceptación del correo. Requiere conciliación antes de reenviar.",
+                    false, intento, messageId);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -227,7 +254,6 @@ public sealed partial class SmtpEmailService : IEmailService
                 ultimaExcepcion = ex;
                 var demora = CalcularDemora(configuracion.RetryBaseDelayMilliseconds, intento);
                 _logger.LogWarning(
-                    ex,
                     "Fallo SMTP transitorio en intento {Intento}/{MaximoIntentos}; reintento en {DemoraMs} ms. Destinatario={DestinatarioEnmascarado}; MessageId={MessageId}.",
                     intento,
                     configuracion.MaximoIntentos,
@@ -493,7 +519,6 @@ public sealed partial class SmtpEmailService : IEmailService
         var (codigo, mensaje, transitorio) = MapearError(ex, configuracion);
 
         _logger.LogError(
-            ex,
             "Fallo SMTP definitivo. Codigo={Codigo}; Intentos={Intentos}; Destinatario={DestinatarioEnmascarado}; Host={Host}; Puerto={Puerto}; Seguridad={Seguridad}; MessageId={MessageId}.",
             codigo,
             intentos,

@@ -57,7 +57,7 @@ public class FacturasController : ControllerBase
         var estado = _emailService.ObtenerEstadoConfiguracion();
         return Ok(ApiResponse<EstadoConfiguracionSmtp>.Ok(
             estado,
-            estado.Configurado ? "SMTP disponible." : "SMTP requiere configuración en dev."));
+            estado.Configurado ? "SMTP disponible." : "SMTP requiere configuración en el entorno actual."));
     }
 
     [HttpGet("{id:int}")]
@@ -199,6 +199,8 @@ public class FacturasController : ControllerBase
             return Ok(ApiResponse<ResultadoEnvioCorreoDto>.Ok(resultado, resultado.Mensaje));
         if (resultado.Codigo is "DESTINATARIO_INVALIDO" or "PDF_ERROR")
             return BadRequest(ApiResponse<object>.Fail(resultado.Mensaje));
+        if (resultado.Codigo == "SMTP_ESTADO_INCIERTO")
+            return Conflict(ApiResponse<object>.Fail(resultado.Mensaje));
         if (resultado.EsTransitorio)
         {
             Response.Headers.RetryAfter = "30";

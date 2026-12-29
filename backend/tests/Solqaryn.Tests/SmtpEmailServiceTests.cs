@@ -161,6 +161,35 @@ public class SmtpEmailServiceTests
     }
 
     [Fact]
+    public async Task EnviarAsync_Corte_Sin_Confirmacion_Data_No_Reintenta()
+    {
+        await using var servidor = new FakeSmtpServer(0, cortarAntesDeConfirmar: true);
+        await servidor.StartAsync();
+        var resultado = await CrearServicio(ConfiguracionServidor(servidor.Port))
+            .EnviarAsync("cliente@example.com", "Factura", "<p>Prueba</p>");
+        Assert.False(resultado.Exito);
+        Assert.False(resultado.EsTransitorio);
+        Assert.Equal("SMTP_ESTADO_INCIERTO", resultado.Codigo);
+        Assert.Equal(1, resultado.Intentos);
+        Assert.Equal(1, servidor.IntentosData);
+        Assert.Single(servidor.Mensajes);
+    }
+
+    [Fact]
+    public async Task EnviarAsync_Corte_En_Quit_Despues_De_Aceptar_No_Reintenta()
+    {
+        await using var servidor = new FakeSmtpServer(0, cortarEnQuit: true);
+        await servidor.StartAsync();
+        var resultado = await CrearServicio(ConfiguracionServidor(servidor.Port))
+            .EnviarAsync("cliente@example.com", "Factura", "<p>Prueba</p>");
+        Assert.True(resultado.Exito, resultado.Error);
+        Assert.Equal("ENVIADO", resultado.Codigo);
+        Assert.Equal(1, resultado.Intentos);
+        Assert.Equal(1, servidor.IntentosData);
+        Assert.Single(servidor.Mensajes);
+    }
+
+    [Fact]
     public async Task EnviarAsync_Rechaza_Destinatario_Mal_Formado_Sin_Conectar()
     {
         var service = CrearServicio(new Dictionary<string, string?>
@@ -203,16 +232,20 @@ public class SmtpEmailServiceTests
         private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
         private readonly CancellationTokenSource _cts = new();
         private readonly int _fallosTransitoriosIniciales;
+        private readonly bool _cortarAntesDeConfirmar;
+        private readonly bool _cortarEnQuit;
         private Task? _loopTask;
         private int _fallosRestantes;
         private int _intentosData;
         private readonly List<string> _mensajes = new();
         private readonly object _sync = new();
 
-        public FakeSmtpServer(int fallosTransitorios)
+        public FakeSmtpServer(int fallosTransitorios, bool cortarAntesDeConfirmar = false, bool cortarEnQuit = false)
         {
             _fallosTransitoriosIniciales = fallosTransitorios;
             _fallosRestantes = fallosTransitorios;
+            _cortarAntesDeConfirmar = cortarAntesDeConfirmar;
+            _cortarEnQuit = cortarEnQuit;
         }
 
         public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
@@ -323,6 +356,7 @@ public class SmtpEmailServiceTests
                         else
                         {
                             lock (_sync) _mensajes.Add(builder.ToString());
+                            if (_cortarAntesDeConfirmar) return;
                             await writer.WriteLineAsync("250 2.0.0 Queued");
                         }
                     }
@@ -333,6 +367,7 @@ public class SmtpEmailServiceTests
                     }
                     else if (line.Equals("QUIT", StringComparison.OrdinalIgnoreCase))
                     {
+                        if (_cortarEnQuit) return;
                         await writer.WriteLineAsync("221 2.0.0 Bye");
                         break;
                     }
