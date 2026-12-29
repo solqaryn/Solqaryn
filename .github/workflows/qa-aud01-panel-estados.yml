@@ -1,0 +1,78 @@
+name: QA - AUD01 huérfano y estados del panel vigente
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud01-panel-estados.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  panel:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identidad, orfandad comprobada y alcance exacto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD^)" = 3530259564740459a4ad9ec987ef119fcc6b5d40
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' frontend/src/app/features/productos/trazabilidad-variante-panel.component.spec.ts CHANGELOG_AI.md .github/workflows/qa-aud01-panel-estados.yml frontend/src/app/features/productos/producto-variante-trazabilidad.component.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162864094750 | jq -e '.run_id==52629541991 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18190487720 | jq -e '.digest=="sha256:e69f5ee48e4188a3ce59fb47c7c0a02ab409816732c816f05cb9dc90b9ae1051" and .expired==false' >/dev/null
+          test "$(git rev-parse HEAD^:frontend/src/app/features/productos/producto-variante-trazabilidad.component.ts)" = 9d4806b005412389ef420df762b973e01d4bf5dc
+          test ! -e frontend/src/app/features/productos/producto-variante-trazabilidad.component.ts
+          test ! -e frontend/src/app/features/productos/producto-variante-trazabilidad.component.html
+          for key in ProductoVarianteTrazabilidadComponent app-producto-variante-trazabilidad producto-variante-trazabilidad.component; do
+            test "$(git grep -l -F "$key" HEAD^ -- frontend .github/qa | sed 's/^[^:]*://')" = frontend/src/app/features/productos/producto-variante-trazabilidad.component.ts
+            if git grep -l -F "$key" -- frontend .github/qa; then exit 1; fi
+          done
+          git diff --exit-code HEAD^ HEAD -- backend frontend/src/app/app.routes.ts frontend/src/app/features/productos/trazabilidad-variante-panel.component.ts frontend/src/app/features/productos/producto-form.component.ts
+          test "$(git rev-parse HEAD:docs/evidencias/QA_UI_01_MATRIZ_ESTADOS_2026-11-30.md)" = 50d064d813e5c7b7bf2b13f27f4cba35fbed3457
+          echo QA_AUD01_ORPHAN_REMOVED=PASS route_panel_unchanged=YES
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Instalar dependencias bloqueadas y mantener controles frontend
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run lint
+      - name: Estados visibles y regresión causal del panel/producto
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/aud01"
+          npm run test:unit -- --include=src/app/features/productos/trazabilidad-variante-panel.component.spec.ts --include=src/app/features/productos/producto-form.component.spec.ts | tee "$RUNNER_TEMP/aud01/tests.log"
+          echo QA_AUD01_PANEL_UNIT=PASS
+      - name: Construir y comparar artefacto frontend con y sin fuente inalcanzable
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm run build:prod | tee "$RUNNER_TEMP/aud01/build-after.log"
+          find dist -type f -print0 | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/aud01/dist-after.sha256"
+          test -s "$RUNNER_TEMP/aud01/dist-after.sha256"
+          trap 'rm -f src/app/features/productos/producto-variante-trazabilidad.component.ts' EXIT
+          git show HEAD^:frontend/src/app/features/productos/producto-variante-trazabilidad.component.ts > src/app/features/productos/producto-variante-trazabilidad.component.ts
+          npm run build:prod | tee "$RUNNER_TEMP/aud01/build-before.log"
+          find dist -type f -print0 | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/aud01/dist-before.sha256"
+          diff -u "$RUNNER_TEMP/aud01/dist-before.sha256" "$RUNNER_TEMP/aud01/dist-after.sha256"
+          echo QA_AUD01_FRONTEND_BUNDLE_EQUIVALENT=PASS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud01-panel-estados
+          path: ${{ runner.temp }}/aud01
+          if-no-files-found: warn
+          retention-days: 14

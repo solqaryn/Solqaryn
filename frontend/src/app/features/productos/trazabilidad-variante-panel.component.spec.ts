@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { EMPTY, of, Subject, BehaviorSubject } from 'rxjs';
+import { FormatoRegionalService } from '../../shared/localizacion/formato-regional.service';
 import { TenantContextService, type TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { TrazabilidadInventarioService } from '../../services/trazabilidad-inventario.service';
@@ -30,7 +31,9 @@ describe('QA trazabilidad: identidad, contexto y persistencia', () => {
     service.getConfiguracion.mockImplementation((id: number) => of(ok(config(id))));
     service.getLotes.mockReturnValue(of(pagina([])));
     service.getSeries.mockReturnValue(of(pagina([])));
-    TestBed.configureTestingModule({providers: [
+    TestBed.configureTestingModule({imports: [TrazabilidadVariantePanelComponent], providers: [
+      {provide: TrazabilidadInventarioService, useValue: service},
+      {provide: FormatoRegionalService, useValue: {estado: () => ({locale:'es-HN',zona:'America/Tegucigalpa',moneda:'USD',precision:2})}},
       {provide: TenantContextService, useValue: {contextoVerificado: contexto}},
       {provide: Router, useValue: {navigate:vi.fn().mockResolvedValue(true)}},
       {provide: AppAlertService, useValue: { confirmar }},
@@ -228,6 +231,92 @@ describe('QA trazabilidad: identidad, contexto y persistencia', () => {
     confirmar.mockImplementationOnce(async()=>{contexto.set({...inicial,empresaId:2});return true;});
     expect(await c.confirmarDescarte()).toBe(false);
     expect(service.configurar).not.toHaveBeenCalled();
+  });
+
+
+  describe('AUD01 estados visibles del panel vigente', () => {
+    function montar() {
+      const fixture = TestBed.createComponent(TrazabilidadVariantePanelComponent);
+      fixture.componentRef.setInput('productoVarianteId', 7);
+      fixture.detectChanges();
+      return {fixture, host: fixture.nativeElement as HTMLElement, componente: fixture.componentInstance};
+    }
+    function boton(host: HTMLElement, label: string): HTMLButtonElement {
+      const found = host.querySelector<HTMLButtonElement>('button[aria-label="' + label + '"]');
+      expect(found).not.toBeNull();
+      return found!;
+    }
+    it('muestra carga real, bloquea interacción y distingue lotes/series vacíos', () => {
+      const pending = new Subject<unknown>();
+      service.getConfiguracion.mockReturnValueOnce(pending);
+      const {fixture, host} = montar();
+      expect(host.querySelector('.trace-card')?.getAttribute('aria-busy')).toBe('true');
+      expect(host.querySelector('.loading')?.textContent).toContain('Cargando trazabilidad');
+      expect(boton(host,'Actualizar').disabled).toBe(true);
+      expect(host.querySelector('fieldset.policy')).toBeNull();
+      pending.next(ok(config(7,true))); pending.complete(); fixture.detectChanges();
+      expect(host.querySelector('.trace-card')?.getAttribute('aria-busy')).toBe('false');
+      expect(host.querySelector('.loading')).toBeNull();
+      expect(host.querySelector('fieldset.policy')).not.toBeNull();
+      expect(host.textContent).toContain('Aún no hay lotes registrados');
+      expect(host.textContent).toContain('Aún no hay números de serie registrados');
+      expect(host.querySelector('[role="alert"]')).toBeNull();
+      expect(boton(host,'Registrar lote').disabled).toBe(true);
+    });
+
+    it('muestra error controlado, oculta edición y recupera mediante actualizar', async () => {
+      const pending = new Subject<unknown>();
+      service.getConfiguracion.mockReturnValueOnce(pending);
+      const {fixture, host} = montar();
+      pending.error(new Error('detalle interno no visible')); fixture.detectChanges();
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain('No se pudo cargar la trazabilidad');
+      expect(host.textContent).not.toContain('detalle interno no visible');
+      expect(host.querySelector('fieldset.policy')).toBeNull();
+      expect(host.querySelector('.trace-card')?.getAttribute('aria-busy')).toBe('false');
+      service.getConfiguracion.mockReturnValue(of(ok(config(7,false))));
+      boton(host,'Actualizar').click(); await fixture.whenStable(); fixture.detectChanges();
+      expect(host.querySelector('[role="alert"]')).toBeNull();
+      expect(host.querySelector('.policy-empty')?.textContent).toContain('La variante no exige captura');
+      expect(host.querySelector('fieldset.policy')).not.toBeNull();
+    });
+
+    it('expone población propia y deshabilita controles al tener sólo Ver', () => {
+      permisos.puede.mockImplementation((_modulo: string, accion: string) => accion === 'Ver');
+      service.getConfiguracion.mockReturnValue(of(ok(config(7,true))));
+      service.getLotes.mockReturnValue(of(pagina([{id:31,productoVarianteId:7,codigo:'QA-LOTE-VISIBLE',activo:true,fechaFabricacion:null,fechaVencimiento:null}])));
+      service.getSeries.mockReturnValue(of(pagina([{id:32,productoVarianteId:7,numeroSerie:'QA-SERIE-VISIBLE',loteInventarioId:31,estado:1}])));
+      const {fixture, host} = montar();
+      expect(host.textContent).toContain('QA-LOTE-VISIBLE');
+      expect(host.textContent).toContain('QA-SERIE-VISIBLE');
+      expect(host.querySelectorAll('.records .record').length).toBe(2);
+      expect(host.querySelector<HTMLFieldSetElement>('fieldset.policy')?.disabled).toBe(true);
+      expect(boton(host,'Guardar política').disabled).toBe(true);
+      expect(boton(host,'Registrar lote').disabled).toBe(true);
+      expect(boton(host,'Registrar serie').disabled).toBe(true);
+      boton(host,'Registrar lote').click(); fixture.detectChanges();
+      expect(service.crearLote).not.toHaveBeenCalled();
+      expect(confirmar).not.toHaveBeenCalled();
+    });
+
+    it('cancelar conserva el formulario y sólo muestra éxito tras relectura', async () => {
+      service.getConfiguracion.mockReturnValue(of(ok(config(7,true))));
+      const {fixture, host, componente} = montar();
+      const lote={id:41,productoVarianteId:7,codigo:'QA-ESTADO-VISIBLE',activo:true,fechaFabricacion:null,fechaVencimiento:null};
+      componente.nuevoLoteCodigo=lote.codigo; fixture.detectChanges();
+      expect(boton(host,'Registrar lote').disabled).toBe(false);
+      confirmar.mockResolvedValueOnce(false);
+      boton(host,'Registrar lote').click(); await fixture.whenStable(); fixture.detectChanges();
+      expect(service.crearLote).not.toHaveBeenCalled();
+      expect(componente.nuevoLoteCodigo).toBe(lote.codigo);
+      expect(host.querySelector('[role="status"]')).toBeNull();
+      service.crearLote.mockReturnValue(of(ok(lote)));
+      service.getLotes.mockReturnValue(of(pagina([lote])));
+      boton(host,'Registrar lote').click(); await fixture.whenStable(); fixture.detectChanges();
+      expect(service.crearLote).toHaveBeenCalledTimes(1);
+      expect(host.querySelector('[role="status"]')?.textContent).toContain('Lote registrado');
+      expect(host.textContent).toContain(lote.codigo);
+      expect(host.querySelector('[role="alert"]')).toBeNull();
+    });
   });
 
 });

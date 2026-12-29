@@ -1,3 +1,7 @@
+## QA AUD-01 — retirada de fuente huérfana y estados visibles
+
+- Inventario 52629541991: 178 componentes, 84 referencias externas a plantilla y una ausente; clase anterior de trazabilidad únicamente referenciada por sí misma en frontend/arneses de código. Se retira sólo ese archivo no utilizado; ruta, panel vigente y lógica runtime intactos. Se amplían pruebas de estados visibles del panel vigente: carga, vacío, error/reintento, población, permisos, cancelar y éxito tras relectura. Candidato pendiente CI, no certificado.
+
 ## QA AUD-01 — inventario residual de estados y modales
 
 - Se inicia inventario exacto de rutas, componentes, templates externos y pruebas existentes para separar brechas reales de cobertura previa. Se localiza referencia fuente ProductoVarianteTrazabilidadComponent y posible template ausente; no se retira hasta demostrar orfandad. Sin cambio runtime, no certificado.
