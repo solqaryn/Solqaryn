@@ -1,0 +1,69 @@
+name: QA - INT06 cierre de conciliación de integraciones
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-int06-cierre-integraciones.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cierre:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identidad QA y equivalencia documental
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD^)" = a36f83637d86d599a8ed4b5ea7d5c2afc2692857
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code 431e96e957fcc35b1e52daceaf22da7241e4ba4a HEAD -- backend frontend
+          diff -u <(printf '%s\n' docs/evidencias/QA_INT_06_ACTA_CIERRE_2026-12-29.md docs/evidencias/QA_INT_06_AUDITORIA_2026-12-29.json PROJECT_CONTEXT.md PROJECT_INDEX.md ARCHITECTURE.md CHANGELOG_AI.md docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md .github/workflows/qa-int06-cierre-integraciones.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+      - name: Conciliar inventario exacto, decisiones y limpieza
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162860490964 | jq -e '.run_id==52628468155 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162856648146 | jq -e '.run_id==52627323685 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18190261097 | jq -e '.digest=="sha256:d20913d614e3d47a5708806c951565a9b9f439c6dc123c68c578403eca506e99" and .expired==false' >/dev/null
+          mkdir -p "$RUNNER_TEMP/int06"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18190261097/zip > "$RUNNER_TEMP/int06/dependencias.zip"
+          echo "d20913d614e3d47a5708806c951565a9b9f439c6dc123c68c578403eca506e99  $RUNNER_TEMP/int06/dependencias.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import os,pathlib,json,zipfile,subprocess
+          z=zipfile.ZipFile(pathlib.Path(os.environ['RUNNER_TEMP'],'int06','dependencias.zip'))
+          names=[n for n in z.namelist() if n.endswith('dependencias.json')]
+          assert len(names)==1,names
+          refs=json.loads(z.read(names[0]))
+          observation=json.loads(pathlib.Path('docs/evidencias/QA_INT_06_INVENTARIO_PREVIO_2026-12-29.json').read_text())
+          assert observation['environment']['branch_only'] and observation['environment']['id']=='23242464089'
+          assert observation['environment']['secrets_count']==5 and observation['environment']['vars_count']==2
+          assert not observation['environment']['secret_values_read'] and not observation['environment']['variable_values_recorded']
+          for source in observation['sources']:
+              actual=subprocess.check_output(['git','rev-parse','431e96e957fcc35b1e52daceaf22da7241e4ba4a:'+source['path']],text=True).strip()
+              assert actual==source['sha'],source
+          def real(key):
+              return [x['path'] for x in refs[key] if x['path']!='.github/workflows/qa-int06-inventario-integraciones.yml']
+          expected={'.github/workflows/qa-auth09-hostinger-browser.yml','.github/workflows/qa-auth09-rendimiento-hostinger.yml','.github/workflows/qa-auth09-rendimiento-sintetico.yml','.github/workflows/qa-vps-inspeccion-visual.yml','.github/workflows/qa-vps-perfil-r2-live.yml'}
+          assert set(real('SOLQARYN_QA_AUTH09_TEST_PASSWORD'))==set(real('SOLQARYN_QA_AUTH09_TEST_USERNAME'))==expected
+          assert len(real('SOLQARYN_QA_AUTH09_TEST_COMPANY'))==3
+          assert len(real('SOLQARYN_QA_LIVE_TEST_PASSWORD'))==109 and len(real('SOLQARYN_QA_LIVE_TEST_USERNAME'))==112 and len(real('SOLQARYN_QA_LIVE_TEST_TENANT_ID'))==111 and len(real('SOLQARYN_QA_BACKUP_PASSPHRASE'))==42
+          a=json.loads(pathlib.Path('docs/evidencias/QA_INT_06_AUDITORIA_2026-12-29.json').read_text())
+          assert a['estado']=='Certificado' and 'no certificación de proveedor' in a['certificado']
+          assert len(a['canales'])==9 and len({x['canal'] for x in a['canales']})==9
+          assert all(x['decision'] and x['prueba'] and x['pendiente'] and pathlib.Path('docs/evidencias',x['ref']).is_file() for x in a['canales'])
+          assert all('iferido' in x['decision'] for x in a['canales'])
+          assert all(a['scope'][k]==0 for k in ['externas_de_negocio_nuevas','compras','pagos_reales','envios_reales','emisiones_reales','secretos_int01_fut01_creados','otros_entornos','cambios_runtime'])
+          assert not a['limpieza']['read_secret_values'] and not a['limpieza']['record_variable_values'] and a['limpieza']['provider_test_secrets_count']==0
+          assert a['evidence']['fut01']['unique']==48 and a['evidence']['legacy_hostinger_schema']['resultado']=='failure'
+          assert a['continuidad']=={'certificados':62,'diferidos':9,'pendientes':12,'siguiente':'AUD-01'}
+          print('QA_INT06_NUEVE_CANALES_Y_DECISIONES=PASS sin_certificar_proveedores_diferidos=YES')
+          print('QA_INT06_CREDENCIALES_OPERATIVAS_PRESERVADAS=PASS sin_secretos_temporales_integ=YES')
+          PY

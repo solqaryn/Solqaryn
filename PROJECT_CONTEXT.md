@@ -1,3 +1,7 @@
+## QA INT-06 — consolidación exacta de nueve canales externos
+
+- [Acta INT06](docs/evidencias/QA_INT_06_ACTA_CIERRE_2026-12-29.md), [auditoría](docs/evidencias/QA_INT_06_AUDITORIA_2026-12-29.json), inventario 52628468155: 14 fuentes por hash y revisión GitHub QA de nombres de secretos, no valores. Nueve canales con decisión explícita; se certifica consolidación, no proveedor diferido. AUTH09/QA LIVE y passphrase conservados por dependencias QA; sin credenciales temporales de integraciones nuevas. Al cierre 62/83, nueve diferidos, siguiente AUD-01 tras gate/readback. Sin cambio de runtime ni producción.
+
 ## QA FUT-01 — candidato sandbox aprobado en CI y diferimiento externo
 
 - [Acta FUT01](docs/evidencias/QA_FUT_01_ACTA_DIFERIDO_2026-12-29.md) y [auditoría](docs/evidencias/QA_FUT_01_AUDITORIA_2026-12-29.json): 47 unitarias + 1 MySQL A/B, 48 únicas, concurrencia, replay, cifrado, firma y consulta autenticada preparada. Candidato inactivo sin integración a rutas/DI ni DDL o despliegue QA activo. Pagadito exige alta legítima; falta acceso sandbox, contrato del proveedor, migración/backup y LIVE. Diferido autorizado, no certificado; matriz 61/83, nueve diferidos, siguiente INT-06 después del gate.

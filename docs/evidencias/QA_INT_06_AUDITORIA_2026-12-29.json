@@ -1,0 +1,141 @@
+{
+  "certificado": "Consolidación y registro de decisiones INT-06, no certificación de proveedor",
+  "estado": "Certificado",
+  "canales": [
+    {
+      "canal": "Correo de recuperación",
+      "proveedor": "Microsoft Graph",
+      "decision": "Transporte aislado acreditado; reset integral AUTH-10 diferido",
+      "prueba": "50/50 dirigidas; HTTP 202 y recepción en buzón propio confirmada por propietario",
+      "pendiente": "Worker y entrega de enlace, uso único, caducidad, reset y revocación en QA; nunca correo comercial",
+      "ref": "QA_AUTH_04_ACTA_CIERRE_2026-12-26.md"
+    },
+    {
+      "canal": "WhatsApp de recuperación",
+      "proveedor": "Meta oficial",
+      "decision": "Diferido AUTH-05 y AUTH-10",
+      "prueba": "83/83 dirigidas; WABA 131031, sin recepción",
+      "pendiente": "WABA/plantilla/consentimiento y costo cero verificables, OTP/reset/revocación",
+      "ref": "../adr/QA_AUTH_05_TRANSPORTE_WHATSAPP.md"
+    },
+    {
+      "canal": "SMS recuperación",
+      "proveedor": "Twilio Verify candidato",
+      "decision": "Diferido AUTH-06 y AUTH-10",
+      "prueba": "112/112 dirigidas; no entrega real acreditada",
+      "pendiente": "+504 y CustomCode autorizados en sandbox, recepción/reset/revocación sin compra",
+      "ref": "../adr/QA_AUTH_06_TRANSPORTE_SMS.md"
+    },
+    {
+      "canal": "Correo comercial/documental",
+      "proveedor": "SMTP comercial",
+      "decision": "Diferido INT-03",
+      "prueba": "34/34 SMTP, 63/63 durable, Render QA live e9d6c998 en su momento; sin entrega externa",
+      "pendiente": "Remitente comercial específico, dispatcher, anexo sintético, receptor propio y resultado real",
+      "ref": "QA_INT_03_ACTA_DIFERIDO_2026-12-29.md"
+    },
+    {
+      "canal": "WhatsApp comercial",
+      "proveedor": "Meta oficial",
+      "decision": "Diferido INT-03",
+      "prueba": "Controles de autoridad, privacidad y resultado no falsificable; enlace no equivale API de entrega",
+      "pendiente": "WABA/plantilla comercial, consentimiento y receptor propio; sin clientes ni costo",
+      "ref": "QA_INT_03_ACTA_DIFERIDO_2026-12-29.md"
+    },
+    {
+      "canal": "Emisión fiscal externa",
+      "proveedor": "SAR HN / SAT GT / Hacienda SV",
+      "decision": "Diferido INT-02",
+      "prueba": "Catálogo HN/GT/SV; 0 perfiles publicados vigentes y 0 asignaciones vigentes en corte; secuencia interna no fiscal externa",
+      "pendiente": "Régimen, identidad, firma y homologación/entorno prueba, folio, cancelación y conciliación",
+      "ref": "QA_INT_02_ACTA_DIFERIDO_2026-12-29.md"
+    },
+    {
+      "canal": "Envíos / tracking",
+      "proveedor": "MyDHL UAT, HCC/FedEx candidatos",
+      "decision": "Diferido INT-04",
+      "prueba": "2/2 MySQL A/B y 2/2 regresión automática sobre solapados; tarifa ERP y snapshot; sin tracking",
+      "pendiente": "Cuenta de prueba autorizada, cobertura, vigencia, tracking y rechazo; sin contratación ni despacho",
+      "ref": "QA_INT_04_ACTA_DIFERIDO_2026-12-29.md"
+    },
+    {
+      "canal": "Lectura/conciliación bancaria",
+      "proveedor": "BAC API Center",
+      "decision": "Diferido INT-05",
+      "prueba": "66 únicas internas; MySQL A/B, moneda, replay y ledger; Render live 63003d34; sin lectura bancaria externa",
+      "pendiente": "Habilitación de consulta sandbox, saldo/identidad/moneda y reversión, sin transferencia",
+      "ref": "QA_INT_05_ACTA_DIFERIDO_2026-12-29.md"
+    },
+    {
+      "canal": "Tarjetas crédito/débito",
+      "proveedor": "Pagadito Sandbox candidato",
+      "decision": "Diferido FUT-01",
+      "prueba": "48 únicas, MySQL descartable concurrente, candidato inactivo no deploy; sin pago",
+      "pendiente": "Alta mercantil sandbox gratis confirmada, WSDL/retorno, respaldo/migración, UI/API LIVE A/B y reembolso",
+      "ref": "QA_FUT_01_ACTA_DIFERIDO_2026-12-29.md"
+    }
+  ],
+  "scope": {
+    "rama": "qa",
+    "externas_de_negocio_nuevas": 0,
+    "compras": 0,
+    "pagos_reales": 0,
+    "envios_reales": 0,
+    "emisiones_reales": 0,
+    "secretos_int01_fut01_creados": 0,
+    "otros_entornos": 0,
+    "cambios_runtime": 0,
+    "render_live": "63003d3426dc0f894c005c1eca7f01899cd6102d",
+    "render_deploy": "dep-dcq2icdg1s2s73et0s60",
+    "frontend": "cd1d33a42f837ac87b6b99d496f880c636ef91d5"
+  },
+  "evidence": {
+    "inventario": {
+      "run": 52628468155,
+      "job": 162860490964,
+      "artifact": 18190261097,
+      "digest": "sha256:d20913d614e3d47a5708806c951565a9b9f439c6dc123c68c578403eca506e99",
+      "sources": 14
+    },
+    "fut01": {
+      "run": 52626547057,
+      "gate": 52627323685,
+      "unique": 48
+    },
+    "legacy_hostinger_schema": {
+      "run": 52626546780,
+      "resultado": "failure",
+      "separado": true
+    }
+  },
+  "limpieza": {
+    "qa_environment": "23242464089",
+    "read_secret_values": false,
+    "record_variable_values": false,
+    "secrets_count": 5,
+    "variables_count": 2,
+    "provider_test_secrets_count": 0,
+    "auth09_password_refs": 5,
+    "auth09_username_refs": 5,
+    "auth09_company_refs": 3,
+    "live_password_refs": 109,
+    "live_username_refs": 112,
+    "live_tenant_refs": 111,
+    "backup_refs": 42,
+    "decision": "Preservar credenciales designadas QA y respaldo; AUTH09 tiene dependencias de VPS/AUTH09 pendientes. Verificar vigencia y rotar/revocar al final del alcance; no afirmar revocación empresarial actual.",
+    "fixtures_int03_int04_int05_fut01": "Bases descartables de CI eliminadas y servicios detenidos según pruebas; no alta/fixture de proveedor externo ni comercio sandbox. AUTH04 recepción propia histórica preservada.",
+    "scope_cleanup": "No cambios en secretos ni otras variables; sin inspección de valores. Acceso MySQL directo sigue pendiente."
+  },
+  "pagadito": {
+    "faq": "https://sandbox.pagadito.com/contenido/FAQ",
+    "guia": "https://dev.pagadito.com/index.php?hac=mostrar&mod=docs&tema=sandbox",
+    "conflicto": "FAQ en hostname sandbox describe tarjeta y costos de alta mercantil sin separar claramente sandbox; developer guide dice pruebas gratis. No acredita cobro sandbox ni gratuidad de formulario actual.",
+    "accion": "No repetir alta hasta aclarar comercio de prueba gratuito. Si propietario autoriza comunicación externa, consultar ruta y reembolso sin datos personales. No envío realizado."
+  },
+  "continuidad": {
+    "certificados": 62,
+    "diferidos": 9,
+    "pendientes": 12,
+    "siguiente": "AUD-01"
+  }
+}

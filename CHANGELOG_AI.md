@@ -1,3 +1,7 @@
+## QA INT-06 — consolidación exacta de nueve canales externos
+
+- [Acta INT06](docs/evidencias/QA_INT_06_ACTA_CIERRE_2026-12-29.md), [auditoría](docs/evidencias/QA_INT_06_AUDITORIA_2026-12-29.json), inventario 52628468155: 14 fuentes por hash y revisión GitHub QA de nombres de secretos, no valores. Nueve canales con decisión explícita; se certifica consolidación, no proveedor diferido. AUTH09/QA LIVE y passphrase conservados por dependencias QA; sin credenciales temporales de integraciones nuevas. Al cierre 62/83, nueve diferidos, siguiente AUD-01 tras gate/readback. Sin cambio de runtime ni producción.
+
 ## QA INT-06 — inventario de conciliación y credenciales de prueba
 
 - Se inicia auditoría sólo QA de los nueve canales y decisiones, hashes de actas y referencias de secretos por nombre. GitHub Environment QA 5 secretos / 2 variables, protección exclusiva qa; credenciales AUTH09 históricas requieren cotejo de dependencia, no se leen valores ni se retiran credenciales operativas. No certifica aún cierre INT-06; cero proveedor externo, cambios de runtime y compras.
