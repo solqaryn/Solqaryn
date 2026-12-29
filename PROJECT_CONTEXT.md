@@ -1,3 +1,7 @@
+## QA INT-04 — tarifa interna acreditada; diferimiento externo
+
+- [Acta INT04](docs/evidencias/QA_INT_04_ACTA_DIFERIDO_2026-12-29.md) y [auditoría](docs/evidencias/QA_INT_04_AUDITORIA_2026-12-29.json): snapshot aditivo de tarifa interna y guard de identidad, MySQL A/B 2/2, regresión automática 2/2 sin sumar solapadas; Render QA live 489ffa08. No DDL/frontend. DHL exige cliente UAT, alternativas HCC/FedEx sin credenciales autorizadas; sin tracking real, despacho ni compra. Diferido autorizado, no certificado; matriz 61/83, siete diferidos; siguiente INT-05 tras gate y readback.
+
 ## QA INT-04 — trazabilidad de tarifa interna (candidato)
 
 - [ADR INT04](docs/adr/QA_INT04_AUTORIDAD_TARIFA_INTERNA.md): se preserva la tarifa ERP, se exige identidad positiva de la tarifa recalculada y se incorpora un snapshot aditivo server-side (ID, monto, moneda, nombre, expiración) al JSON existente del pedido en ambas formas de dirección. Histórico intacto; ningún tracking, despacho ni proveedor ficticio. Prueba causal MySQL A/B y regresión geográfica por ejecutar. MyDHL UAT requiere cliente autorizado; pendiente acceso real y contrato externo. No certificado ni cambio de DDL/frontend.

@@ -1,0 +1,61 @@
+{
+  "estado": "Diferido autorizado",
+  "certificado": false,
+  "scope": {
+    "rama": "qa",
+    "runtime_backend": "489ffa08a62a1151e76c1a423b840f58ee73d0df",
+    "runtime_frontend": "cd1d33a42f837ac87b6b99d496f880c636ef91d5",
+    "render_deploy": "dep-dcq27agn74is73e8rs00",
+    "render_estado": "live",
+    "despachos_reales": 0,
+    "guias_externas": 0,
+    "compras": 0,
+    "cambios_otros_entornos": 0,
+    "ddl": 0,
+    "auth_live": false
+  },
+  "pruebas": {
+    "tarifa": {
+      "run": 52615304697,
+      "job": 162815716748,
+      "artifact": 18185001260,
+      "digest": "sha256:6e98b8b4140ec4b07e68a83931c33751af212dd03b804960e2fc554acd72422f",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "empresas": 2
+    },
+    "adicional": {
+      "run": 52615304082,
+      "job": 162815715019,
+      "artifact": 18185675812,
+      "digest": "sha256:e22c9e617abab4a662811ed3f8a710bbea2a5374b66930b9ee0d9d53e2ef0447",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "solapa": true
+    }
+  },
+  "proveedores": {
+    "DHL": {
+      "sandbox_acreditado": false,
+      "requiere_cliente": true
+    },
+    "HCC": {
+      "sandbox_acreditado": false,
+      "integracion_anunciada": true
+    },
+    "FedEx": {
+      "sandbox_acreditado": false,
+      "proyecto_credenciales_necesarios": true
+    }
+  },
+  "continuidad": {
+    "certificados": 61,
+    "diferidos": 7,
+    "pendientes": 15,
+    "siguiente": "INT-05"
+  },
+  "runtime_word": "Render QA revisión 489ffa08 LIVE; frontend sin cambio. MySQL QA sin DDL. Producción, otros entornos y DNS intactos.",
+  "disposicion_word": "Corrección interna publicada y disponibilidad comprobada. Sin cuenta/credencial sandbox real de logística ni prueba autenticada LIVE del cambio. Diferido autorizado, no certificado."
+}

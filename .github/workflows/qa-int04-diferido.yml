@@ -1,0 +1,64 @@
+name: QA - INT04 diferimiento logístico y verificación de disponibilidad
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-int04-diferido.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cierre:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance exacto QA sin código nuevo
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD^)" = 489ffa08a62a1151e76c1a423b840f58ee73d0df
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- backend frontend
+          git diff --exit-code cd1d33a42f837ac87b6b99d496f880c636ef91d5 HEAD -- frontend backend/ops backend/src/Infrastructure.Migrations backend/src/Domain
+          diff -u <(printf '%s\n' ARCHITECTURE.md PROJECT_INDEX.md PROJECT_CONTEXT.md CHANGELOG_AI.md docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md docs/evidencias/QA_INT_04_ACTA_DIFERIDO_2026-12-29.md docs/evidencias/QA_INT_04_AUDITORIA_2026-12-29.json .github/workflows/qa-int04-diferido.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+      - name: Conciliar ejecución exacta y artefactos
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162815716748 | jq -e '.run_id==52615304697 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162815715019 | jq -e '.run_id==52615304082 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18185001260 | jq -e '.digest=="sha256:6e98b8b4140ec4b07e68a83931c33751af212dd03b804960e2fc554acd72422f" and .expired==false' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18185675812 | jq -e '.digest=="sha256:e22c9e617abab4a662811ed3f8a710bbea2a5374b66930b9ee0d9d53e2ef0447" and .expired==false' >/dev/null
+          python3 - <<'PY'
+          import pathlib,json
+          a=json.loads(pathlib.Path('docs/evidencias/QA_INT_04_AUDITORIA_2026-12-29.json').read_text())
+          assert a['estado']=='Diferido autorizado' and not a['certificado']
+          assert a['scope']['runtime_backend']=='489ffa08a62a1151e76c1a423b840f58ee73d0df' and a['scope']['render_estado']=='live'
+          assert all(a['scope'][k]==0 for k in ['ddl','despachos_reales','guias_externas','compras','cambios_otros_entornos'])
+          assert not a['scope']['auth_live']
+          assert all(p['passed']==2 and p['failed']==p['skipped']==0 for p in a['pruebas'].values())
+          assert a['pruebas']['tarifa']['empresas']==2 and a['pruebas']['adicional']['solapa']
+          assert all(not p['sandbox_acreditado'] for p in a['proveedores'].values())
+          assert a['continuidad']=={'certificados':61,'diferidos':7,'pendientes':15,'siguiente':'INT-05'}
+          PY
+      - name: Verificar revisión y readiness Render QA, acceso anónimo denegado
+        run: |
+          set -euo pipefail
+          d="$(mktemp -d)"; trap 'rm -rf "$d"' EXIT
+          base='https://solqaryn.onrender.com'
+          curl -fsS --retry 3 --retry-all-errors --retry-delay 3 --connect-timeout 10 --max-time 70 -D "$d/h" "$base/health" > "$d/health"
+          jq -e '.status=="ok"' "$d/health" >/dev/null
+          test "$(awk 'tolower($1)=="x-solqaryn-backend-commit:" {gsub(/\r/,"",$2); print $2}' "$d/h")" = 489ffa08a62a1151e76c1a423b840f58ee73d0df
+          curl -fsS --retry 2 --retry-all-errors --retry-delay 3 --connect-timeout 10 --max-time 70 "$base/health/ready" | jq -e '.status=="ready" and .database=="connected"' >/dev/null
+          for p in /costos-envio/administracion /costos-envio/2147483647/historial; do
+            rc="$(curl -sS --connect-timeout 10 --max-time 60 -o /dev/null -w '%{http_code}' "$base$p")"
+            case "$rc" in 401|403) printf 'QA_INT04_DENIEGA_ANONIMO=%s %s\n' "$p" "$rc";; *) echo "INVALID_HTTP=$rc"; exit 1;; esac
+          done
+          echo QA_INT04_LIVE_READINESS=PASS exact_sha=YES db_connected=YES
+          echo QA_INT04_DIFERIDO=PASS no_certificado=YES no_despacho=YES

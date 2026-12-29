@@ -1,0 +1,22 @@
+# QA INT-04 — envíos externos y seguimiento: diferido autorizado
+
+**Fecha:** 29/12/2026 HN. **Alcance:** rama qa y Render backend; Vercel sin cambio de fuente, base QA única y R2 preservados. No certificado. Cero compra, contratación, guía externa, despacho, pago, dato real de cliente o cambio en otros entornos.
+
+## Autoridad interna corregida
+- CheckoutTiendaService conserva autoridad ERP: producto, stock, precio, moneda, fiscalidad y CostoEnvioService por cobertura y vigencia. El pedido recalcula contra esa fuente, compara resumen y aplica idempotencia. El monto y el nombre se preservaban; ahora el controlador exige CostoEnvioId positivo del resultado server-side y guarda objeto aditivo TarifaInterna (fuente Interna, ID, nombre, monto, moneda y expiración de cotización) en EntregaCheckoutJson para ambas formas de dirección. No se acepta identificador del cliente como autoridad. Históricos intactos, sin DDL ni nuevo frontend.
+- En MySQL real descartable las empresas A/B tienen tarifas 7 y 91; se excluyen reglas expiradas/inactivas y se conserva el límite de vigencia. Cambio A 7 a 9 provoca recotización y rechazo del resumen anterior; el pedido original conserva 7 y la identidad exacta con moneda USD. Tarifa sin ID rechazada, aislamiento por empresa y replay verificados. Regresión geográfica normalizada GEO07 aprobada.
+
+## Evidencia
+- [Prueba dirigida](https://github.com/solqaryn/Solqaryn/actions/runs/52615304697), job 162815716748, 2/2 aprobadas, cero omisiones/fallos/advertencias, candidato exacto `489ffa08a62a1151e76c1a423b840f58ee73d0df`. Artefacto 18185001260 SHA256 6e98b8b4140ec4b07e68a83931c33751af212dd03b804960e2fc554acd72422f.
+- [Checkout automático 52615304082](https://github.com/solqaryn/Solqaryn/actions/runs/52615304082), job 162815715019, 2/2 aprobadas; no sumar como pruebas únicas (solapa controles). Artefacto 18185675812 SHA256 e22c9e617abab4a662811ed3f8a710bbea2a5374b66930b9ee0d9d53e2ef0447.
+- [GEO07](QA_GEO_07_ACTA_CIERRE_2026-12-26.md) y [checkout previo](QA_FN_05_CHECKOUT_PEDIDO_CERTIFICACION_2026-11-28.md) preservados. No se repitieron controles ajenos a la modificación.
+- QA activa: Render deploy `dep-dcq27agn74is73e8rs00` live a las 15:22 HN, revisión exacta `489ffa08a62a1151e76c1a423b840f58ee73d0df`; frontend sin cambio. Gate exige revisión exacta, readiness y denegaciones anónimas del catálogo administrativo. Prueba autenticada real de este cambio y proveedor externo no acreditadas; acceso directo de lectura a la consola de base QA sigue pendiente de confirmación específica, sin eludir el control.
+
+## Evaluación de proveedores reales
+- [DHL MyDHL Express](https://support-developer.dhl.com/support/solutions/articles/47001224422-i-m-not-a-dhl-express-customer-can-i-test-the-mydhl-express-api-): acceso a sandbox sólo para clientes de DHL Express. [Guía oficial UAT v2.42](https://developer.dhl.com/sites/default/files/2026-05/DHL%20EXPRESS%20-%20MyDHL%20API%20-%20SOAP%20Developer%20Guide%20-%20v2.42.pdf#page=20) separa tarifa y seguimiento de despacho y recolección. No se invocó ninguno.
+- [Honduras Cargo Courier](https://www.honduras-cargo.com/servicios/integraciones-web-service/index.htm) anuncia integración logística; no se acreditó contrato técnico, credenciales o sandbox autorizado. Alternativa local a evaluar con el propietario; no se contactó al operador.
+- [FedEx Honduras](https://developer.fedex.com/api/en-hn/home.html) ofrece exploración de sandbox y API de cotización. [Guía de integración](https://developer.fedex.com/api/en-hn/get-started/shipper.html) exige proyecto/credenciales para pruebas integradas; programa para integradores y condiciones comerciales deben verificarse. No se creó cuenta, no se habilitaron opciones pagadas ni se simuló cobertura hondureña.
+- Contrato pendiente: adaptador autorizado por empresa y país, peso/dimensiones y moneda, expiración y huella de cotización externa, estado/tracking privado ligado a pedido, rechazo/timeout, reintento de lectura, reclamo seguro de carga y regreso explícito a tarifa interna. Cambio de precio/stock exige recotizar; ninguna operación de guía, pickup o despacho real sin autorización posterior. Ver [ADR](../adr/QA_INT04_AUTORIDAD_TARIFA_INTERNA.md).
+
+## Disposición
+Faltan sandbox/credenciales y prueba real A/B de proveedor, cobertura y seguimiento; no se certifica por cotización interna o pruebas descartables. Se difiere por orden vigente, no frena el resto. Matriz 61/83 certificados, siete diferidos, 15 activos tras gate exacto y readback. Siguiente INT-05.
