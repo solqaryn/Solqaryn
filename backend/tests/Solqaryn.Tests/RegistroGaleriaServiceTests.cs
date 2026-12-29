@@ -400,4 +400,22 @@ public sealed class RegistroGaleriaServiceTests
         _storage.VerifyNoOtherCalls();
         _propiedad.Verify(x=>x.PuedeEditarCajaAsync(_tenant,clave,It.IsAny<CancellationToken>()),Times.Never);
     }
+
+    [Fact]
+    public async Task CajaInactiva_ReintentaRetiradaPrevia_SinCambiarVersionNiFotos()
+    {
+        var clave=new RegistroGaleriaClave(TipoRegistroGaleria.Caja,4);
+        _propiedad.Setup(x=>x.PerteneceAsync(_tenant,clave,It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        _propiedad.Setup(x=>x.PuedeEditarCajaAsync(_tenant,clave,It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        _galerias.Setup(x=>x.ObtenerAsync(_tenant,clave,It.IsAny<CancellationToken>())).ReturnsAsync(new RegistroGaleriaEstado
+            {EmpresaId=7,Clave=clave,Version=Version,ImagenesJson=JsonSerializer.Serialize(new[]{new{Id=FotoB,ContentType="image/png"}}),PendientesRetiroJson=JsonSerializer.Serialize(new[]{FotoA})});
+        _storage.Setup(x=>x.RetirarAsync(_tenant,clave,FotoA,It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        _galerias.Setup(x=>x.ConfirmarRetirosAsync(_tenant,clave,Version,It.Is<IReadOnlyCollection<string>>(ids=>ids.Count==1&&ids.Contains(FotoA)),It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var res=await _service.GuardarAsync(_tenant,clave,new(){Version=Version,Orden=new(){"e:"+FotoB}},default);
+        Assert.NotNull(res);Assert.Equal(Version,res.Version);Assert.Equal(FotoB,Assert.Single(res.Imagenes).Id);Assert.Equal(0,res.RetirosPendientes);
+        _storage.Verify(x=>x.RetirarAsync(_tenant,clave,FotoA,It.IsAny<CancellationToken>()),Times.Once);
+        _storage.VerifyNoOtherCalls();
+        _propiedad.Verify(x=>x.PuedeEditarCajaAsync(_tenant,clave,It.IsAny<CancellationToken>()),Times.Never);
+        _galerias.Verify(x=>x.IntentarGuardarAsync(It.IsAny<StorageTenantContext>(),It.IsAny<RegistroGaleriaEstado>(),It.IsAny<string>(),It.IsAny<int>(),It.IsAny<int>(),It.IsAny<CancellationToken>()),Times.Never);
+    }
 }

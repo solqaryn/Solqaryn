@@ -8,6 +8,7 @@ using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Domain.Enums;
 using Solqaryn.Domain.Entities;
+using Solqaryn.Infrastructure.Services.Media;
 
 namespace Solqaryn.API.Controllers;
 
@@ -51,8 +52,11 @@ public abstract class RegistroGaleriaControllerBase(
     // Activación explícita posterior a la aplicación certificada de V9 y a la
     // comprobación de privacidad real. Ausente o false: ninguna resolución
     // de adaptadores, consulta a la nueva tabla ni contacto con Cloudinary.
-    private bool R2Qa => configuration["MediaStorage:Provider"]=="r2" && configuration["MediaStorage:Environment"]=="qa" &&
-        configuration["TiendaPublicacion:ProveedorHosting"]=="hostinger-vps";
+    // La misma autoridad que exige el adaptador privado y el arranque de API:
+    // Hostinger QA o Render QA compartido explícitamente homologado.
+    private bool R2Qa => configuration["MediaStorage:Provider"]=="r2" && R2QaRuntimeBinding.IsAuthorized(configuration) &&
+        (configuration["RENDER"]=="true" ? R2QaRuntimeBinding.IsSharedRenderQa(configuration) :
+         configuration["ASPNETCORE_ENVIRONMENT"]=="Staging" && configuration["SOLQARYN_ENV"]=="QA");
     private bool Habilitada => configuration.GetValue<bool>("RegistroGaleria:Enabled") &&
         (tipo==TipoRegistroGaleria.Caja ? R2Qa : configuration["Cloudinary:EnvironmentPrefix"]=="solqaryn_qa" || R2Qa);
     private IRegistroGaleriaService Galerias => services.GetRequiredService<IRegistroGaleriaService>();
