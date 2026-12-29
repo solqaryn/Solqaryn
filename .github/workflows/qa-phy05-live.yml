@@ -1,0 +1,72 @@
+name: QA - PHY05 registro patrimonial privado en QA real
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy05-live.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-phy05-live
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 17
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: QA exacto y conciliación CI previa
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 1412879a720731e373d9a900427c4ad595128816
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-phy05-live.yml .github/qa/qa-phy05/qa-phy05-live.cjs | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git hash-object .github/qa/qa-phy05/qa-phy05-live.cjs)" = 3771e09dd53fbd3751286699de2f6ddab818d8da
+          node --check .github/qa/qa-phy05/qa-phy05-live.cjs
+          gh api repos/solqaryn/Solqaryn/actions/runs/52465297716 | jq -e '.head_sha=="ffb8fc32ecd9a660e989e3741b1bfa3531be6b98" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162303706820 | jq -e '.run_id==52465297716 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52466268970 | jq -e '.head_sha=="1412879a720731e373d9a900427c4ad595128816" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162306914816 | jq -e '.run_id==52466268970 and .conclusion=="success"' >/dev/null
+          git diff --exit-code ffb8fc32ecd9a660e989e3741b1bfa3531be6b98 1412879a720731e373d9a900427c4ad595128816 -- frontend/
+          git diff --exit-code 1412879a720731e373d9a900427c4ad595128816 1412879a720731e373d9a900427c4ad595128816 -- backend/src/
+          echo QA_PHY05_PRIOR_EVIDENCE=PASS
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium sin recompilar
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.19.0
+          hash -r
+          npm ci
+          bash ../.github/qa/install-chromium.sh
+      - name: Adquisición acreditada, aislamiento, medios privados y UX
+        working-directory: frontend
+        env:
+          QA_PHY05_EPHEMERAL: ${{ secrets.QA_PHY05_EPHEMERAL }}
+          PHY05_BACKEND_SHA: 1412879a720731e373d9a900427c4ad595128816
+          PHY05_FRONTEND_SHA: 1412879a720731e373d9a900427c4ad595128816
+          PHY05_EVIDENCE: ${{ runner.temp }}/phy05-live
+        run: |
+          set -euo pipefail
+          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 15m node ../.github/qa/qa-phy05/qa-phy05-live.cjs
+          jq -e '.preflight and .postflight and .auth==3 and .purchases==2 and .assets==2 and .negative>=15 and .documents==2 and .galleries==2 and .visual==6 and .stockUnchanged' "$PHY05_EVIDENCE/result.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-phy05-live-sin-pii
+          path: ${{ runner.temp }}/phy05-live/
+          if-no-files-found: warn
+          retention-days: 14
