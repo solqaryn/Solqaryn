@@ -1,0 +1,65 @@
+name: QA - PHY12 fuentes comerciales restantes pobladas
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy12-comercial.yml']
+permissions:
+  contents: read
+jobs:
+  fuentes:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance exacto QA sin cambio de lógica
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/qa
+          test "$(git rev-parse HEAD^)" = 3c777f349f87f6537abcdfec574773de45c5034d
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code cd1d33a42f837ac87b6b99d496f880c636ef91d5 HEAD -- backend/src frontend
+          diff -u <(printf '%s\n' .github/workflows/qa-phy12-comercial.yml backend/tests/Solqaryn.Tests/QaPhy12HistorialComercialMySqlTests.cs | sort) <(git diff --name-only HEAD^ HEAD | sort)
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Nuevas fuentes positivas A/B, 67 combinaciones, sin repetir baterías verdes
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/phy12"
+          dotnet tool restore
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter FullyQualifiedName~QaPhy12HistorialComercialMySqlTests --logger "trx;LogFileName=phy12-comercial.trx" --results-directory "$RUNNER_TEMP/phy12"
+          python3 - <<'PY'
+          import os,pathlib,xml.etree.ElementTree as E
+          t=E.parse(pathlib.Path(os.environ['RUNNER_TEMP'],'phy12','phy12-comercial.trx'))
+          c=t.find('.//{*}Counters').attrib
+          assert c['total']==c['executed']==c['passed']=='1' and c['failed']=='0' and c['notExecuted']=='0',c
+          assert any('FuentesComercialesPendientes_IdentidadEstadoYMontoAB' in x.attrib['testName'] for x in t.findall('.//{*}UnitTestResult'))
+          print('QA_PHY12_FUENTES_COMERCIALES=PASS 134 positivos 134 negativos por tenencia')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-phy12-fuentes-comerciales
+          path: ${{ runner.temp }}/phy12
+          if-no-files-found: warn
+          retention-days: 14
