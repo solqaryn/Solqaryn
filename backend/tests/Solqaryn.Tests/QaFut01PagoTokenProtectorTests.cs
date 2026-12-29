@@ -26,7 +26,7 @@ public sealed class QaFut01PagoTokenProtectorTests
     public void RechazaClaveInvalidaSobreYTokenNoValido()
     {
         Assert.Throws<ArgumentException>(()=>new PagoSandboxTokenProtector("qa-test-v1",new byte[16]));
-        using var p=new PagoSandboxTokenProtector(RandomNumberGenerator.GetBytes(32));
+        using var p=new PagoSandboxTokenProtector("qa-test-v1",RandomNumberGenerator.GetBytes(32));
         var a=new AlcancePagoExterno(101,Guid.NewGuid());var intent=Guid.NewGuid();
         Assert.Throws<ArgumentException>(()=>p.Cifrar(a,intent,"invalid|token"));
         Assert.Throws<CryptographicException>(()=>p.Descifrar(a,intent,new byte[20]));
