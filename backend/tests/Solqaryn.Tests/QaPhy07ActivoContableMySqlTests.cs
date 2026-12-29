@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Moq;
+using MySql.Data.MySqlClient;
+using MySql.EntityFrameworkCore.Extensions;
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.DTOs.Contabilidad;
 using Solqaryn.Application.Exceptions;
@@ -26,7 +28,14 @@ public sealed partial class QaGeo01CatalogoMySqlTests
     [Phy07Fact,Trait("Category","Integration")]
     public async Task PHY07_Contrato_Depreciacion_Reversion_Periodo_Aislamiento()
     {
-        var opts=Opciones("test_qa_phy07_"+Guid.NewGuid().ToString("N"));var ct=CancellationToken.None;
+        Assert.Equal("true",Environment.GetEnvironmentVariable("GITHUB_ACTIONS"));
+        Assert.Equal("solqaryn/Solqaryn",Environment.GetEnvironmentVariable("GITHUB_REPOSITORY"));
+        Assert.Equal("refs/heads/qa",Environment.GetEnvironmentVariable("GITHUB_REF"));
+        var cs=new MySqlConnectionStringBuilder(Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection"));
+        Assert.Equal("127.0.0.1",cs.Server);Assert.Equal("solqaryn_qa_route_audit",cs.Database);Assert.Equal("root",cs.UserID);
+        cs.Database="test_qa_phy07_"+Guid.NewGuid().ToString("N");
+        var opts=new DbContextOptionsBuilder<AppDbContext>().UseMySQL(cs.ConnectionString,m=>m.MigrationsAssembly("Solqaryn.Infrastructure.Migrations")).Options;
+        var ct=CancellationToken.None;
         await using var seed=new AppDbContext(opts);
         try
         {

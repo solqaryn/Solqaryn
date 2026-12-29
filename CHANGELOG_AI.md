@@ -1,4 +1,4 @@
-## 2026-12-29 HN — QA PHY07 puente contable patrimonial candidato
+## 2026-12-29 HN — PHY07 recuperación de fixture\n- CI 52536085151 compiló y aprobó 14/15; una prueba no alcanzó la lógica porque el helper GEO fijaba una contraseña diferente al servicio MySQL aislado. El fixture PHY07 ahora exige identidad exacta QA Actions y deriva únicamente la conexión descartable, sin cambiar código de aplicación ni esquema. Recuperación dirigida de la única prueba.\n\n## 2026-12-29 HN — QA PHY07 puente contable patrimonial candidato
 - Ocho pruebas puras aprobadas (52534236781). Candidato backend con contrato, proyección y ledger, adquisición ya asentada, idempotencia, cuenta y período propios, depreciación, baja y reversión; no compra, cobro ni pago. Migración aditiva y respaldo 207 tablas; no se ha aplicado en QA, ni desplegado, ni certificado. CI aislada, UI, baja real y cierre pendientes. MAPA_ARQUITECTURA: ACTUALIZADO.
 
 ## 2026-12-29 HN — QA PHY07 inicio de vinculación contable
