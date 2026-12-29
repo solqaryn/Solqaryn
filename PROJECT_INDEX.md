@@ -1,3 +1,7 @@
+## QA PHY-12 — evidencia integral de bienes e historial
+
+- [Acta PHY12](docs/evidencias/QA_PHY_12_ACTA_CIERRE_2026-12-29.md): 127 pares conciliados (110 nuevos en MySQL descartable, 220 positivos/220 negativos), recepción 2/1 con FIFO y tres series, cotizaciones borrador A/B, Caja, activos y contabilidad, 62 observaciones LIVE (51 distintas), 24 negativas, 22 capturas en 16 anchos. API/DB/Chromium en revisión exacta cd1d33a; cuentas, roles, medios, secreto e indicador temporal retirados, historial preservado. Sin cambios de aplicación ni otros entornos. Matriz V88 61/83 sólo tras gate exacto y readback. Siguiente INT-01.
+
 ## QA PHY-11 — certificación del contrato físico y medios privados
 
 - [Acta PHY11](docs/evidencias/QA_PHY_11_ACTA_CIERRE_2026-12-29.md): respaldo cifrado, rollback exclusivo en copia aislada, ocho migraciones aplicadas en copia, 207 tablas, 160 migraciones, 179 triggers y 698 claves foráneas sin huérfanos. Contrato R2 por empresa/tipo y retención; sin cambios de aplicación ni datos activos. 84 pruebas iniciales y 4 recuperadas; matriz V87 60/83 solamente tras gate exacto y readback. Siguiente PHY-12.

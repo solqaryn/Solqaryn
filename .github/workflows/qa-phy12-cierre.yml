@@ -1,0 +1,82 @@
+name: QA - PHY12 conciliación y cierre institucional
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy12-cierre.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cierre:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance y equivalencia causal
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 356e810e2942ab244c0fe436a3b1152cf4237a79
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code cd1d33a42f837ac87b6b99d496f880c636ef91d5 HEAD -- backend/src backend/ops frontend
+          git diff --exit-code 356e810e2942ab244c0fe436a3b1152cf4237a79 HEAD -- backend frontend
+          diff -u <(printf '%s\n' .github/workflows/qa-phy12-cierre.yml docs/evidencias/QA_PHY_12_ACTA_CIERRE_2026-12-29.md docs/evidencias/QA_PHY_12_AUDITORIA_FINAL_2026-12-29.json ARCHITECTURE.md PROJECT_CONTEXT.md PROJECT_INDEX.md CHANGELOG_AI.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+      - name: Conciliar evidencia CI, LIVE y limpieza
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/phy12-cierre"; mkdir -p "$dir"
+          check() { gh api "repos/solqaryn/Solqaryn/actions/jobs/$1" | jq -e --argjson run "$2" --arg status "$3" '.run_id==$run and .conclusion==$status' >/dev/null; }
+          check 162733880454 52591475888 success
+          check 162747041211 52595320970 success
+          check 162751086785 52596494284 success
+          check 162756984886 52598211970 success
+          check 162763350801 52600063830 success
+          check 162740686677 52593473268 failure
+          check 162743729051 52594357225 failure
+          artifact() { gh api "repos/solqaryn/Solqaryn/actions/artifacts/$1/zip" > "$dir/$2"; printf '%s  %s\n' "$3" "$dir/$2" | sha256sum -c -; }
+          artifact 18174147303 ci-fisica.zip 0d6f15539b255696f9bbf432b971da954a57c3f5d2b1fa6c821689fbc0c1c43b
+          artifact 18176486595 ci-comercial.zip 5bc050b6feeda0ea0b76233e19a18d21895ce794069d9b108ae33c7878d648e5
+          artifact 18175653910 activos.zip d66ae9e567c0fe3bea0da1cd6cef4c1b3fee47f344bb4f952aefa61e6cb18956
+          artifact 18178905338 contabilidad-b.zip 7aef1f14f4948c4c5687b477e545b83a0c8ae4378c44e195ba5050fe8a919dd3
+          artifact 18179896591 final.zip 72dd296cf83b6c6155079eaea8d81e6f44ed48ba7b58fec2bdd579639c7e8bd3
+          python3 - <<'PY'
+          import os,pathlib,json,zipfile,xml.etree.ElementTree as ET
+          d=pathlib.Path(os.environ['RUNNER_TEMP'],'phy12-cierre')
+          def trx(f,n):
+              with zipfile.ZipFile(d/f) as z:
+                  assert z.testzip() is None
+                  c=ET.fromstring(z.read(n)).find('.//{*}Counters').attrib
+                  assert c['total']==c['executed']==c['passed']=='1' and c['failed']==c['notExecuted']==c['error']=='0'
+          def live(f):
+              with zipfile.ZipFile(d/f) as z:
+                  assert z.testzip() is None
+                  x=json.loads(z.read('result.json')); assert x['backend']==x['frontend']=='cd1d33a42f837ac87b6b99d496f880c636ef91d5' and x['preflight'] and x['postflight'] and x['auth']==3
+                  return x
+          trx('ci-fisica.zip','phy12-fuentes.trx');trx('ci-comercial.zip','phy12-comercial.trx')
+          a,b,f=live('activos.zip'),live('contabilidad-b.zip'),live('final.zip')
+          assert a['assets']==a['documents']==a['galleries']==2 and a['visual']==16 and a['historySources']==9 and a['negative']==10 and a['stockUnchanged']
+          assert b['previousAssetsRead'] and b['accountingB']==1 and b['cashSources']==4 and b['visual']==2 and b['historySources']==6 and b['negative']==4 and b['stockUnchanged'] and b['accountingReadback']['B']=={'asset':11,'event':7,'journal':22,'version':2,'importe':54}
+          assert f['previousAssetsRead'] and f['previousBAccountingRead'] and f['receipts']==2 and f['traceEvents']==3 and f['quoteApproved'] and f['quotes']==2 and f['quoteStockUnchanged'] and f['stockUnchanged'] and f['resumedOrder'] and f['eventsA']==2 and f['accountingA']==2 and f['accountingB']==0 and f['retired']==2 and f['historySources']==47 and f['visual']==4 and f['negative']>=10 and f['readerReadOnly']
+          e=json.loads(pathlib.Path('docs/evidencias/QA_PHY_12_AUDITORIA_FINAL_2026-12-29.json').read_text())
+          assert e['qa_runtime']=='cd1d33a42f837ac87b6b99d496f880c636ef91d5'
+          assert e['ci']['pares_nuevos']==110 and e['ci']['positivos']==e['ci']['negativos']==220 and len(e['fuentes'])==127
+          assert len({(x['maestro'],x['fuente']) for x in e['fuentes']})==127 and len({x['fuente'] for x in e['fuentes']})==34 and len({x['maestro'] for x in e['fuentes']})==10
+          fuentes=set(a['realPositiveSources']+b['realPositiveSources']+f['realPositiveSources'])
+          assert set(e['fuentes_qa_real'])==fuentes
+          for t in ['companyA','companyB']:
+              assert {s.split(':')[1] for s in fuentes if s.startswith(t+':')}=={'sucursales','almacenes','ubicaciones-almacen','proveedores','clientes','productos','variantes','categorias','cajas','activos-fijos'}
+          assert e['db']['audit_pass'] and e['db']['quotes_draft_A_B'] and e['db']['no_payments'] and e['db']['stock_A']==2 and e['db']['stock_B']==1 and e['db']['fifo_A']==20 and e['db']['fifo_B']==10
+          assert e['cleanup']['actors_revoked']==3 and e['cleanup']['tenants_archived']==2 and e['cleanup']['role_grants_removed'] and e['cleanup']['timer_inactive'] and e['cleanup']['lease_removed'] and e['cleanup']['r2_residual']==0 and e['cleanup']['secret_removed'] and e['cleanup']['trace_disabled'] and e['cleanup']['runtime_exact']
+          print('QA_PHY12_CONCILIACION=PASS')
+          PY
+          curl -fsS --retry 2 --retry-delay 2 --retry-all-errors --max-time 60 https://solqaryn.onrender.com/health/ready | jq -e '.status=="ready" and .database=="connected"'
+          curl -fsS --retry 2 --retry-delay 2 --retry-all-errors --max-time 60 -D "$dir/headers" -o /dev/null https://solqarynqa-nu.vercel.app/api/health
+          test "$(grep -ci '^x-solqaryn-.*commit: cd1d33a42f837ac87b6b99d496f880c636ef91d5' "$dir/headers")" = 2
+          grep -i '^x-solqaryn-environment: QA' "$dir/headers"
+          test "$(curl -sS --max-time 45 -o /dev/null -w '%{http_code}' https://solqarynqapublica.vercel.app/activos-fijos)" = 404

@@ -1,0 +1,1396 @@
+{
+  "qa_runtime": "cd1d33a42f837ac87b6b99d496f880c636ef91d5",
+  "final_run": 52600063830,
+  "ci": {
+    "pares_nuevos": 110,
+    "positivos": 220,
+    "negativos": 220,
+    "evidencias_previas": 17
+  },
+  "fuentes": [
+    {
+      "maestro": "cajas",
+      "fuente": "sesiones-caja",
+      "permiso": "Caja",
+      "estado": "positivo QA real PHY10; equivalencia código de lectura exacta",
+      "evidencia_live": [
+        "companyA:cajas:sesiones-caja",
+        "companyB:cajas:sesiones-caja"
+      ],
+      "evidencia_live_fases": [
+        {
+          "run": 52598211970,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        }
+      ]
+    },
+    {
+      "maestro": "cajas",
+      "fuente": "movimientos-caja",
+      "permiso": "Caja",
+      "estado": "positivo QA real PHY10; equivalencia código de lectura exacta",
+      "evidencia_live": [
+        "companyA:cajas:movimientos-caja",
+        "companyB:cajas:movimientos-caja"
+      ],
+      "evidencia_live_fases": [
+        {
+          "run": 52598211970,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        }
+      ]
+    },
+    {
+      "maestro": "activos-fijos",
+      "fuente": "eventos-activo",
+      "permiso": "ActivosFijos",
+      "estado": "positivo QA real PHY10; equivalencia código de lectura exacta",
+      "evidencia_live": [
+        "companyA:activos-fijos:eventos-activo",
+        "companyB:activos-fijos:eventos-activo"
+      ],
+      "evidencia_live_fases": [
+        {
+          "run": 52596494284,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        },
+        {
+          "run": 52600063830,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        }
+      ]
+    },
+    {
+      "maestro": "activos-fijos",
+      "fuente": "mantenimiento-activo",
+      "permiso": "ActivosFijos",
+      "estado": "positivo QA real PHY10; equivalencia código de lectura exacta",
+      "evidencia_live": [
+        "companyA:activos-fijos:mantenimiento-activo",
+        "companyB:activos-fijos:mantenimiento-activo"
+      ],
+      "evidencia_live_fases": [
+        {
+          "run": 52596494284,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        },
+        {
+          "run": 52600063830,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        }
+      ]
+    },
+    {
+      "maestro": "activos-fijos",
+      "fuente": "compra-activo",
+      "permiso": "Compras",
+      "estado": "positivo aislado previo PHY10 y positivo LIVE PHY12 en origen explícito",
+      "evidencia_live": [
+        "companyB:activos-fijos:compra-activo"
+      ],
+      "evidencia_live_fases": [
+        {
+          "run": 52596494284,
+          "actores": [
+            "companyB"
+          ]
+        },
+        {
+          "run": 52600063830,
+          "actores": [
+            "companyB"
+          ]
+        }
+      ]
+    },
+    {
+      "maestro": "activos-fijos",
+      "fuente": "eventos-contables-activo",
+      "permiso": "Finanzas",
+      "estado": "positivo aislado previo PHY10 y positivo LIVE PHY12 en origen explícito",
+      "evidencia_live": [
+        "companyA:activos-fijos:eventos-contables-activo",
+        "companyB:activos-fijos:eventos-contables-activo"
+      ],
+      "evidencia_live_fases": [
+        {
+          "run": 52598211970,
+          "actores": [
+            "companyB"
+          ]
+        },
+        {
+          "run": 52600063830,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        }
+      ]
+    },
+    {
+      "maestro": "activos-fijos",
+      "fuente": "asientos-activo",
+      "permiso": "Finanzas",
+      "estado": "positivo aislado previo PHY10 y positivo LIVE PHY12 en origen explícito",
+      "evidencia_live": [
+        "companyA:activos-fijos:asientos-activo",
+        "companyB:activos-fijos:asientos-activo"
+      ],
+      "evidencia_live_fases": [
+        {
+          "run": 52596494284,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        },
+        {
+          "run": 52598211970,
+          "actores": [
+            "companyB"
+          ]
+        },
+        {
+          "run": 52600063830,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        }
+      ]
+    },
+    {
+      "maestro": "activos-fijos",
+      "fuente": "evidencias-activo",
+      "permiso": "ActivosFijos",
+      "estado": "positivo QA real PHY10; equivalencia código de lectura exacta",
+      "evidencia_live": [
+        "companyA:activos-fijos:evidencias-activo",
+        "companyB:activos-fijos:evidencias-activo"
+      ],
+      "evidencia_live_fases": [
+        {
+          "run": 52596494284,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        },
+        {
+          "run": 52600063830,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        }
+      ]
+    },
+    {
+      "maestro": "sucursales",
+      "fuente": "existencias",
+      "permiso": "Inventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": [
+        "companyA:sucursales:existencias",
+        "companyB:sucursales:existencias"
+      ],
+      "evidencia_live_fases": [
+        {
+          "run": 52600063830,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        }
+      ]
+    },
+    {
+      "maestro": "sucursales",
+      "fuente": "movimientos",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "sucursales",
+      "fuente": "transferencias",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "sucursales",
+      "fuente": "reservas",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "sucursales",
+      "fuente": "conteos",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "sucursales",
+      "fuente": "ajustes",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "sucursales",
+      "fuente": "consumos",
+      "permiso": "InsumosAdministrativos",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "sucursales",
+      "fuente": "compras",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "sucursales",
+      "fuente": "recepciones",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": [
+        "companyA:sucursales:recepciones",
+        "companyB:sucursales:recepciones"
+      ],
+      "evidencia_live_fases": [
+        {
+          "run": 52600063830,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        }
+      ]
+    },
+    {
+      "maestro": "sucursales",
+      "fuente": "devoluciones-proveedor",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "sucursales",
+      "fuente": "preparaciones",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "sucursales",
+      "fuente": "ventas",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "sucursales",
+      "fuente": "facturas",
+      "permiso": "Facturacion",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "sucursales",
+      "fuente": "devoluciones-cliente",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "almacenes",
+      "fuente": "existencias",
+      "permiso": "Inventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": [
+        "companyA:almacenes:existencias",
+        "companyB:almacenes:existencias"
+      ],
+      "evidencia_live_fases": [
+        {
+          "run": 52600063830,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        }
+      ]
+    },
+    {
+      "maestro": "almacenes",
+      "fuente": "movimientos",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "almacenes",
+      "fuente": "transferencias",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "almacenes",
+      "fuente": "reservas",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "almacenes",
+      "fuente": "conteos",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "almacenes",
+      "fuente": "ajustes",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "almacenes",
+      "fuente": "consumos",
+      "permiso": "InsumosAdministrativos",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "almacenes",
+      "fuente": "compras",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "almacenes",
+      "fuente": "recepciones",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": [
+        "companyA:almacenes:recepciones",
+        "companyB:almacenes:recepciones"
+      ],
+      "evidencia_live_fases": [
+        {
+          "run": 52600063830,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        }
+      ]
+    },
+    {
+      "maestro": "almacenes",
+      "fuente": "devoluciones-proveedor",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "almacenes",
+      "fuente": "preparaciones",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "almacenes",
+      "fuente": "ventas",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "almacenes",
+      "fuente": "facturas",
+      "permiso": "Facturacion",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "almacenes",
+      "fuente": "devoluciones-cliente",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "ubicaciones-almacen",
+      "fuente": "existencias",
+      "permiso": "Inventario",
+      "estado": "positivo QA real PHY09 y aislado; conciliar versión",
+      "evidencia_live": [
+        "companyA:ubicaciones-almacen:existencias",
+        "companyB:ubicaciones-almacen:existencias"
+      ],
+      "evidencia_live_fases": [
+        {
+          "run": 52600063830,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        }
+      ]
+    },
+    {
+      "maestro": "ubicaciones-almacen",
+      "fuente": "movimientos",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo aislado PHY10 acreditado por evidencia previa y código de lectura exacto; no positivo LIVE de ese par en este fixture",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "ubicaciones-almacen",
+      "fuente": "transferencias",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo QA real PHY09 y aislado; conciliar versión",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "ubicaciones-almacen",
+      "fuente": "reservas",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "ubicaciones-almacen",
+      "fuente": "conteos",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "ubicaciones-almacen",
+      "fuente": "ajustes",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "ubicaciones-almacen",
+      "fuente": "consumos",
+      "permiso": "InsumosAdministrativos",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "ubicaciones-almacen",
+      "fuente": "compras",
+      "permiso": "Compras",
+      "estado": "positivo aislado PHY10 acreditado por evidencia previa y código de lectura exacto; no positivo LIVE de ese par en este fixture",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "ubicaciones-almacen",
+      "fuente": "recepciones",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": [
+        "companyA:ubicaciones-almacen:recepciones",
+        "companyB:ubicaciones-almacen:recepciones"
+      ],
+      "evidencia_live_fases": [
+        {
+          "run": 52600063830,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        }
+      ]
+    },
+    {
+      "maestro": "ubicaciones-almacen",
+      "fuente": "devoluciones-proveedor",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "ubicaciones-almacen",
+      "fuente": "preparaciones",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "ubicaciones-almacen",
+      "fuente": "ventas",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "ubicaciones-almacen",
+      "fuente": "facturas",
+      "permiso": "Facturacion",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "ubicaciones-almacen",
+      "fuente": "devoluciones-cliente",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "productos",
+      "fuente": "existencias",
+      "permiso": "Inventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": [
+        "companyA:productos:existencias",
+        "companyB:productos:existencias"
+      ],
+      "evidencia_live_fases": [
+        {
+          "run": 52600063830,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        }
+      ]
+    },
+    {
+      "maestro": "productos",
+      "fuente": "movimientos",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": [
+        "companyA:productos:movimientos",
+        "companyB:productos:movimientos"
+      ],
+      "evidencia_live_fases": [
+        {
+          "run": 52600063830,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        }
+      ]
+    },
+    {
+      "maestro": "productos",
+      "fuente": "transferencias",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "productos",
+      "fuente": "reservas",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "productos",
+      "fuente": "conteos",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "productos",
+      "fuente": "ajustes",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "productos",
+      "fuente": "consumos",
+      "permiso": "InsumosAdministrativos",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "productos",
+      "fuente": "compras",
+      "permiso": "Compras",
+      "estado": "positivo aislado PHY10 acreditado por evidencia previa y código de lectura exacto; no positivo LIVE de ese par en este fixture",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "productos",
+      "fuente": "solicitudes",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "productos",
+      "fuente": "ordenes",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "productos",
+      "fuente": "recepciones",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": [
+        "companyA:productos:recepciones",
+        "companyB:productos:recepciones"
+      ],
+      "evidencia_live_fases": [
+        {
+          "run": 52600063830,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        }
+      ]
+    },
+    {
+      "maestro": "productos",
+      "fuente": "facturas-proveedor",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "productos",
+      "fuente": "devoluciones-proveedor",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "productos",
+      "fuente": "cotizaciones",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": [
+        "companyA:productos:cotizaciones",
+        "companyB:productos:cotizaciones"
+      ],
+      "evidencia_live_fases": [
+        {
+          "run": 52600063830,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        }
+      ]
+    },
+    {
+      "maestro": "productos",
+      "fuente": "pedidos",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "productos",
+      "fuente": "preparaciones",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "productos",
+      "fuente": "ventas",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "productos",
+      "fuente": "facturas",
+      "permiso": "Facturacion",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "productos",
+      "fuente": "devoluciones-cliente",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "variantes",
+      "fuente": "existencias",
+      "permiso": "Inventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": [
+        "companyA:variantes:existencias",
+        "companyB:variantes:existencias"
+      ],
+      "evidencia_live_fases": [
+        {
+          "run": 52600063830,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        }
+      ]
+    },
+    {
+      "maestro": "variantes",
+      "fuente": "movimientos",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "variantes",
+      "fuente": "transferencias",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "variantes",
+      "fuente": "reservas",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "variantes",
+      "fuente": "conteos",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "variantes",
+      "fuente": "ajustes",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "variantes",
+      "fuente": "consumos",
+      "permiso": "InsumosAdministrativos",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "variantes",
+      "fuente": "compras",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "variantes",
+      "fuente": "solicitudes",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "variantes",
+      "fuente": "ordenes",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "variantes",
+      "fuente": "recepciones",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": [
+        "companyA:variantes:recepciones",
+        "companyB:variantes:recepciones"
+      ],
+      "evidencia_live_fases": [
+        {
+          "run": 52600063830,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        }
+      ]
+    },
+    {
+      "maestro": "variantes",
+      "fuente": "facturas-proveedor",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "variantes",
+      "fuente": "devoluciones-proveedor",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "variantes",
+      "fuente": "cotizaciones",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": [
+        "companyA:variantes:cotizaciones",
+        "companyB:variantes:cotizaciones"
+      ],
+      "evidencia_live_fases": [
+        {
+          "run": 52600063830,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        }
+      ]
+    },
+    {
+      "maestro": "variantes",
+      "fuente": "pedidos",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "variantes",
+      "fuente": "preparaciones",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "variantes",
+      "fuente": "ventas",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "variantes",
+      "fuente": "facturas",
+      "permiso": "Facturacion",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "variantes",
+      "fuente": "devoluciones-cliente",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "categorias",
+      "fuente": "existencias",
+      "permiso": "Inventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": [
+        "companyA:categorias:existencias",
+        "companyB:categorias:existencias"
+      ],
+      "evidencia_live_fases": [
+        {
+          "run": 52600063830,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        }
+      ]
+    },
+    {
+      "maestro": "categorias",
+      "fuente": "movimientos",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "categorias",
+      "fuente": "transferencias",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "categorias",
+      "fuente": "reservas",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "categorias",
+      "fuente": "conteos",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "categorias",
+      "fuente": "ajustes",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "categorias",
+      "fuente": "consumos",
+      "permiso": "InsumosAdministrativos",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "categorias",
+      "fuente": "compras",
+      "permiso": "Compras",
+      "estado": "positivo aislado PHY10 acreditado por evidencia previa y código de lectura exacto; no positivo LIVE de ese par en este fixture",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "categorias",
+      "fuente": "solicitudes",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "categorias",
+      "fuente": "ordenes",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "categorias",
+      "fuente": "recepciones",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": [
+        "companyA:categorias:recepciones",
+        "companyB:categorias:recepciones"
+      ],
+      "evidencia_live_fases": [
+        {
+          "run": 52600063830,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        }
+      ]
+    },
+    {
+      "maestro": "categorias",
+      "fuente": "facturas-proveedor",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "categorias",
+      "fuente": "devoluciones-proveedor",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "categorias",
+      "fuente": "cotizaciones",
+      "permiso": "Ventas",
+      "estado": "positivo QA real PHY08; conciliar versión",
+      "evidencia_live": [
+        "companyA:categorias:cotizaciones",
+        "companyB:categorias:cotizaciones"
+      ],
+      "evidencia_live_fases": [
+        {
+          "run": 52600063830,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        }
+      ]
+    },
+    {
+      "maestro": "categorias",
+      "fuente": "pedidos",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "categorias",
+      "fuente": "preparaciones",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "categorias",
+      "fuente": "ventas",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "categorias",
+      "fuente": "facturas",
+      "permiso": "Facturacion",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "categorias",
+      "fuente": "devoluciones-cliente",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "proveedores",
+      "fuente": "compras",
+      "permiso": "Compras",
+      "estado": "positivo aislado PHY10 acreditado por evidencia previa y código de lectura exacto; no positivo LIVE de ese par en este fixture",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "proveedores",
+      "fuente": "solicitudes",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "proveedores",
+      "fuente": "ordenes",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "proveedores",
+      "fuente": "recepciones",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": [
+        "companyA:proveedores:recepciones",
+        "companyB:proveedores:recepciones"
+      ],
+      "evidencia_live_fases": [
+        {
+          "run": 52600063830,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        }
+      ]
+    },
+    {
+      "maestro": "proveedores",
+      "fuente": "facturas-proveedor",
+      "permiso": "Compras",
+      "estado": "positivo aislado PHY10 acreditado por evidencia previa y código de lectura exacto; no positivo LIVE de ese par en este fixture",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "proveedores",
+      "fuente": "devoluciones-proveedor",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "proveedores",
+      "fuente": "notas-credito-proveedor",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "proveedores",
+      "fuente": "cuentas-por-pagar",
+      "permiso": "Finanzas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "proveedores",
+      "fuente": "aplicaciones-proveedor",
+      "permiso": "Finanzas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "proveedores",
+      "fuente": "evaluaciones-proveedor",
+      "permiso": "Compras",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "clientes",
+      "fuente": "reservas",
+      "permiso": "MovimientosInventario",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52591475888",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "clientes",
+      "fuente": "cotizaciones",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": [
+        "companyA:clientes:cotizaciones",
+        "companyB:clientes:cotizaciones"
+      ],
+      "evidencia_live_fases": [
+        {
+          "run": 52600063830,
+          "actores": [
+            "companyA",
+            "companyB"
+          ]
+        }
+      ]
+    },
+    {
+      "maestro": "clientes",
+      "fuente": "pedidos",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "clientes",
+      "fuente": "preparaciones",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "clientes",
+      "fuente": "ventas",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "clientes",
+      "fuente": "facturas",
+      "permiso": "Facturacion",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "clientes",
+      "fuente": "pagos-factura",
+      "permiso": "Facturacion",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "clientes",
+      "fuente": "devoluciones-cliente",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "clientes",
+      "fuente": "notas-credito-cliente",
+      "permiso": "Ventas",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    },
+    {
+      "maestro": "clientes",
+      "fuente": "credito-cliente",
+      "permiso": "Clientes",
+      "estado": "positivo A/B y rechazo ajeno MySQL descartable 52595320970",
+      "evidencia_live": []
+    }
+  ],
+  "fuentes_qa_real": [
+    "companyA:activos-fijos:asientos-activo",
+    "companyA:activos-fijos:eventos-activo",
+    "companyA:activos-fijos:eventos-contables-activo",
+    "companyA:activos-fijos:evidencias-activo",
+    "companyA:activos-fijos:mantenimiento-activo",
+    "companyA:almacenes:existencias",
+    "companyA:almacenes:recepciones",
+    "companyA:cajas:movimientos-caja",
+    "companyA:cajas:sesiones-caja",
+    "companyA:categorias:cotizaciones",
+    "companyA:categorias:existencias",
+    "companyA:categorias:recepciones",
+    "companyA:clientes:cotizaciones",
+    "companyA:productos:cotizaciones",
+    "companyA:productos:existencias",
+    "companyA:productos:movimientos",
+    "companyA:productos:recepciones",
+    "companyA:proveedores:recepciones",
+    "companyA:sucursales:existencias",
+    "companyA:sucursales:recepciones",
+    "companyA:ubicaciones-almacen:existencias",
+    "companyA:ubicaciones-almacen:recepciones",
+    "companyA:variantes:cotizaciones",
+    "companyA:variantes:existencias",
+    "companyA:variantes:recepciones",
+    "companyB:activos-fijos:asientos-activo",
+    "companyB:activos-fijos:compra-activo",
+    "companyB:activos-fijos:eventos-activo",
+    "companyB:activos-fijos:eventos-contables-activo",
+    "companyB:activos-fijos:evidencias-activo",
+    "companyB:activos-fijos:mantenimiento-activo",
+    "companyB:almacenes:existencias",
+    "companyB:almacenes:recepciones",
+    "companyB:cajas:movimientos-caja",
+    "companyB:cajas:sesiones-caja",
+    "companyB:categorias:cotizaciones",
+    "companyB:categorias:existencias",
+    "companyB:categorias:recepciones",
+    "companyB:clientes:cotizaciones",
+    "companyB:productos:cotizaciones",
+    "companyB:productos:existencias",
+    "companyB:productos:movimientos",
+    "companyB:productos:recepciones",
+    "companyB:proveedores:recepciones",
+    "companyB:sucursales:existencias",
+    "companyB:sucursales:recepciones",
+    "companyB:ubicaciones-almacen:existencias",
+    "companyB:ubicaciones-almacen:recepciones",
+    "companyB:variantes:cotizaciones",
+    "companyB:variantes:existencias",
+    "companyB:variantes:recepciones"
+  ],
+  "observaciones_live": 62,
+  "negativas_live": 24,
+  "visual_capturas": 22,
+  "db": {
+    "audit_pass": true,
+    "quotes_draft_A_B": true,
+    "no_payments": true,
+    "stock_A": 2,
+    "stock_B": 1,
+    "fifo_A": 20,
+    "fifo_B": 10,
+    "journals_balanced": 5,
+    "receipts_A_B": [
+      28,
+      29
+    ],
+    "quotes_A_B": [
+      13,
+      14
+    ],
+    "accounting_accum_A": 40,
+    "accounting_accum_B": 54,
+    "A_disposed": true,
+    "B_disposed": false,
+    "cash_snapshot_A_B": [
+      2,
+      1
+    ],
+    "docs_retired": 2,
+    "fifo_scope": "ProductoVarianteId + ProductoVariantes.EmpresaId + Almacenes.SucursalId + Sucursales.EmpresaId; no existe EmpresaId directo en CapasCostoInventario"
+  },
+  "cleanup": {
+    "actors_revoked": 3,
+    "tenants_archived": 2,
+    "role_grants_removed": true,
+    "timer_inactive": true,
+    "lease_removed": true,
+    "r2_residual": 0,
+    "secret_removed": true,
+    "trace_disabled": true,
+    "runtime_exact": true,
+    "render_deploy": "dep-dcq15ksipgvc73ckrcp0",
+    "historical_receipts": 2,
+    "historical_quotes": 2,
+    "secret_manual_readback": "2026-12-29 14:22 HN; ausencia confirmada al recargar GitHub environment QA, regla qa y demás secretos conservados"
+  },
+  "equivalencia_origenes": {
+    "runtime_actual": "cd1d33a42f837ac87b6b99d496f880c636ef91d5",
+    "PHY08": {
+      "sha": "84fc40c46c4c710de1de2af5778aab885f00d3fe",
+      "repository_blob": "660caf01b62ff689c3548d82d1be690915b50123",
+      "dto_blob": "144a2595392ad88448bc2b451b6b064c350a2530",
+      "service_blob": "a627bb2fb3f27308065bf9b9b2c7ba678dd4d70c",
+      "cotizaciones_case_exact": true,
+      "category_classification_exact": true,
+      "product_selection_exact": true,
+      "product_category_source_group_exact": true
+    },
+    "PHY09": {
+      "sha": "d56eab9678df5347f9142180e42515db615674b2",
+      "repository_blob": "601912b248ff953dc9d49cbbe4aa4d819acc33ce",
+      "dto_blob": "9b75324e6fa1d1f5e1453cbcbfaa7a03405fc6df",
+      "service_blob": "f5e191dfdd4fcea2d0874102d3f1e1d8e816946c",
+      "exact_cases": [
+        "cotizaciones",
+        "existencias",
+        "transferencias",
+        "movimientos",
+        "compras"
+      ],
+      "hierarchy_selection_exact": true,
+      "resolver_descendientes_exact": true,
+      "physical_source_group_exact": true
+    },
+    "PHY10": {
+      "sha": "cd1d33a42f837ac87b6b99d496f880c636ef91d5",
+      "repository_blob": "facc4e256843d987d0f5a3efcb1c710e3011205d",
+      "dto_blob": "ba2289119a9236d076f4c162e9070d53b5a19fb7",
+      "service_blob": "0959f112c2a0814e403d93bd34dde7c0cfc2ad0a",
+      "patrimonio_blob": "706d509a704e0928784d6bd5d735d62c46623e11",
+      "mysql_test_blob": "8db66e22f834d04acb56d2d75203a6868fb08187",
+      "source_current_equivalence": true,
+      "source_permission_delta_since_PHY09": "Se conserva lectura por permiso de maestro y fuente, se añade permiso adicional explícito sólo en las fuentes patrimoniales nuevas; el catálogo de maestros anteriores no declara ese permiso."
+    },
+    "note": "Comparación de fuentes exactas GitHub QA. No sustituye la necesidad de ejecutar positivos antes no cubiertos, ni demuestra que una fuente vacía tenga documentos."
+  }
+}
