@@ -1,0 +1,67 @@
+name: QA - PHY02 revisión visual dirigida de galería
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-phy02-visual.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-phy02-live
+  cancel-in-progress: false
+jobs:
+  visual:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance y evidencia funcional previa
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = ed781d2e47db5b5103c0415e1d891d3350f2f4e4
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code 3919fed54c6eaa131b9b882958ec7252d9b4a7a4 HEAD -- backend scripts .agents AGENTS.md render.yaml
+          git diff --exit-code 346099d9cbedd45ca9882e6084124939ace2fe5b HEAD -- frontend
+          test "$(git hash-object .github/qa/qa-phy02/qa-phy02-visual.cjs)" = b0ed3f0581f3ea927d7a0480acedca1d6c7525a0
+          node --check .github/qa/qa-phy02/qa-phy02-visual.cjs
+          gh api repos/solqaryn/Solqaryn/actions/runs/52424640200 | jq -e '.head_sha=="5a2a2def7027ff8cdcbf94913cf8717b2f308ccf" and .head_branch=="qa" and .conclusion=="success"' >/dev/null
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium sin reconstruir producto
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.19.0
+          hash -r
+          npm ci
+          bash ../.github/qa/install-chromium.sh
+      - name: Capturas reales enfocadas, iconos y galería lista
+        working-directory: frontend
+        env:
+          QA_PHY02_EPHEMERAL: ${{ secrets.SOLQARYN_QA_PHY02_LIVE_C_EPHEMERAL }}
+          PHY02_BACKEND_SHA: 3919fed54c6eaa131b9b882958ec7252d9b4a7a4
+          PHY02_FRONTEND_SHA: 346099d9cbedd45ca9882e6084124939ace2fe5b
+          PHY02_EVIDENCE: ${{ runner.temp }}/phy02-visual
+        run: |
+          set -euo pipefail
+          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 17m node ../.github/qa/qa-phy02/qa-phy02-visual.cjs
+          jq -e '.preflight and .postflight and .retired and .authenticated==3 and (.visual|length)==4 and all(.visual[]; .fontLoaded and .allIconFamily and .noOverflow and .images>=1)' "$PHY02_EVIDENCE/result.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-phy02-visual-dirigida
+          path: ${{ runner.temp }}/phy02-visual/
+          if-no-files-found: warn
+          retention-days: 14
