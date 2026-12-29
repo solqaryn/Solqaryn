@@ -21,10 +21,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 1eb88a84357489111d5c73960469ba498959f2c6
+          test "$(git rev-parse HEAD^)" = 14fefa18e5e50d9173fb34a30222dec5e7f841cb
+          test "$(git rev-parse HEAD~2)" = 1eb88a84357489111d5c73960469ba498959f2c6
           node scripts/verify-project-scope.mjs
-          git diff --check HEAD^ HEAD
-          diff -u <(printf '%s\n' .github/workflows/qa-phy04-cierre.yml docs/evidencias/QA_PHY_04_ACTA_CIERRE_2026-12-29.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --check HEAD~2 HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-phy04-cierre.yml docs/evidencias/QA_PHY_04_ACTA_CIERRE_2026-12-29.md | sort) <(git diff --name-only HEAD~2 HEAD | sort)
           git diff --exit-code 95b556bf876474a05e04635bb83a0ed5ad7cbfe5 HEAD -- backend/
           git diff --exit-code a2b345dd60a1f0582e58179eab60dcaf2ca15abe HEAD -- frontend/
           gh api repos/solqaryn/Solqaryn/actions/runs/52446711348 | jq -e '.head_sha=="dd9bccde2c91b20aa916ca2890955362e4f7acd1" and .head_branch=="qa"' >/dev/null
