@@ -65,7 +65,8 @@ export class RegistroGaleriaComponent implements OnInit, OnDestroy {
     almacenes: crearAccionesInstitucionales('Almacenes'),
     'ubicaciones-almacen': crearAccionesInstitucionales('UbicacionesAlmacen'),
     proveedores: crearAccionesInstitucionales('Proveedores'),
-    cajas: crearAccionesInstitucionales('Caja')
+    cajas: crearAccionesInstitucionales('Caja'),
+    'activos-fijos': crearAccionesInstitucionales('ActivosFijos')
   };
   private readonly contexto = this.tenant.contextoVerificado();
   private readonly cancelar = new Subject<void>();
