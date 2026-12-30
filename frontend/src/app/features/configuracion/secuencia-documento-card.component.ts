@@ -80,7 +80,9 @@ import { SecuenciaDocumentoService } from '../../services/secuencia-documento.se
             <div><span>Estado</span><mat-slide-toggle class="status-toggle" [checked]="item.activa" [disabled]="true" [aria-label]="item.activa ? 'Activa' : 'Inactiva'" title="Estado de solo lectura"></mat-slide-toggle></div>
           </div>
 
-          @if (puedeEditar()) {
+          @if (serieFiscalInterna()) {
+            <p class="readonly-hint"><mat-icon aria-hidden="true">info</mat-icon> Esta serie interna solo se reserva al emitir la factura.</p>
+          } @else if (puedeEditar()) {
             <div class="actions">
               <button mat-flat-button color="primary" type="button" (click)="reservarSiguiente()" [disabled]="reserving() || loading() || !item.activa || !puedeEditar()">
                 @if (reserving()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>confirmation_number</mat-icon> }
@@ -144,6 +146,8 @@ export class SecuenciaDocumentoCardComponent implements OnInit {
     return item && item.contexto === this.contexto() && this.puedeVer() ? item.data : null;
   });
   readonly secuenciaVigente = this.secuencia;
+  // Contrato fijo del servidor: la serie fiscal interna no admite reserva manual.
+  readonly serieFiscalInterna = computed(() => this.secuenciaVigente()?.tipoDocumento === 'FISCAL_INTERNO_FACTURA');
   private contextoActual = this.contexto();
   private lecturaActual = this.puedeVer();
   private edicionActual = this.puedeEditar();
@@ -248,13 +252,13 @@ export class SecuenciaDocumentoCardComponent implements OnInit {
   async reservarSiguiente(): Promise<void> {
     this.sincronizarContexto();
     const contexto = this.contexto(), ambito = this.ambito(), item = this.secuenciaVigente();
-    if (!contexto || !ambito || !item || !item.activa || !this.puedeEditar() || this.reserving() || this.loading() ||
+    if (!contexto || !ambito || !item || !item.activa || this.serieFiscalInterna() || !this.puedeEditar() || this.reserving() || this.loading() ||
         !this.coincide(item, contexto.empresaId, ambito) || item.ultimoValor >= Number.MAX_SAFE_INTEGER) return;
     const generacion=this.generacion, revisionInicial=this.revisionConsulta, formulario=JSON.stringify(this.form.getRawValue());
     this.reserving.set(true);
     const aceptado=await this.alerts.confirmar({titulo:'Confirmar reserva de número',mensaje:'Se reservará el siguiente número documental del ámbito seleccionado. Esta acción consume la secuencia.',tipo:'advertencia',confirmarTexto:'Reservar número',cancelarTexto:'Volver'}).catch(()=>false);
     if(this.destroyRef.destroyed||!this.vigente(contexto,generacion))return;
-    if(aceptado!==true||!this.puedeEditar()||this.revisionConsulta!==revisionInicial||this.secuenciaVigente()!==item||JSON.stringify(this.form.getRawValue())!==formulario||!this.coincide(item,contexto.empresaId,ambito)||!item.activa){this.reserving.set(false);return;}
+    if(aceptado!==true||!this.puedeEditar()||this.revisionConsulta!==revisionInicial||this.secuenciaVigente()!==item||JSON.stringify(this.form.getRawValue())!==formulario||!this.coincide(item,contexto.empresaId,ambito)||!item.activa||this.serieFiscalInterna()){this.reserving.set(false);return;}
     const revision=++this.revisionConsulta;
     this.errorMessage.set(null);this.resultado.set(null);this.consulted.set(false);
     this.form.disable({ emitEvent: false });

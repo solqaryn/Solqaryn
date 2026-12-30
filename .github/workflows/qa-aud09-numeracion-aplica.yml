@@ -1,0 +1,37 @@
+name: QA - AUD09 equivalencia de corrección numeración
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud09-numeracion-aplica.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  equivalencia:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Scope Lock y equivalencia exacta del candidato aprobado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 41e30d377669397a5f8c26a8d68f0de48cdf451e
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-aud09-numeracion-aplica.yml CHANGELOG_AI.md frontend/src/app/features/configuracion/secuencia-documento-card.component.ts frontend/src/app/features/configuracion/secuencia-documento-card.component.spec.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          gh api repos/solqaryn/Solqaryn/actions/runs/52746619689 | jq -e '.head_sha=="41e30d377669397a5f8c26a8d68f0de48cdf451e" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163252833898 | jq -e '.run_id==52746619689 and .conclusion=="success"' >/dev/null
+          base64 -d .github/qa/qa-aud09/numeracion-ui.patch.b64 > "$RUNNER_TEMP/numeracion.patch"
+          echo "eef0f3ba54498c1392eef1e427d3efe2fb2f9311e6fafb73637664dfe9a41c80  $RUNNER_TEMP/numeracion.patch" | sha256sum -c -
+          git worktree add --detach "$RUNNER_TEMP/candidato" HEAD^
+          (cd "$RUNNER_TEMP/candidato" && git apply --whitespace=error "$RUNNER_TEMP/numeracion.patch")
+          test "$(git hash-object "$RUNNER_TEMP/candidato/frontend/src/app/features/configuracion/secuencia-documento-card.component.ts")" = "$(git rev-parse HEAD:frontend/src/app/features/configuracion/secuencia-documento-card.component.ts)"
+          test "$(git hash-object "$RUNNER_TEMP/candidato/frontend/src/app/features/configuracion/secuencia-documento-card.component.spec.ts")" = "$(git rev-parse HEAD:frontend/src/app/features/configuracion/secuencia-documento-card.component.spec.ts)"
+          git diff --exit-code HEAD^ HEAD -- backend
+          echo AUD09_NUMERACION_EQUIVALENCIA=PASS

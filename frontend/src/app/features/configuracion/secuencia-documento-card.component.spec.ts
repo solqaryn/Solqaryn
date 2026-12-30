@@ -150,6 +150,30 @@ describe('N6.6.E Numeraciones frontend UX', () => {
     c.consultar(); httpMock.expectOne(r => r.url === endpoint).flush(ok(fila()));
   }
 
+  it('muestra la serie fiscal interna como protegida y nunca intenta reservarla manualmente', async () => {
+    const c = createComponent(); c.ngOnInit();
+    c.form.controls.tipoDocumento.setValue(' fiscal_interno_factura ');
+    c.consultar();
+    const req = httpMock.expectOne(r => r.url === endpoint);
+    expect(req.request.params.get('tipoDocumento')).toBe('FISCAL_INTERNO_FACTURA');
+    req.flush(ok({ ...fila(), tipoDocumento: 'FISCAL_INTERNO_FACTURA', prefijo: 'INT-', ultimoNumeroFormateado: 'INT-00000012' }));
+    expect(c.secuenciaVigente()?.ultimoValor).toBe(12);
+    expect(c.serieFiscalInterna()).toBe(true);
+    await c.reservarSiguiente();
+    expect(alerts.confirmar).not.toHaveBeenCalled();
+    httpMock.expectNone(endpoint+'/siguiente');
+    expect(c.reserving()).toBe(false);
+    expect(c.secuenciaVigente()?.ultimoValor).toBe(12);
+    c.form.controls.tipoDocumento.setValue('FACTURA');
+    consultarValida(c);
+    expect(c.serieFiscalInterna()).toBe(false);
+    await c.reservarSiguiente();
+    expect(alerts.confirmar).toHaveBeenCalledTimes(1);
+    httpMock.expectOne(endpoint+'/siguiente').flush(ok({empresaId: 7, sucursalId: null, tipoDocumento: 'FACTURA', valor: 13, numero: 'FAC-00000013'}));
+    httpMock.expectOne(r => r.url === endpoint).flush(ok(fila(7,13)));
+    expect(c.secuenciaVigente()?.ultimoValor).toBe(13);
+  });
+
   it('una reserva incierta exige consulta nueva y nunca se reenvía automáticamente', async () => {
     const c = createComponent(); c.ngOnInit(); consultarValida(c);
     await c.reservarSiguiente(); await c.reservarSiguiente();

@@ -1,3 +1,8 @@
+## 2026-12-30 — QA AUD-09: protección de numeración fiscal interna en configuración
+
+- Cierre AUD-08 circunscrito a P1.01–P10.05 y P6.02 acreditado; el propietario autorizó excluir P10.06 y filas posteriores no recibidas, que permanecen pendientes y no certificadas. Matriz V103 70/83; nueve diferidos.
+- AUD-09 corrige exclusivamente la tarjeta de secuencias documentales: el tipo existente FISCAL_INTERNO_FACTURA se conserva consultable, sin acción, confirmación o POST manual; el backend continúa rechazando esa reserva. Las secuencias ordinarias conservan su recorrido, permisos, aislamiento y confirmación. Candidato aislado [52746619689](https://github.com/solqaryn/Solqaryn/actions/runs/52746619689) 13/13 frontend, compilación 649,73 kB; pendiente prueba LIVE de la revisión publicada. Sin cambio de API, DTO, backend, esquema, configuración real ni producción. MAPA_ARQUITECTURA: SIN_CAMBIO.
+
 ## 2026-12-30 — QA AUD-06: candidato de liquidación monetaria integrada
 
 - Ensayo aislado de la migración exacta aprobado y restauración de vuelta comprobada; se preservan 206 huellas y 13 FKs restrictivas adicionales. Revisión técnica QA identificó catálogos de sólo lectura; se mantiene la política mediante FOR SHARE en catálogos y raíz sin UPDATE/DELETE. Validación causal con credencial limitada 3/3 PASS (52694088155), DDL idéntico al ensayado; todavía no se declara despliegue vivo.
