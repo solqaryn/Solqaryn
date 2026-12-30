@@ -1,0 +1,71 @@
+name: QA - AUD06 lectura de artefactos sintéticos exactos
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud06-artifact-readback.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  readback:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: isolated
+            artifact: 18219702814
+            run: 52701264242
+            job: 163100984970
+            sha256: d1504b5b859fb2902aee87a7be5fef42c8934968841445e6a9ce3482ae8d8d73
+          - package: shared
+            artifact: 18221615940
+            run: 52702818809
+            job: 163106075533
+            sha256: e925d93ce372edf8b9d52b35863118b89435b98edcf72e480da2a78e7581931e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Alcance QA, evidencia oficial y contenido sintético
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE: ${{ matrix.package }}
+          ARTIFACT: ${{ matrix.artifact }}
+          RUN: ${{ matrix.run }}
+          JOB: ${{ matrix.job }}
+          SHA: ${{ matrix.sha256 }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 196d6af5bb8436a5f99299ac47521163e96932be
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-aud06-artifact-readback.yml
+          gh api "repos/solqaryn/Solqaryn/actions/jobs/$JOB" | jq -e --argjson run "$RUN" '.run_id==$run and .conclusion=="success"' >/dev/null
+          gh api "repos/solqaryn/Solqaryn/actions/artifacts/$ARTIFACT" | jq -e --arg sha "$SHA" --argjson run "$RUN" '.digest==("sha256:"+$sha) and .workflow_run.id==$run and .expired==false' >/dev/null
+          gh api "repos/solqaryn/Solqaryn/actions/artifacts/$ARTIFACT/zip" > "$RUNNER_TEMP/evidence.zip"
+          printf '%s  %s\n' "$SHA" "$RUNNER_TEMP/evidence.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import os, zipfile, pathlib, base64, hashlib, json, re
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'evidence.zip'
+          raw=p.read_bytes()
+          with zipfile.ZipFile(p) as z:
+              entries=z.namelist()
+              assert len(entries)==(6 if os.environ['PACKAGE']=='isolated' else 9), entries
+              assert all(re.fullmatch(r'(?:[a-zA-Z0-9_-]+\.png|result\.json|sql-result\.txt)',n) for n in entries), entries
+              assert len(entries)==len(set(entries))
+              result=json.loads(z.read('result.json'))
+              assert isinstance(result,dict)
+              if os.environ['PACKAGE']=='isolated': assert z.read('sql-result.txt')==b'AUD06_DISPOSABLE_SQL=PASS\n'
+              else: assert 'sql-result.txt' not in entries
+              for n in entries:
+                  if n.endswith('.png'): assert z.read(n).startswith(b'\x89PNG\r\n\x1a\n')
+              print('AUD06_EVIDENCE_FILES='+json.dumps(entries))
+          assert hashlib.sha256(raw).hexdigest()==os.environ['SHA']
+          for i in range(0,len(raw),1536):
+              print('AUD06_ZIP_CHUNK='+str(i)+':'+base64.b64encode(raw[i:i+1536]).decode())
+          print('AUD06_EVIDENCE_BYTES='+str(len(raw)))
+          PY
