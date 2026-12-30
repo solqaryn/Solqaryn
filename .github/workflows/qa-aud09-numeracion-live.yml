@@ -1,0 +1,66 @@
+name: QA - AUD09 numeración real A B y permisos
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud09-numeracion-live.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-aud09-numeracion-live
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance QA, candidato exacto y runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = d6b45339a4f7bcab578d1dfc4886b0691e5e75f2
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-aud09/live.cjs .github/workflows/qa-aud09-numeracion-live.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git hash-object .github/qa/qa-aud09/live.cjs)" = 328dbf1d2df5d553da5a9ffa3fc12f3d28d58fcb
+          node --check .github/qa/qa-aud09/live.cjs
+          git diff --exit-code d6b45339a4f7bcab578d1dfc4886b0691e5e75f2 HEAD -- frontend backend
+          gh api repos/solqaryn/Solqaryn/actions/runs/52746979648 | jq -e '.head_sha=="d6b45339a4f7bcab578d1dfc4886b0691e5e75f2" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163254066032 | jq -e '.run_id==52746979648 and .conclusion=="success"' >/dev/null
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium
+        working-directory: frontend
+        run: |
+          npm install -g npm@11.19.0
+          npm ci
+          bash ../.github/qa/install-chromium.sh
+      - name: Serie fiscal protegida, una reserva ordinaria sintética y aislamiento
+        working-directory: frontend
+        env:
+          QA_AUD09_EPHEMERAL: ${{ secrets.QA_AUD09_EPHEMERAL }}
+          AUD09_BACKEND_SHA: '01f5357c8a92e2f45304abc21a5046202fc7e3eb'
+          AUD09_FRONTEND_SHA: 'd6b45339a4f7bcab578d1dfc4886b0691e5e75f2'
+          AUD09_EVIDENCE: ${{ runner.temp }}/aud09-live
+        run: |
+          set -euo pipefail
+          test -n "$QA_AUD09_EPHEMERAL"
+          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 15m node ../.github/qa/qa-aud09/live.cjs
+          jq -e '.preflight and .postflight and .auth==3 and .negatives>=7 and .visual==8 and .checks.fiscalReadOnly and .checks.ordinaryReserve and .checks.reader and .checks.isolation and .checks.publicPrivateDenied and .tenants.A.ordinary==13 and .tenants.B.ordinary==31 and .tenants.A.fiscal==112 and .tenants.B.fiscal==131' "$AUD09_EVIDENCE/result.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud09-live-sin-pii
+          path: ${{ runner.temp }}/aud09-live/
+          retention-days: 14
+          if-no-files-found: warn
