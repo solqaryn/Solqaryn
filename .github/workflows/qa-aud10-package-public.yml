@@ -1,0 +1,110 @@
+name: QA - AUD10 empaquetar publicación pública exacta
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud10-package-public.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-aud10-public-package
+  cancel-in-progress: false
+jobs:
+  package:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verificar origen de código exacto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY:$GITHUB_REF" = 'solqaryn/Solqaryn:refs/heads/qa'
+          test "$(git rev-parse HEAD^)" = 3fe3040dccd2c7be384000223dcbca11ef4ae59a
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-aud10-package-public.yml
+          git diff --check HEAD^ HEAD
+          git diff --exit-code 9a636bb7c76b278c1d6f0c8004c10f935a24b5c5 HEAD -- frontend backend
+          gh api repos/solqaryn/Solqaryn/actions/runs/52767031174 | jq -e '.head_sha=="9a636bb7c76b278c1d6f0c8004c10f935a24b5c5" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163322108767 | jq -e '.run_id==52767031549 and .conclusion=="success"' >/dev/null
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Compilar frontend público, sin secretos ni despliegue
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          ./node_modules/.bin/ng build --configuration publicQa --output-hashing all
+          test -s dist/solqaryn-public-qa/browser/index.html
+      - name: Empaquetar sólo scaffold público, dependencias locales y assets compilados
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          export STAGE="$RUNNER_TEMP/aud10-public-package"
+          mkdir -p "$STAGE/deploy"
+          python3 - <<'PY'
+          import pathlib,os,re,hashlib,json,shutil
+          root=pathlib.Path.cwd().resolve(); out=pathlib.Path(os.environ['STAGE']); stage=out/'deploy'
+          src=root/'public-qa'
+          allowed_roots=[src/'api', root/'server']
+          def checked(p):
+              p=p.resolve()
+              assert any(r.resolve() in p.parents for r in allowed_roots), str(p)
+              assert p.is_file() and not p.is_symlink() and p.suffix=='.js', str(p)
+              return p
+          seen=set()
+          def add(p):
+              p=checked(p)
+              if p in seen:return
+              seen.add(p)
+              if (src/'api').resolve() in p.parents: rel=pathlib.Path('api')/p.relative_to(src/'api')
+              else: rel=pathlib.Path('server')/p.relative_to(root/'server')
+              dst=stage/rel; dst.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p,dst)
+              content=p.read_text()
+              for mod in re.findall(r"""require\(\s*['"]([^'"]+)['"]\s*\)""",content):
+                  if mod.startswith('.'):
+                      # API sources import the canonical frontend/server directory in the assembled package.
+                      candidate=p.parent/mod
+                      if (src/'api').resolve() in p.parents and mod.startswith('../server/'):
+                          candidate=root/'server'/mod.removeprefix('../server/')
+                      if candidate.suffix!='.js':candidate=candidate.with_suffix('.js')
+                      add(candidate)
+          for f in sorted((src/'api').glob('*.js')):add(f)
+          assert len(list((stage/'api').glob('*.js')))>=7
+          shutil.copyfile(src/'vercel.json',stage/'vercel.json')
+          build=root/'dist'/'solqaryn-public-qa'/'browser'
+          assert (build/'index.html').is_file()
+          for f in build.rglob('*'):
+              if not f.is_file():continue
+              rel=f.relative_to(build)
+              assert not any(x.startswith('.') for x in rel.parts) and not f.is_symlink() and not f.name.endswith('.map'),str(rel)
+              dst=stage/'public'/rel;dst.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(f,dst)
+          assert (stage/'public'/'index.html').is_file()
+          # QA never indexes any storefront. The public-qa Vercel route uses the static filesystem.
+          (stage/'public'/'robots.txt').write_text('User-agent: *\nDisallow: /\n')
+          (stage/'public'/'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>\n')
+          manifest=[]
+          for p in sorted(stage.rglob('*')):
+              if p.is_file():
+                  b=p.read_bytes();rel=p.relative_to(stage).as_posix()
+                  assert rel=='vercel.json' or rel.startswith(('api/','server/','public/'))
+                  manifest.append({'file':rel,'sha':hashlib.sha1(b).hexdigest(),'size':len(b),'sha256':hashlib.sha256(b).hexdigest()})
+          (out/'manifest.json').write_text(json.dumps({'codeSha':'9a636bb7c76b278c1d6f0c8004c10f935a24b5c5','files':manifest},indent=2)+'\n')
+          print('QA_PUBLIC_PACKAGE_ASSEMBLED',len(manifest),sum(x['size'] for x in manifest))
+          PY
+          find "$STAGE/deploy/api" "$STAGE/deploy/server" -name '*.js' -print0 | xargs -0 -n1 node --check
+          node --input-type=commonjs -e 'const fs=require("fs"),path=require("path"),{isBuiltin}=require("module");for(const dir of ["api","server"])for(const f of fs.readdirSync(path.join(process.env.STAGE,"deploy",dir))){if(!f.endsWith(".js"))continue;const s=fs.readFileSync(path.join(process.env.STAGE,"deploy",dir,f),"utf8");for(const m of s.matchAll(/require\(\s*["\x27]([^"\x27]+)["\x27]\s*\)/g))if(!m[1].startsWith(".")&&!isBuiltin(m[1]))throw Error("Unapproved external dependency "+m[1]);}'
+          test -s "$STAGE/deploy/public/index.html"
+          echo QA_PUBLIC_PACKAGE_READY=PASS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-aud10-public-package
+          path: ${{ runner.temp }}/aud10-public-package/
+          retention-days: 14
