@@ -1,0 +1,88 @@
+name: QA - AUD05 modelo y SQL exacto candidato
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud05-reserva-model.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  model:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verificar candidato exacto sin publicar runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 17f1629688e2d3dd61bded5789eb4d393e3d5522
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-aud05-reserva-model.yml'
+          git diff --exit-code HEAD^ HEAD -- backend/src backend/ops frontend
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162990223621 | jq -e '.run_id==52667416632 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162991745898 | jq -e '.run_id==52667416632 and .conclusion=="success"' >/dev/null
+          base64 --decode .github/qa/qa-aud05/qa-aud05-reserva-candidate.patch.b64 > "$RUNNER_TEMP/base-candidate.patch"
+          base64 --decode .github/qa/qa-aud05/qa-aud05-reserva-refinement.patch.b64 > "$RUNNER_TEMP/refinement.patch"
+          printf '%s  %s\n' 6c895c2e6510279147b8f6474585f6ad372ecf1ac23cd0564f83a5b9693d4aa6 "$RUNNER_TEMP/base-candidate.patch" | sha256sum -c -
+          printf '%s  %s\n' 4d2f6da759d5e004854322062a7dc125d649c1112345992e6d4b7948d160f8d1 "$RUNNER_TEMP/refinement.patch" | sha256sum -c -
+          git apply --check --whitespace=error -p2 "$RUNNER_TEMP/base-candidate.patch"
+          git apply --whitespace=error -p2 "$RUNNER_TEMP/base-candidate.patch"
+          git apply --check --whitespace=error -p2 "$RUNNER_TEMP/refinement.patch"
+          git apply --whitespace=error -p2 "$RUNNER_TEMP/refinement.patch"
+          git diff --check
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Verificar snapshot y generar SQL exacto sin ejecutarlo
+        working-directory: backend
+        env:
+          ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_ownership_design_only;User=root;Password=root;'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/aud05-model"
+          dotnet tool restore
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build
+          dotnet ef migrations script 20261229155000_QaHistorialCategoria 20261230025000_QaCompraDocumentoReservaR2 --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build --output "$RUNNER_TEMP/aud05-model/aud05-reserva.sql"
+          python3 - <<'PY'
+          import os,pathlib,re,hashlib,json
+          p=pathlib.Path(os.environ['RUNNER_TEMP'],'aud05-model','aud05-reserva.sql')
+          b=p.read_bytes();s=b.decode()
+          assert len(re.findall(r'CREATE TRIGGER\s+`TR_QACDR_',s,re.I))==2
+          assert len(re.findall(r'ALTER TABLE\s+`CompraDocumentos`',s,re.I))==1
+          assert len(re.findall(r'ADD COLUMN',s,re.I))==3
+          assert 'UX_CompraDocumentos_Empresa_OperacionCarga' in s and 'CK_CompraDocumentos_ReservaCarga' in s
+          assert '20261230025000_QaCompraDocumentoReservaR2' in s
+          assert not re.search(r'\b(?:DROP TABLE|DROP DATABASE|DELETE FROM|TRUNCATE TABLE)\b',s,re.I)
+          m={'sha256':hashlib.sha256(b).hexdigest(),'bytes':len(b),'migration':'20261230025000_QaCompraDocumentoReservaR2','candidateOnly':True,'applied':False}
+          p.with_name('sql-integrity.json').write_text(json.dumps(m,indent=2)+'\n')
+          print('AUD05_MODEL_SNAPSHOT=PASS; MIGRATION_SQL_EXACT; NOT_APPLIED')
+          PY
+          sha256sum "$RUNNER_TEMP/aud05-model/aud05-reserva.sql"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud05-reserva-model-candidato
+          path: ${{ runner.temp }}/aud05-model/
+          retention-days: 14
+          if-no-files-found: warn
