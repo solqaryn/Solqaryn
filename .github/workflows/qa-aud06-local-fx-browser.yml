@@ -1,0 +1,159 @@
+name: QA - AUD06 FX positivo HTTP Chromium MySQL desechable
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud06-local-fx-browser.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  isolated:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Cierre exacto de alcance y alcance de fixture local
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 7931ed43aba42244567f352eb5aba5c583c2bde0
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-aud06/disposable-browser.cjs .github/qa/qa-aud06/disposable-fixture.cs .github/workflows/qa-aud06-local-fx-browser.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code 294f81b726993efbe71eb625dd024b79bbadc956 HEAD -- backend frontend ':!frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.n43e.spec.ts'
+          test "$(git hash-object .github/qa/qa-aud06/disposable-fixture.cs)" = 491d6b91f93a106a4a6fbaa9d144717d8897584f
+          test "$(git hash-object .github/qa/qa-aud06/disposable-browser.cjs)" = c67dca4896b85beee447cf776a49b8b0e01267f5
+          node --check .github/qa/qa-aud06/disposable-browser.cjs
+          printf '%s  %s\n' cdf24ef0dd35b981cdd3dc3910003ba77685754a202a99a9ec31a37a4c41af24 .github/qa/qa-aud06/source-manifest.json | sha256sum -c -
+          python3 - <<'PY_SOURCE'
+          import hashlib,json,subprocess
+          from pathlib import Path
+          m=json.loads(Path('.github/qa/qa-aud06/source-manifest.json').read_text())
+          assert len(m['files'])==62
+          for f in m['files']:
+              p=Path(f['path']); assert hashlib.sha256(p.read_bytes()).hexdigest()==f['sha256']
+              assert subprocess.check_output(['git','hash-object',str(p)],text=True).strip()==f['blob']
+          print('QA_AUD06_SOURCE_EXACT=62/62')
+          PY_SOURCE
+          gh api repos/solqaryn/Solqaryn/actions/runs/52694088155 | jq -e '.head_sha=="9e4d89e3500490bacc3cf9575fd939b1b8006b20" and .conclusion=="success"' >/dev/null
+          base64 -d .github/qa/qa-aud06/account-grant-fix.patch.b64 > "$RUNNER_TEMP/account-grant-fix.patch"
+          printf '%s  %s\n' 74f09c93756ee0423866fae9083093edc6c323ec09e8d0aaa39c9b13e7b64b99 "$RUNNER_TEMP/account-grant-fix.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/account-grant-fix.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/account-grant-fix.patch"
+          git diff --check
+          diff -u <(printf '%s\n' backend/src/Infrastructure/Persistence/AppDbContext.Moneda.cs backend/tests/Solqaryn.Tests/Application/QaAud06TransferenciaFxMySqlTests.cs | sort) <(git diff --name-only | sort)
+          test "$(git hash-object backend/src/Infrastructure/Persistence/AppDbContext.Moneda.cs)" = 42d75c7a9a5edca5810575ce30110272bdc90b8c
+          test "$(git hash-object backend/tests/Solqaryn.Tests/Application/QaAud06TransferenciaFxMySqlTests.cs)" = ee5094ceba81ad098ccf6983f7a532fe1f912d8a
+          cp .github/qa/qa-aud06/disposable-fixture.cs backend/tests/Solqaryn.Tests/Application/QaAud06DisposableBrowserFixture.cs
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar navegador y compilar API
+        run: |
+          set -euo pipefail
+          dotnet build backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --warnaserror
+          cd frontend
+          npm install -g npm@11.19.0
+          npm ci
+          bash ../.github/qa/install-chromium.sh
+      - name: Ejecutar cuatro conversiones positivas en API y Chromium local; auditar y destruir
+        env:
+          ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_aud06_design_only;User=root;Password=root;'
+          ASPNETCORE_ENVIRONMENT: Development
+          ASPNETCORE_URLS: http://127.0.0.1:5005
+          Database__ServerVersion: 8.4.0
+          Database__ApplyMigrationsOnStartup: 'false'
+          Jwt__Issuer: Solqaryn.API
+          Jwt__Audience: Solqaryn.Clients
+          Cors__AllowedOrigins__0: http://localhost:4200
+          Cors__AllowedOrigins__1: http://127.0.0.1:4200
+          AppSettings__BackendPublicUrl: http://localhost:5005
+          AppSettings__LogoPublicUrl: http://localhost:5005/qa-local-logo.png
+          Logging__LogLevel__Default: Warning
+        run: |
+          set -euo pipefail
+          umask 077
+          export AUD06_LOCAL_DB_NAME="test_qa_aud06_fx_$(openssl rand -hex 16)"
+          export AUD06_LOCAL_META="$RUNNER_TEMP/aud06-local-fixture.json"
+          export AUD06_LOCAL_EVIDENCE="$RUNNER_TEMP/aud06-local-evidence"
+          export AUD06_LOCAL_PW="Aa9!$(openssl rand -hex 24)"
+          export Jwt__Secret="$(openssl rand -hex 32)"
+          echo "::add-mask::$AUD06_LOCAL_PW"
+          echo "::add-mask::$Jwt__Secret"
+          mkdir -p "$AUD06_LOCAL_EVIDENCE"
+          API_PID=""; WEB_PID=""
+          cleanup(){
+            local rc=$?; trap - EXIT
+            test -z "$WEB_PID" || kill "$WEB_PID" 2>/dev/null || true
+            test -z "$API_PID" || kill "$API_PID" 2>/dev/null || true
+            if [[ "$AUD06_LOCAL_DB_NAME" =~ ^test_qa_aud06_fx_[a-f0-9]{32}$ ]]; then
+              local u=""; test ! -f "$AUD06_LOCAL_META" || u="$(jq -r '.runtimeUser' "$AUD06_LOCAL_META")"
+              if [[ "$u" =~ ^qa6_[a-f0-9]{20}$ ]]; then mysql -h127.0.0.1 -uroot -proot -e "DROP USER IF EXISTS '$u'@'%';" || rc=1; fi
+              mysql -h127.0.0.1 -uroot -proot -e "DROP DATABASE IF EXISTS \`$AUD06_LOCAL_DB_NAME\`;" || rc=1
+              test "$(mysql -h127.0.0.1 -uroot -proot -Nse "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='$AUD06_LOCAL_DB_NAME';")" = 0 || rc=1
+            else rc=1; fi
+            rm -f "$AUD06_LOCAL_META"
+            echo 'AUD06_LOCAL_CLEANUP_FINISHED'
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~AUD06_HTTP_Chromium_Fixture_Exclusivamente_MySQL_Desechable' --logger 'console;verbosity=normal'
+          test -s "$AUD06_LOCAL_META"
+          export ConnectionStrings__DefaultConnection="$(jq -er '.connection' "$AUD06_LOCAL_META")"
+          echo "::add-mask::$ConnectionStrings__DefaultConnection"
+          python3 - <<'PY_SCOPE'
+          import os,re
+          p=dict((k.strip().lower(),v) for k,v in (i.split('=',1) for i in os.environ['ConnectionStrings__DefaultConnection'].split(';') if i))
+          assert p.get('server')=='localhost' and p.get('port')=='3306' and p.get('database')==os.environ['AUD06_LOCAL_DB_NAME']
+          assert re.fullmatch('qa6_[a-f0-9]{20}',p.get('user',p.get('user id','')))
+          assert p.get('password') and re.fullmatch('[a-f0-9]{32}',p['password'])
+          assert set(p)<={'server','port','database','user','user id','password'}
+          print('AUD06_LOCAL_CONNECTION=PASS')
+          PY_SCOPE
+          dotnet run --project backend/src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > "$RUNNER_TEMP/aud06-api.log" 2>&1 & API_PID=$!
+          (cd frontend && exec node node_modules/@angular/cli/bin/ng.js serve --configuration development --host localhost --port 4200) > "$RUNNER_TEMP/aud06-web.log" 2>&1 & WEB_PID=$!
+          for i in $(seq 1 90); do
+            if curl --silent --fail --max-time 2 http://localhost:5005/health/ready | jq -e '.status=="ready" and .database=="connected"' >/dev/null && curl --silent --fail --max-time 2 http://localhost:4200/login >/dev/null; then break; fi
+            if ! kill -0 "$API_PID" 2>/dev/null || ! kill -0 "$WEB_PID" 2>/dev/null; then echo 'LOCAL_RUNTIME_EXITED'; exit 1; fi
+            sleep 2
+          done
+          curl --silent --fail --max-time 5 http://localhost:5005/health/ready | jq -e '.status=="ready" and .database=="connected"' >/dev/null
+          curl --silent --fail --max-time 5 http://localhost:4200/login >/dev/null
+          NODE_PATH="$PWD/frontend/node_modules" timeout --signal=TERM --kill-after=10s 8m node .github/qa/qa-aud06/disposable-browser.cjs
+          jq -e '.auth==2 and .accounts==4 and .quotes==4 and .docQuotes==2 and .onScreen==4 and .transfers==4 and .replays==4 and .negatives==9 and .visual==4 and .isolated and .nonNormativeRates and (.tenants|length)==2' "$AUD06_LOCAL_EVIDENCE/result.json"
+          mysql -h127.0.0.1 -uroot -proot -Nse "SELECT IF(COUNT(*)=4 AND COUNT(DISTINCT EmpresaId)=2,'PASS','FAIL') FROM LiquidacionesMonetarias;" "$AUD06_LOCAL_DB_NAME" | grep -Fx PASS
+          mysql -h127.0.0.1 -uroot -proot -Nse "SELECT IF(COUNT(*)=8 AND COUNT(DISTINCT EmpresaId)=2 AND SUM(MontoCuenta IS NULL)=0,'PASS','FAIL') FROM MovimientosFinancieros;" "$AUD06_LOCAL_DB_NAME" | grep -Fx PASS
+          A="$(jq -er '.A.empresa' "$AUD06_LOCAL_META")"; B="$(jq -er '.B.empresa' "$AUD06_LOCAL_META")"
+          [[ "$A" =~ ^[1-9][0-9]*$ && "$B" =~ ^[1-9][0-9]*$ && "$A" != "$B" ]]
+          mysql -h127.0.0.1 -uroot -proot -Nse "SELECT IF(COUNT(*)=4 AND SUM(EmpresaId=$A AND ImporteBase=100 AND ((ImporteOrigen=100 AND ImporteDestino=4 AND Tasa=0.04) OR (ImporteOrigen=4 AND ImporteDestino=100 AND Tasa=25)))=2 AND SUM(EmpresaId=$B AND ImporteBase=80 AND ((ImporteOrigen=80 AND ImporteDestino=10 AND Tasa=0.125) OR (ImporteOrigen=10 AND ImporteDestino=80 AND Tasa=8)))=2 AND SUM(FacturaPagoId IS NOT NULL OR PagoProveedorAplicacionId IS NOT NULL)=0,'PASS','FAIL') FROM LiquidacionesMonetarias;" "$AUD06_LOCAL_DB_NAME" | grep -Fx PASS
+          mysql -h127.0.0.1 -uroot -proot -Nse "SELECT IF(COUNT(*)=8 AND SUM(m.Tipo='Egreso' AND m.ReferenciaId=l.CuentaOrigenId AND m.MontoCuenta=l.ImporteOrigen)=4 AND SUM(m.Tipo='Ingreso' AND m.ReferenciaId=l.CuentaDestinoId AND m.MontoCuenta=l.ImporteDestino)=4 AND SUM(m.Monto=l.ImporteBase AND m.Estado='Pagado')=8,'PASS','FAIL') FROM MovimientosFinancieros m JOIN LiquidacionesMonetarias l ON l.Id=m.LiquidacionMonetariaId AND l.EmpresaId=m.EmpresaId;" "$AUD06_LOCAL_DB_NAME" | grep -Fx PASS
+          printf 'AUD06_DISPOSABLE_SQL=PASS\n' > "$AUD06_LOCAL_EVIDENCE/sql-result.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud06-fx-positive-disposable
+          path: ${{ runner.temp }}/aud06-local-evidence/
+          retention-days: 14
+          if-no-files-found: warn
