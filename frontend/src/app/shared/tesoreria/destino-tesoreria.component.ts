@@ -4,9 +4,9 @@ import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { environment } from '../../../environments/environment';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
-type Cuenta = {id:number;nombre:string;bancoId:number;moneda:string};
+type Cuenta = {id:number;nombre:string;bancoId:number;moneda:string;monedaEspecificacionId?:number|null};
 type Caja = {id:number;nombre:string;sesionActivaId:number|null};
-export type SeleccionTesoreria = {cuenta?:number;sesion?:number;pendiente?:boolean};
+export type SeleccionTesoreria = {cuenta?:number;sesion?:number;pendiente?:boolean;monedaCuenta?:string};
 type ModoTesoreria = 'ninguno'|'banco'|'caja';
 
 @Component({
@@ -54,6 +54,7 @@ export class DestinoTesoreriaComponent implements OnChanges{
   private readonly tenant=inject(TenantContextService);
   private sec=0;
   @Input() moneda='';
+  @Input() permiteFx=false;
   @Input() banco?:number;
   @Input() identidad?:number;
   @Input() permiteBanco=false;
@@ -69,7 +70,7 @@ export class DestinoTesoreriaComponent implements OnChanges{
   readonly cargando=signal(false);
   readonly estado=signal('');
   ngOnChanges(c:SimpleChanges):void{
-    if(c['identidad']||c['moneda']||c['banco']||c['permiteBanco']||c['permiteCaja']){
+    if(c['identidad']||c['moneda']||c['banco']||c['permiteBanco']||c['permiteCaja']||c['permiteFx']){
       this.sec++;this.modo.set('ninguno');this.cuentas.set([]);this.cajas.set([]);this.cargando.set(false);this.estado.set('');
     }
   }
@@ -87,7 +88,7 @@ export class DestinoTesoreriaComponent implements OnChanges{
         next:rows=>{
           if(!actual())return;
           if(!Array.isArray(rows)){fallo();return;}
-          this.cuentas.set(rows.filter(x=>x.moneda===this.moneda&&(!this.banco||x.bancoId===this.banco)));
+          this.cuentas.set(rows.filter(x=>(x.moneda===this.moneda||(this.permiteFx&&/^[A-Z]{3}$/.test(x.moneda)&&Number.isSafeInteger(x.monedaEspecificacionId)&&x.monedaEspecificacionId!>0))&&(!this.banco||x.bancoId===this.banco)));
           this.cargando.set(false); if(!this.cuentas().length)this.estado.set('No hay cuentas activas en esta moneda.');
         },error:fallo
       });
@@ -105,7 +106,10 @@ export class DestinoTesoreriaComponent implements OnChanges{
   }
   elegir(id:number|null):void{
     if(this.inactivo||this.cargando())return;
-    if(this.modo()==='banco'&&id&&this.cuentas().some(c=>c.id===id))this.seleccion.emit({cuenta:id});
+    if(this.modo()==='banco'&&id&&this.cuentas().some(c=>c.id===id)){
+      const c=this.cuentas().find(x=>x.id===id)!;
+      this.seleccion.emit(c.moneda===this.moneda?{cuenta:id}:{cuenta:id,monedaCuenta:c.moneda});
+    }
     else if(this.modo()==='caja'&&id&&this.cajas().some(c=>c.sesionActivaId===id))this.seleccion.emit({sesion:id});
     else this.seleccion.emit({pendiente:this.modo()!=='ninguno'});
   }

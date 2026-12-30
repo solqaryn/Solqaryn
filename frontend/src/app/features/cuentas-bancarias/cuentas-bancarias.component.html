@@ -9,7 +9,10 @@
 
   <div class="header-section">
     <div><h1>Cuentas bancarias</h1><p class="page-subtitle">Administra las cuentas bancarias y consulta su conciliación.</p></div>
-    @if (puedeCrear() && !cuentaEnEdicion()) {
+    @if (puedeCrear() && !mostrarFormulario() && !transferAbierta()) {
+      <button mat-icon-button color="primary" type="button" (click)="abrirTransfer()" [disabled]="ocupado()" aria-label="Registrar transferencia interna" title="Registrar transferencia interna" matTooltip="Registrar transferencia interna"><mat-icon aria-hidden="true">swap_horiz</mat-icon></button>
+    }
+    @if (puedeCrear() && !cuentaEnEdicion() && !transferAbierta()) {
       <button mat-icon-button color="primary" type="button" [disabled]="ocupado()" (click)="alternarFormulario()" [attr.aria-expanded]="mostrarFormulario()" aria-controls="formulario-cuenta" [attr.aria-label]="mostrarFormulario() ? 'Cancelar' : 'Nueva Cuenta'" [title]="mostrarFormulario() ? 'Cancelar' : 'Nueva Cuenta'" [matTooltip]="mostrarFormulario() ? 'Cancelar' : 'Nueva Cuenta'"><mat-icon aria-hidden="true">{{ mostrarFormulario() ? 'close' : 'add' }}</mat-icon></button>
     }
     @if (cuentaEnEdicion()) {
@@ -48,14 +51,23 @@
           </mat-form-field>
           <mat-form-field>
             <mat-label>Moneda</mat-label>
-            <input matInput formControlName="moneda" aria-label="Moneda" readonly />
+            @if (cuentaEnEdicion() || unidadBase()?.legado || monedasOperativas().length === 0) {
+              <input matInput formControlName="moneda" aria-label="Moneda" readonly />
+            } @else {
+              <mat-select formControlName="moneda" aria-label="Moneda" (selectionChange)="seleccionarMonedaOperativa($event.value)">
+                @for (unidad of monedasOperativas(); track unidad.especificacionId) {
+                  <mat-option [value]="unidad.codigo">{{unidad.codigo}} · {{unidad.nombre}}{{unidad.esBase ? ' (base)' : ''}}</mat-option>
+                }
+              </mat-select>
+            }
             @if (formulario.controls.moneda.hasError('required')) {
               <mat-error>Requerido</mat-error>
             }
           </mat-form-field>
           <mat-form-field>
             <mat-label>Saldo Inicial</mat-label>
-            <input matInput type="number" formControlName="saldoInicial" aria-label="Saldo Inicial" [readonly]="!!cuentaEnEdicion()" />
+            <input matInput type="number" formControlName="saldoInicial" aria-label="Saldo Inicial" [readonly]="!!cuentaEnEdicion() || esSecundaria()" />
+            @if (esSecundaria()) { <mat-hint>La cuenta secundaria abre en cero. Registra el abono mediante una liquidación acreditada.</mat-hint> }
             @if (formulario.controls.saldoInicial.hasError('required')) {
               <mat-error>Requerido</mat-error>
             }
@@ -69,6 +81,33 @@
     </div>
   }
 
+  @if(transferAbierta()){
+    <section class="form-section" aria-labelledby="transferencia-titulo">
+      <div class="header-section"><div><h2 id="transferencia-titulo">Transferencia interna</h2><p>Registro entre cuentas propias; no ejecuta una transferencia bancaria externa.</p></div>
+      <button mat-icon-button type="button" (click)="cerrarTransfer()" [disabled]="ocupado()" aria-label="Cerrar transferencia" title="Cerrar" matTooltip="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button></div>
+      @if(transferPendiente()){<p role="status">Transferencia pendiente de confirmación: conserva cuentas, monto, referencia y cotización originales.</p>}
+      <div class="form-grid">
+        <mat-form-field><mat-label>Cuenta origen</mat-label><mat-select [(ngModel)]="transfer.origen" (selectionChange)="cambiarTransfer()" [disabled]="ocupado()">
+          @for(c of transferCuentas();track c.id){<mat-option [value]="c.id">{{c.nombre}} · {{c.moneda}}</mat-option>}
+        </mat-select></mat-form-field>
+        <mat-form-field><mat-label>Cuenta destino</mat-label><mat-select [(ngModel)]="transfer.destino" (selectionChange)="cambiarTransfer()" [disabled]="ocupado()">
+          @for(c of transferCuentas();track c.id){<mat-option [value]="c.id" [disabled]="c.id===transfer.origen">{{c.nombre}} · {{c.moneda}}</mat-option>}
+        </mat-select></mat-form-field>
+        <mat-form-field><mat-label>Importe origen ({{origenTransfer()?.moneda||'moneda'}})</mat-label><input matInput type="number" min="0.01" step="0.01" [(ngModel)]="transfer.monto" (ngModelChange)="cambiarTransfer()" [disabled]="ocupado()"></mat-form-field>
+        <mat-form-field><mat-label>Referencia</mat-label><input matInput maxlength="120" [(ngModel)]="transfer.referencia" (ngModelChange)="cambiarTransfer()" [disabled]="ocupado()"></mat-form-field>
+      </div>
+      @if(requiereTransferFx()){
+        @if(!transferPendiente()){
+          <button mat-icon-button type="button" (click)="cotizarTransfer()" [disabled]="ocupado() || !transferValida()" aria-label="Cotizar transferencia" matTooltip="Cotizar transferencia"><mat-icon>currency_exchange</mat-icon></button>
+          @if(vistaTransferVigente()){<p role="status">Destino: <strong>{{transferCotizacion()?.importeDestino}} {{destinoTransfer()?.moneda}}</strong>. Base contable: {{transferCotizacion()?.importeBase}} {{transferBase()}}. Tasa {{transferCotizacion()?.tasa}}, revisión {{transferCotizacion()?.revision}}.</p>}
+          @else{<p role="status">Cotiza antes de confirmar la transferencia.</p>}
+        }@else{<p role="status">Importe destino original: {{transferPendiente()?.conversion?.importeDestinoEsperado}} {{destinoTransfer()?.moneda}}.</p>}
+      }
+      @if(transferError()){<p role="alert">{{transferError()}}</p>}
+      @if(transferExito()){<p role="status">Transferencia interna confirmada.</p>}
+      <button mat-icon-button color="primary" type="button" [disabled]="ocupado() || !puedeConfirmarTransfer()" (click)="confirmarTransfer()" aria-label="Registrar transferencia" matTooltip="Registrar transferencia"><mat-icon>check</mat-icon></button>
+    </section>
+  }
   <div class="card app-list-surface">
   <div class="filters-section app-table-filters" role="search" aria-label="Filtros de búsqueda">
     <mat-form-field>

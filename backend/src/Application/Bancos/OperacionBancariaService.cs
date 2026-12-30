@@ -76,6 +76,7 @@ public class OperacionBancariaService : IOperacionBancariaService
     {
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
+            await _movimientoRepo.BloquearIdentidadBancariaAsync(usuarioId,AccionPermiso.Crear);
             var key = BancosIdempotencyKey.Create(dto.IdempotencyKey);
             if (await IsReplayOrThrowConflictAsync(key.Value, usuarioId,
                 new ExpectedMovimiento(
@@ -90,9 +91,11 @@ public class OperacionBancariaService : IOperacionBancariaService
             if (origen is null) throw new ArgumentException("Cuenta no encontrada.", nameof(dto.CuentaId));
 
             BancosOperationPolicy.ValidarOperacionBancaria(origen, null, TipoOperacionBancaria.Deposito, dto.Monto);
+            var fecha=await _movimientoRepo.ValidarOperacionBaseAsync(usuarioId,dto.CuentaId,null,dto.Monto,false);
 
             var mov = new MovimientoFinanciero
             {
+                Fecha=fecha,
                 Tipo = TipoMovimientoFinanciero.Ingreso,
                 Categoria = CategoriaMovimientoFinanciero.Otro,
                 Concepto = $"Depósito Bancario - {dto.Referencia}",
@@ -115,6 +118,7 @@ public class OperacionBancariaService : IOperacionBancariaService
     {
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
+            await _movimientoRepo.BloquearIdentidadBancariaAsync(usuarioId,AccionPermiso.Crear);
             var key = BancosIdempotencyKey.Create(dto.IdempotencyKey);
             if (await IsReplayOrThrowConflictAsync(key.Value, usuarioId,
                 new ExpectedMovimiento(
@@ -129,9 +133,11 @@ public class OperacionBancariaService : IOperacionBancariaService
             if (origen is null) throw new ArgumentException("Cuenta no encontrada.", nameof(dto.CuentaId));
 
             BancosOperationPolicy.ValidarOperacionBancaria(origen, null, TipoOperacionBancaria.Retiro, dto.Monto);
+            var fecha=await _movimientoRepo.ValidarOperacionBaseAsync(usuarioId,dto.CuentaId,null,dto.Monto,true);
 
             var mov = new MovimientoFinanciero
             {
+                Fecha=fecha,
                 Tipo = TipoMovimientoFinanciero.Egreso,
                 Categoria = CategoriaMovimientoFinanciero.Otro,
                 Concepto = $"Retiro Bancario - {dto.Referencia}",
@@ -152,8 +158,20 @@ public class OperacionBancariaService : IOperacionBancariaService
 
     public async Task RegistrarTransferenciaAsync(TransferenciaBancariaDto dto, int usuarioId)
     {
+        if(dto.Conversion is not null)
+        {
+            if(_auditoria is null)throw new InvalidOperationException("La liquidación requiere auditoría estricta.");
+            await _unitOfWork.ExecuteSerializableAsync(async ()=>
+            {
+                var resultado=await _movimientoRepo.RegistrarTransferenciaFxAsync(dto,usuarioId);
+                if(resultado.Creado)await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Finanzas,AccionPermiso.Crear,
+                    "Transferencia interna multimoneda confirmada.",resultado.Id,entidad:"LiquidacionMonetariaRegistro");
+            });
+            return;
+        }
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
+            await _movimientoRepo.BloquearIdentidadBancariaAsync(usuarioId,AccionPermiso.Crear);
             var key = BancosIdempotencyKey.Create(dto.IdempotencyKey);
             var origen = await _cuentaRepo.GetByIdAsync(dto.CuentaId);
             if (origen is null) throw new ArgumentException("Cuenta origen no encontrada.", nameof(dto.CuentaId));
@@ -179,9 +197,11 @@ public class OperacionBancariaService : IOperacionBancariaService
                 return;
 
             BancosOperationPolicy.ValidarOperacionBancaria(origen, destino, TipoOperacionBancaria.Transferencia, dto.Monto);
+            var fecha=await _movimientoRepo.ValidarOperacionBaseAsync(usuarioId,dto.CuentaId,dto.CuentaDestinoId,dto.Monto,true);
 
             var movEgreso = new MovimientoFinanciero
             {
+                Fecha=fecha,
                 Tipo = TipoMovimientoFinanciero.Egreso,
                 Categoria = CategoriaMovimientoFinanciero.Otro,
                 Concepto = $"Transferencia a cuenta {destino.NumeroCuenta} - {dto.Referencia}",
@@ -196,6 +216,7 @@ public class OperacionBancariaService : IOperacionBancariaService
 
             var movIngreso = new MovimientoFinanciero
             {
+                Fecha=fecha,
                 Tipo = TipoMovimientoFinanciero.Ingreso,
                 Categoria = CategoriaMovimientoFinanciero.Otro,
                 Concepto = $"Transferencia de cuenta {origen.NumeroCuenta} - {dto.Referencia}",
@@ -216,10 +237,17 @@ public class OperacionBancariaService : IOperacionBancariaService
         });
     }
 
+    public Task<VistaTransferenciaFxDto> CotizarDocumentoFxAsync(CotizarDocumentoFxDto dto,int usuarioId)
+        => _movimientoRepo.CotizarDocumentoFxAsync(dto,usuarioId);
+
+    public Task<VistaTransferenciaFxDto> CotizarTransferenciaFxAsync(CotizarTransferenciaFxDto dto,int usuarioId)
+        => _movimientoRepo.CotizarTransferenciaFxAsync(dto,usuarioId);
+
     public async Task RegistrarComisionAsync(ComisionBancariaDto dto, int usuarioId)
     {
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
+            await _movimientoRepo.BloquearIdentidadBancariaAsync(usuarioId,AccionPermiso.Crear);
             var key = BancosIdempotencyKey.Create(dto.IdempotencyKey);
             if (await IsReplayOrThrowConflictAsync(key.Value, usuarioId,
                 new ExpectedMovimiento(
@@ -234,9 +262,11 @@ public class OperacionBancariaService : IOperacionBancariaService
             if (origen is null) throw new ArgumentException("Cuenta no encontrada.", nameof(dto.CuentaId));
 
             BancosOperationPolicy.ValidarOperacionBancaria(origen, null, TipoOperacionBancaria.Comision, dto.Monto);
+            var fecha=await _movimientoRepo.ValidarOperacionBaseAsync(usuarioId,dto.CuentaId,null,dto.Monto,true);
 
             var mov = new MovimientoFinanciero
             {
+                Fecha=fecha,
                 Tipo = TipoMovimientoFinanciero.Egreso,
                 Categoria = CategoriaMovimientoFinanciero.GastoOperativo,
                 Concepto = $"Comisión Bancaria - {dto.Referencia}",
@@ -259,6 +289,7 @@ public class OperacionBancariaService : IOperacionBancariaService
     {
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
+            await _movimientoRepo.BloquearIdentidadBancariaAsync(usuarioId,AccionPermiso.Crear);
             var key = BancosIdempotencyKey.Create(dto.IdempotencyKey);
             if (await IsReplayOrThrowConflictAsync(key.Value, usuarioId,
                 new ExpectedMovimiento(
@@ -273,9 +304,11 @@ public class OperacionBancariaService : IOperacionBancariaService
             if (origen is null) throw new ArgumentException("Cuenta no encontrada.", nameof(dto.CuentaId));
 
             BancosOperationPolicy.ValidarOperacionBancaria(origen, null, TipoOperacionBancaria.Interes, dto.Monto);
+            var fecha=await _movimientoRepo.ValidarOperacionBaseAsync(usuarioId,dto.CuentaId,null,dto.Monto,false);
 
             var mov = new MovimientoFinanciero
             {
+                Fecha=fecha,
                 Tipo = TipoMovimientoFinanciero.Ingreso,
                 Categoria = CategoriaMovimientoFinanciero.Otro,
                 Concepto = $"Interés Bancario - {dto.Referencia}",
@@ -298,6 +331,7 @@ public class OperacionBancariaService : IOperacionBancariaService
     {
         await _unitOfWork.ExecuteInTransactionAsync(async () =>
         {
+            await _movimientoRepo.BloquearIdentidadBancariaAsync(usuarioId,AccionPermiso.Crear);
             var key = BancosIdempotencyKey.Create(dto.IdempotencyKey);
             if (await IsReplayOrThrowConflictAsync(key.Value, usuarioId,
                 new ExpectedMovimiento(
@@ -312,9 +346,11 @@ public class OperacionBancariaService : IOperacionBancariaService
             if (origen is null) throw new ArgumentException("Cuenta no encontrada.", nameof(dto.CuentaId));
 
             BancosOperationPolicy.ValidarOperacionBancaria(origen, null, TipoOperacionBancaria.ConciliacionAjuste, dto.Monto);
+            var fecha=await _movimientoRepo.ValidarOperacionBaseAsync(usuarioId,dto.CuentaId,null,dto.Monto,false);
 
             var mov = new MovimientoFinanciero
             {
+                Fecha=fecha,
                 Tipo = TipoMovimientoFinanciero.Ajuste,
                 Categoria = CategoriaMovimientoFinanciero.Ajuste,
                 Concepto = $"Ajuste por Conciliación Bancaria - {dto.Referencia}",
@@ -359,6 +395,7 @@ public class OperacionBancariaService : IOperacionBancariaService
 
         var equivalent = existing.Count == expected.Length && expected.All(e =>
             existing.Any(m =>
+                m.LiquidacionMonetariaId is null && m.MontoCuenta is null &&
                 m.Tipo == e.Tipo &&
                 m.Categoria == e.Categoria &&
                 m.ReferenciaId == e.CuentaId &&

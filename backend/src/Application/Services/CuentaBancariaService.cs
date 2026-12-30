@@ -11,11 +11,13 @@ public sealed class CuentaBancariaService : ICuentaBancariaService
     private readonly ICuentaBancariaRepository _repository;
     private readonly IAuditoriaService _auditoria;
     private readonly IMonedaOperacionService? _monedaOperacion;
+    private readonly IMonedaCuentaBancariaService? _monedaCuenta;
+    private readonly IUnitOfWork? _unitOfWork;
 
-    public CuentaBancariaService(ICuentaBancariaRepository repository, IAuditoriaService auditoria,IMonedaOperacionService? monedaOperacion=null)
+    public CuentaBancariaService(ICuentaBancariaRepository repository, IAuditoriaService auditoria,IMonedaOperacionService? monedaOperacion=null, IMonedaCuentaBancariaService? monedaCuenta=null, IUnitOfWork? unitOfWork=null)
     {
         _repository = repository;
-        _auditoria = auditoria;_monedaOperacion=monedaOperacion;
+        _auditoria = auditoria;_monedaOperacion=monedaOperacion;_monedaCuenta=monedaCuenta;_unitOfWork=unitOfWork;
     }
 
     public async Task<CuentaBancariaDto?> GetByIdAsync(int id)
@@ -42,29 +44,41 @@ public sealed class CuentaBancariaService : ICuentaBancariaService
     public async Task<CuentaBancariaDto> AddAsync(CreateCuentaBancariaDto dto)
     {
         var baseMonetaria=_monedaOperacion is null?null:await _monedaOperacion.ResolverOperacionAsync();
-        if(baseMonetaria is not null&&!string.Equals(dto.Moneda,baseMonetaria.Codigo,StringComparison.Ordinal))
-            throw new Solqaryn.Application.Exceptions.BusinessRuleException("La cuenta debe usar la moneda base vigente de su empresa.");
-        if(baseMonetaria is not null)PrecisionMonetaria.ExigirImporte(dto.SaldoInicial,baseMonetaria.Decimales);
-        var cuenta = new CuentaBancaria(
-            dto.BancoId,
-            dto.Nombre,
-            dto.NumeroCuenta,
-            dto.Moneda,
-            dto.SaldoInicial);
+        var secundaria=baseMonetaria is not null&&!string.Equals(dto.Moneda,baseMonetaria.Codigo,StringComparison.Ordinal);
+        if(secundaria && (baseMonetaria!.Legado || _monedaCuenta is null || _unitOfWork is null ||
+            dto.MonedaEspecificacionId is not >0 || dto.MonedaRevision is not >0))
+            throw new Solqaryn.Application.Exceptions.BusinessRuleException("Seleccione de forma explícita una moneda operativa vigente para la cuenta.");
+        if(!secundaria && (dto.MonedaEspecificacionId.HasValue || dto.MonedaRevision.HasValue))
+            throw new Solqaryn.Application.Exceptions.BusinessRuleException("La cuenta de moneda base usa su referencia vigente, sin selección secundaria.");
+        if(!secundaria && baseMonetaria is not null)PrecisionMonetaria.ExigirImporte(dto.SaldoInicial,baseMonetaria.Decimales);
+        CuentaBancaria? resultado=null;
+        async Task PersistirAsync()
+        {
+            // Cada intento transaccional construye la entidad nuevamente.
+            var cuenta=new CuentaBancaria(dto.BancoId,dto.Nombre,dto.NumeroCuenta,dto.Moneda,dto.SaldoInicial);
+            if(secundaria)
+                await _monedaCuenta!.VincularSecundariaAsync(cuenta,dto.MonedaEspecificacionId!.Value,dto.MonedaRevision!.Value);
+            else if(baseMonetaria is {Legado:false})
+                cuenta.VincularMoneda(baseMonetaria.MonedaId!.Value,baseMonetaria.EspecificacionId!.Value);
+            await _repository.AddAsync(cuenta);
+            var guardado=await _repository.SaveChangesAsync();
+            var valores=new { cuenta.BancoId, cuenta.Nombre, cuenta.Moneda, cuenta.MonedaCatalogoId,
+                cuenta.MonedaEspecificacionId, cuenta.MonedaBaseAltaEspecificacionId, cuenta.SaldoInicial, cuenta.Estado };
+            if(secundaria)
+            {
+                if(guardado<=0||cuenta.Id<=0)throw new Solqaryn.Application.Exceptions.ConflictException("La cuenta secundaria no quedó registrada.");
+                await _auditoria.RegistrarEstrictoAsync(ModuloSistema.Finanzas,AccionPermiso.Crear,
+                    "Cuenta bancaria secundaria registrada con moneda acreditada.",cuenta.Id,entidad:"CuentaBancaria",valoresNuevos:valores);
+            }
+            else
+                await _auditoria.RegistrarAsync(ModuloSistema.Finanzas,AccionPermiso.Crear,
+                    $"Creó la cuenta bancaria '{cuenta.Nombre}'.",cuenta.Id,entidad:"CuentaBancaria",valoresNuevos:valores);
+            resultado=cuenta;
+        }
+        if(secundaria)await _unitOfWork!.ExecuteSerializableAsync(PersistirAsync);
+        else await PersistirAsync();
 
-        if(baseMonetaria is {Legado:false})cuenta.VincularMoneda(baseMonetaria.MonedaId!.Value,baseMonetaria.EspecificacionId!.Value);
-        await _repository.AddAsync(cuenta);
-        await _repository.SaveChangesAsync();
-
-        await _auditoria.RegistrarAsync(
-            ModuloSistema.Finanzas,
-            AccionPermiso.Crear,
-            $"Creó la cuenta bancaria '{cuenta.Nombre}'.",
-            cuenta.Id,
-            entidad: "CuentaBancaria",
-            valoresNuevos: new { cuenta.BancoId, cuenta.Nombre, cuenta.Moneda, cuenta.SaldoInicial, cuenta.Estado });
-
-        return MapToDto(cuenta);
+        return MapToDto(resultado??throw new Solqaryn.Application.Exceptions.ConflictException("No se confirmó la cuenta."));
     }
 
     public async Task ActivarAsync(int id)
@@ -129,6 +143,7 @@ public sealed class CuentaBancariaService : ICuentaBancariaService
         NumeroCuenta = cuenta.NumeroCuenta,
         Moneda = cuenta.Moneda,
         SaldoInicial = cuenta.SaldoInicial,
+        MonedaEspecificacionId = cuenta.MonedaEspecificacionId,
         Estado = cuenta.Estado
     };
 }

@@ -5,6 +5,7 @@ import { of, throwError } from 'rxjs';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { Factura, FacturaPago } from '../../core/models/factura.model';
+import { CuentaBancariaService } from '../../core/services/cuenta-bancaria.service';
 import { FacturaService } from '../../services/factura.service';
 import { MetodoPagoService } from '../../services/metodo-pago.service';
 import { PagoOnlineService } from '../../services/pago-online.service';
@@ -14,6 +15,7 @@ import { FacturaPagosComponent } from './factura-pagos.component';
 describe('QA — pagos de factura: autorización, moneda y rechazo', () => {
   const pago = { id: 3, anulado: false } as FacturaPago;
   const factura = { id: 1, estado: 'Emitida', numeroFactura: 'QA-1', moneda: 'USD', saldoPendiente: 100, cobroIdempotente: true, pagos: [pago] } as Factura;
+  const cuentaFx={cotizarDocumentoFx:vi.fn()};
   const service = { registrarPago: vi.fn(), recuperarPago: vi.fn(), anularPago: vi.fn() };
   const online = { iniciar: vi.fn(), listar: vi.fn() };
   const catalogos = { getActivos: vi.fn(), getBancosActivos: vi.fn() };
@@ -26,11 +28,12 @@ describe('QA — pagos de factura: autorización, moneda y rechazo', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     sessionStorage.removeItem('solqaryn.cobro-pendiente.v1:1:1');
+    sessionStorage.removeItem('solqaryn.cobro-pendiente.v1:1:1:fx');
     permisos.puede.mockReturnValue(true);
     tenant.empresaIdVerificada.mockReturnValue(1);
     tenant.contextoVerificado.mockReturnValue(contexto);
     alerts.confirmar.mockResolvedValue(true);
-    TestBed.configureTestingModule({ providers: [{ provide: PermisosRuntimeService, useValue: permisos }] });
+    TestBed.configureTestingModule({ providers: [{ provide: PermisosRuntimeService, useValue: permisos },{provide:CuentaBancariaService,useValue:cuentaFx}] });
     component = TestBed.runInInjectionContext(() => new FacturaPagosComponent(
       {} as ActivatedRoute, service as unknown as FacturaService, catalogos as unknown as MetodoPagoService,
       online as unknown as PagoOnlineService, tenant as unknown as TenantContextService, snack as unknown as MatSnackBar,
@@ -41,6 +44,33 @@ describe('QA — pagos de factura: autorización, moneda y rechazo', () => {
     component.cargandoCatalogos.set(false);
     component.metodosPago.set([{ id: 1, codigo: 'EFECTIVO', nombre: 'Efectivo', tipo: 'Efectivo', activo: true, orden: 1, requiereBanco: false, requiereReferencia: false, permiteCambio: true }]);
     component.pago = { monto: 50, metodoPago: 'EFECTIVO' };
+  });
+  it('FX: bloquea cobro cruzado sin cotización exacta y no permite recotizar un importe distinto silenciosamente',async()=>{
+    component.metodosPago.set([{ ...component.metodosPago()[0],codigo:'BANCO',tipo:'Transferencia',requiereBanco:true }]);
+    component.bancos.set([{id:7,codigo:'QA',nombre:'Banco QA'}] as any);
+    component.pago={monto:50,metodoPago:'BANCO',bancoId:7};
+    component.seleccionarDestinoTesoreria({cuenta:12,monedaCuenta:'HNL'});
+    expect(component.puedeRegistrar()).toBe(false);
+    await component.registrarPago();expect(service.registrarPago).not.toHaveBeenCalled();
+    cuentaFx.cotizarDocumentoFx.mockReturnValue(of({tasaId:4,revision:2,origenEspecificacionId:1,codigoOrigen:'USD',destinoEspecificacionId:2,codigoDestino:'HNL',importeOrigen:'50',importeDestino:'1250',importeBase:'50',tasa:'25',fuenteId:1,venceUtc:new Date(Date.now()+60000).toISOString()}));
+    component.cotizarFx();expect(cuentaFx.cotizarDocumentoFx).toHaveBeenCalledWith(12,'50');
+    expect(component.puedeRegistrar()).toBe(true);
+    component.pago.monto=51;component.montoFxCambio();
+    expect(component.puedeRegistrar()).toBe(false);
+    await component.registrarPago();expect(service.registrarPago).not.toHaveBeenCalled();
+  });
+  it('FX: recuperación sólo confirma el ID individual del pago y no otro recibo idéntico',()=>{
+    const clave='c1d2e3f4-1234-4234-8234-123456789012',slot='solqaryn.cobro-pendiente.v1:1:1';
+    const conversion={tasaId:4,revision:2,importeDestinoEsperado:'1250'};
+    const fx={clave,actor:1,huella:'a'.repeat(64),conversion};
+    sessionStorage.setItem(slot,clave);sessionStorage.setItem(slot+':fx',JSON.stringify(fx));
+    component.solicitudFxPendiente.set(fx);component.pagoPendiente.set(true);
+    const recibo={pagoId:3,tasaId:4,revision:2,fuenteId:2,codigoOrigen:'USD',codigoDestino:'HNL',importeBase:'50',importeNativo:'1250',tasa:'25',fechaOperacionUtc:'2026-12-29T00:00:00Z'};
+    const resultado={...factura,pagoConfirmadoId:7,pagos:[{...pago,liquidacionFx:recibo}]};
+    (component as any).confirmarCobro(resultado,slot,clave);
+    expect(component.pagoPendiente()).toBe(true);expect(sessionStorage.getItem(slot)).toBe(clave);
+    (component as any).confirmarCobro({...resultado,pagoConfirmadoId:3},slot,clave);
+    expect(component.pagoPendiente()).toBe(false);expect(sessionStorage.getItem(slot)).toBeNull();expect(sessionStorage.getItem(slot+':fx')).toBeNull();
   });
   it('no selecciona automáticamente aunque el catálogo tenga métodos activos', async () => {
     const efectivo = component.metodosPago()[0];

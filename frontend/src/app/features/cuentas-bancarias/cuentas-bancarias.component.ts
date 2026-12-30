@@ -28,9 +28,10 @@ import {
   CuentaBancaria,
   CuentaBancariaQueryFilter,
   EstadoCuentaBancaria,
-  UpdateCuentaBancariaDto
+  UpdateCuentaBancariaDto, UnidadCuentaOperativa
 } from '../../core/models/cuenta-bancaria';
 import { ListNavigationStateService } from '../../core/navigation/list-navigation-state.service';
+import { ConfirmacionFxTesoreria, VistaLiquidacionFx, importeFxExacto, validarVistaFx, confirmarVistaFx } from '../../core/models/liquidacion-fx';
 import { CuentaBancariaService } from '../../core/services/cuenta-bancaria.service';
 
 interface CuentasBancariasNavigationState {
@@ -49,6 +50,7 @@ interface ImportacionMovimientoDto {
 interface ImportacionEstadoCuentaDto {
   cuentaBancariaId: number;
   idempotencyKey: string;
+  monedaExtracto: string;
   movimientos: ImportacionMovimientoDto[];
 }
 
@@ -134,7 +136,107 @@ export class CuentasBancariasComponent implements OnInit {
   readonly reconMatchRows = signal<MatchDto[]>([]);
 
   private readonly confirmandoOperacion = signal(false);
-  readonly ocupado = () => this.submitting() || this.reconSubmitting() || this.reconLoading() || this.confirmandoOperacion();
+  readonly ocupado = () => this.submitting() || this.reconSubmitting() || this.reconLoading() || this.confirmandoOperacion() || this.transferCargando() || this.cotizandoTransfer();
+  readonly transferAbierta=signal(false);
+  readonly transferCargando=signal(false);
+  readonly cotizandoTransfer=signal(false);
+  readonly transferError=signal('');
+  readonly transferExito=signal(false);
+  readonly transferCuentas=signal<CuentaBancaria[]>([]);
+  readonly transferBase=signal<string|null>(null);
+  readonly transferCotizacion=signal<VistaLiquidacionFx|null>(null);
+  readonly transferPendiente=signal<{clave:string;huella:string;conversion?:ConfirmacionFxTesoreria}|null>(null);
+  transfer={origen:0,destino:0,monto:0,referencia:''};
+  private transferSec=0;
+  private claveTransfer():string {
+    const ctx=this.contextoInicial;
+    if(!ctx||!this.contextoVigente())throw new Error('No hay ámbito autorizado.');
+    return 'solqaryn.transferencia.v1:'+ctx.empresaId+':'+ctx.usuarioId;
+  }
+  private leerTransferPendiente():{clave:string;huella:string;conversion?:ConfirmacionFxTesoreria}|null {
+    const raw=sessionStorage.getItem(this.claveTransfer());
+    if(!raw)return null;
+    const v=JSON.parse(raw);
+    if(!v||typeof v.clave!=='string'||!/^[0-9a-f-]{36}$/i.test(v.clave)||typeof v.huella!=='string'||!/^[0-9a-f]{64}$/.test(v.huella)||
+      (v.conversion&&(!Number.isSafeInteger(v.conversion.tasaId)||v.conversion.tasaId<=0||!Number.isSafeInteger(v.conversion.revision)||v.conversion.revision<=0||typeof v.conversion.importeDestinoEsperado!=='string')))
+      throw new Error('Identidad de transferencia no acreditada.');
+    return v;
+  }
+  cambiarTransfer():void{
+    this.transferSec++;this.cotizandoTransfer.set(false);this.transferCotizacion.set(null);this.transferError.set('');this.transferExito.set(false);
+  }
+  origenTransfer(){return this.transferCuentas().find(c=>c.id===this.transfer.origen);}
+  destinoTransfer(){return this.transferCuentas().find(c=>c.id===this.transfer.destino);}
+  requiereTransferFx():boolean{return !!this.origenTransfer()&&!!this.destinoTransfer()&&this.origenTransfer()!.moneda!==this.destinoTransfer()!.moneda;}
+  transferValida():boolean {
+    const o=this.origenTransfer(),d=this.destinoTransfer(),base=this.transferBase();
+    return this.puedeCrear()&&!!o&&!!d&&o.id!==d.id&&!!base&&(o.moneda===base||d.moneda===base)&&
+      !!importeFxExacto(this.transfer.monto)&&this.transfer.referencia.trim().length<=120&&
+      (!this.requiereTransferFx()||(Number.isSafeInteger(o.monedaEspecificacionId)&&!!o.monedaEspecificacionId&&Number.isSafeInteger(d.monedaEspecificacionId)&&!!d.monedaEspecificacionId));
+  }
+  vistaTransferVigente():boolean {
+    const o=this.origenTransfer(),d=this.destinoTransfer(),m=importeFxExacto(this.transfer.monto);
+    return !!o&&!!d&&!!m&&validarVistaFx(this.transferCotizacion(),o.moneda,d.moneda,m);
+  }
+  puedeConfirmarTransfer():boolean {
+    const pendiente=this.transferPendiente();
+    return this.transferValida()&&(!this.requiereTransferFx()||this.vistaTransferVigente()||!!pendiente?.conversion)&&(!pendiente||!!pendiente.conversion===this.requiereTransferFx());
+  }
+  async abrirTransfer():Promise<void>{
+    if(!this.puedeCrear()||this.ocupado()||this.transferAbierta()||this.mostrarFormulario())return;
+    this.cambiarTransfer();this.transferCargando.set(true);
+    try{
+      const pendiente=this.leerTransferPendiente();
+      const [cuentas,base]=await Promise.all([
+        firstValueFrom(this.cuentaService.getActivas().pipe(takeUntilDestroyed(this.destroyRef))),
+        firstValueFrom(this.cuentaService.getMonedaBase().pipe(takeUntilDestroyed(this.destroyRef)))]);
+      if(!this.puedeCrear()||!this.contextoVigente())return;
+      if(!Array.isArray(cuentas)||cuentas.some(x=>!x||!Number.isSafeInteger(x.id)||x.id<=0||x.estado!==EstadoCuentaBancaria.Activa||typeof x.nombre!=='string'||!/^[A-Z]{3}$/.test(x.moneda))||
+        new Set(cuentas.map(x=>x.id)).size!==cuentas.length||!/^[A-Z]{3}$/.test(base.codigo))throw new Error('Cuentas monetarias no acreditadas.');
+      this.transferCuentas.set(cuentas);this.transferBase.set(base.codigo);this.transferPendiente.set(pendiente);this.transfer={origen:0,destino:0,monto:0,referencia:''};this.transferAbierta.set(true);
+    }catch{if(this.contextoVigente())this.errorMessage.set('No fue posible abrir la transferencia con cuentas e identidad acreditadas.');}
+    finally{this.transferCargando.set(false);}
+  }
+  cerrarTransfer():void{
+    if(this.ocupado())return;
+    this.cambiarTransfer();this.transferAbierta.set(false);this.transferCuentas.set([]);this.transferBase.set(null);
+  }
+  cotizarTransfer():void{
+    if(!this.transferValida()||!this.requiereTransferFx()||this.ocupado()||this.transferPendiente())return;
+    const o=this.origenTransfer()!,d=this.destinoTransfer()!,monto=importeFxExacto(this.transfer.monto)!;
+    this.cambiarTransfer();const seq=this.transferSec;this.cotizandoTransfer.set(true);
+    const actual=()=>seq===this.transferSec&&this.puedeCrear()&&this.transferAbierta()&&this.origenTransfer()===o&&this.destinoTransfer()===d&&importeFxExacto(this.transfer.monto)===monto;
+    this.cuentaService.cotizarTransferenciaFx(o.id,d.id,monto).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next:v=>{if(actual()){this.cotizandoTransfer.set(false);if(validarVistaFx(v,o.moneda,d.moneda,monto))this.transferCotizacion.set(v);else this.transferError.set('Cotización no acreditada.');}},
+      error:e=>{if(actual()){this.cotizandoTransfer.set(false);this.transferError.set(this.extractErrorMessage(e,'No se pudo cotizar.'));}}
+    });
+  }
+  async confirmarTransfer():Promise<void>{
+    if(this.ocupado()||!this.puedeConfirmarTransfer()||!this.transferAbierta())return;
+    const o=this.origenTransfer()!,d=this.destinoTransfer()!,prev=this.transferPendiente();
+    const conversion=prev?.conversion??(this.requiereTransferFx()?confirmarVistaFx(this.transferCotizacion()!):undefined);
+    const datos={cuentaId:o.id,cuentaDestinoId:d.id,monto:this.transfer.monto,referencia:this.transfer.referencia.trim(),conversion};
+    const original=JSON.stringify(this.transfer);
+    const vigente=()=>this.transferAbierta()&&this.puedeConfirmarTransfer()&&this.puedeCrear()&&this.transferPendiente()===prev&&JSON.stringify(this.transfer)===original;
+    const aceptada=await this.confirmarOperacion('Confirmar transferencia interna',
+      datos.monto+' '+o.moneda+' → '+(conversion?conversion.importeDestinoEsperado:datos.monto)+' '+d.moneda+'. No envía dinero a un banco.', 'Registrar transferencia', vigente);
+    if(!aceptada||!vigente()||this.ocupado())return;
+    this.submitting.set(true);
+    try{
+      const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(datos)));
+      const huella=Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('');
+      if(!vigente())return;
+      const actual=this.leerTransferPendiente();
+      if(JSON.stringify(actual)!==JSON.stringify(prev)||actual&&actual.huella!==huella)throw new Error('Conserva el mismo importe, cuentas, referencia y cotización de la transferencia pendiente.');
+      const pendiente=actual??{clave:crypto.randomUUID(),huella,...(conversion?{conversion}:{})};
+      sessionStorage.setItem(this.claveTransfer(),JSON.stringify(pendiente));this.transferPendiente.set(pendiente);
+      await firstValueFrom(this.cuentaService.registrarTransferencia({...datos,idempotencyKey:pendiente.clave}).pipe(takeUntilDestroyed(this.destroyRef)));
+      if(!this.contextoVigente())return;
+      if(this.leerTransferPendiente()?.clave!==pendiente.clave)throw new Error('La identidad de la solicitud cambió.');
+      sessionStorage.removeItem(this.claveTransfer());this.transferPendiente.set(null);this.transfer={origen:0,destino:0,monto:0,referencia:''};this.cambiarTransfer();this.transferExito.set(true);
+    }catch(e){if(this.contextoVigente())this.transferError.set(this.extractErrorMessage(e as HttpErrorResponse,'No se pudo confirmar. Reintenta únicamente los datos originales.'));}
+    finally{this.submitting.set(false);}
+  }
 
   private async confirmarOperacion(titulo: string, mensaje: string, confirmarTexto: string, vigente: () => boolean): Promise<boolean> {
     if (this.ocupado() || !this.contextoVigente() || !vigente()) return false;
@@ -181,7 +283,9 @@ export class CuentasBancariasComponent implements OnInit {
       this.mutacion?.unsubscribe();
       this.conciliacion?.unsubscribe();
       this.datosCuentas.set([]);
+      this.transferAbierta.set(false);this.transferCuentas.set([]);this.transferBase.set(null);this.transferPendiente.set(null);this.cambiarTransfer();
       this.unidadBase.set(null);
+      this.monedasOperativas.set([]);
       this.total.set(0);
       this.loading.set(false);
       this.mostrarFormulario.set(false);
@@ -349,10 +453,14 @@ export class CuentasBancariasComponent implements OnInit {
     }
 
     const unidad=this.unidadBase();
-    if(!unidad||formValue.moneda!==unidad.codigo) {
-      this.submitting.set(false);this.errorMessage.set('Consulta nuevamente la moneda base autorizada.');return;
+    const secundaria=unidad&&formValue.moneda!==unidad.codigo
+      ? this.monedasOperativas().find(x=>x.codigo===formValue.moneda&&!x.esBase):undefined;
+    if(!unidad||(formValue.moneda!==unidad.codigo&&(!secundaria||unidad.legado||formValue.saldoInicial!==0))) {
+      this.submitting.set(false);this.errorMessage.set('Selecciona una moneda vigente. La cuenta secundaria abre con saldo cero.');return;
     }
-    const dto: CreateCuentaBancariaDto = { ...formValue, moneda:unidad.codigo };
+    const dto: CreateCuentaBancariaDto = secundaria
+      ? {...formValue,moneda:secundaria.codigo,monedaEspecificacionId:secundaria.especificacionId,monedaRevision:secundaria.revision}
+      : {...formValue,moneda:unidad.codigo};
     this.mutacion = this.cuentaService.create(dto)
       .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.submitting.set(false)))
       .subscribe({
@@ -367,6 +475,16 @@ export class CuentasBancariasComponent implements OnInit {
   }
 
   readonly unidadBase = signal<{codigo:string;decimales:number;simbolo:string;legado:boolean}|null>(null);
+  readonly monedasOperativas=signal<UnidadCuentaOperativa[]>([]);
+  esSecundaria():boolean {
+    const base=this.unidadBase();return !!base&&!this.cuentaEnEdicion()&&this.formulario.controls.moneda.value!==base.codigo;
+  }
+  seleccionarMonedaOperativa(codigo:string):void {
+    if(!this.contextoVigente()||this.cuentaEnEdicion()||this.ocupado()||!this.monedasOperativas().some(x=>x.codigo===codigo))return;
+    this.formulario.patchValue({moneda:codigo});
+    if(this.esSecundaria())this.formulario.patchValue({saldoInicial:0});
+  }
+
   private cuentaInicial = '';
   async alternarFormulario(): Promise<void> {
     const editada = this.cuentaEnEdicion(), abierta = this.mostrarFormulario();
@@ -387,17 +505,26 @@ export class CuentasBancariasComponent implements OnInit {
       this.formulario.reset({ moneda: this.formatoRegional.estado().moneda??'', saldoInicial: 0, bancoId: 0, nombre: '', numeroCuenta: '' });
     } else {
       this.unidadBase.set(null);
+      this.monedasOperativas.set([]);
       this.submitting.set(true);
       try {
         const unidad=await firstValueFrom(this.cuentaService.getMonedaBase().pipe(takeUntilDestroyed(this.destroyRef)));
         if(!permitido()||this.mostrarFormulario()||!this.contextoVigente())return;
         if(!/^[A-Z]{3}$/.test(unidad.codigo)||!Number.isInteger(unidad.decimales)||unidad.decimales<0||unidad.decimales>2)
           throw new Error('Unidad monetaria no disponible.');
-        this.unidadBase.set(unidad);
+        const operativas=unidad.legado?[]:await firstValueFrom(this.cuentaService.getMonedasOperativas().pipe(takeUntilDestroyed(this.destroyRef)));
+        if(!permitido()||this.mostrarFormulario()||!this.contextoVigente())return;
+        if(!Array.isArray(operativas)||operativas.some(x=>!x||!Number.isSafeInteger(x.especificacionId)||x.especificacionId<=0||
+          !Number.isSafeInteger(x.monedaId)||x.monedaId<=0||!Number.isSafeInteger(x.revision)||x.revision<=0||
+          !/^[A-Z]{3}$/.test(x.codigo)||typeof x.nombre!=='string'||!Number.isInteger(x.decimales)||x.decimales<0||x.decimales>2||typeof x.esBase!=='boolean')||
+          new Set(operativas.map(x=>x.codigo)).size!==operativas.length||new Set(operativas.map(x=>x.especificacionId)).size!==operativas.length||
+          !unidad.legado&&(operativas.filter(x=>x.esBase).length!==1||!operativas.some(x=>x.esBase&&x.codigo===unidad.codigo&&x.decimales===unidad.decimales)))
+          throw new Error('Catálogo monetario no acreditado.');
+        this.unidadBase.set(unidad);this.monedasOperativas.set(operativas);
         this.formulario.patchValue({moneda:unidad.codigo});
         this.cuentaInicial=JSON.stringify(this.formulario.getRawValue());
       } catch {
-        if(this.contextoVigente())this.errorMessage.set('No se pudo consultar la moneda base. Intenta de nuevo.');
+        if(this.contextoVigente())this.errorMessage.set('No se pudieron consultar las monedas autorizadas. Intenta de nuevo.');
         return;
       } finally {this.submitting.set(false);}
     }
@@ -599,6 +726,7 @@ export class CuentasBancariasComponent implements OnInit {
     const dto: ImportacionEstadoCuentaDto = {
       cuentaBancariaId: cuenta.id,
       idempotencyKey,
+      monedaExtracto:cuenta.moneda,
       movimientos: movimientosConfirmados
     };
 

@@ -1,8 +1,9 @@
 import type { TenantContextoVerificado } from '../../../core/auth/tenant-context.service';
 import type { AplicarCuentaPorPagarDto } from '../../../core/models/cuenta-por-pagar.model';
 
-export type CxpSolicitudPendiente = { clave:string; fecha:string; huella:string };
-/** Guarda sólo identidad y huella de la solicitud, jamás referencia, importe ni credenciales. */
+import type { ConfirmacionFxTesoreria } from '../../../core/models/liquidacion-fx';
+export type CxpSolicitudPendiente = { clave:string; fecha:string; huella:string; conversion?:ConfirmacionFxTesoreria; monedaCuenta?:string };
+/** Guarda identidad, huella y, sólo para FX, cotización técnica de reintento. Nunca referencia, importe contable ni credenciales. */
 export class CxpSolicitud {
   private static slot(ctx:TenantContextoVerificado,id:number):string {
     if (![ctx.empresaId,ctx.usuarioId,id].every(x=>Number.isSafeInteger(x)&&x>0)) throw new Error('Contexto inválido');
@@ -12,7 +13,10 @@ export class CxpSolicitud {
     if(!x||typeof x!=='object')return false;
     const v=x as CxpSolicitudPendiente;
     return typeof v.clave==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v.clave)&&
-      typeof v.fecha==='string'&&Number.isFinite(Date.parse(v.fecha))&&typeof v.huella==='string'&&/^[0-9a-f]{64}$/.test(v.huella);
+      typeof v.fecha==='string'&&Number.isFinite(Date.parse(v.fecha))&&typeof v.huella==='string'&&/^[0-9a-f]{64}$/.test(v.huella)&&
+      (v.conversion===undefined||(Number.isSafeInteger(v.conversion.tasaId)&&v.conversion.tasaId>0&&Number.isSafeInteger(v.conversion.revision)&&v.conversion.revision>0&&
+        typeof v.conversion.importeDestinoEsperado==='string'&&/^(?:0|[1-9]\d{0,15})(?:\.\d{1,2})?$/.test(v.conversion.importeDestinoEsperado)&&
+        typeof v.monedaCuenta==='string'&&/^[A-Z]{3}$/.test(v.monedaCuenta)));
   }
   static leer(ctx:TenantContextoVerificado,id:number):CxpSolicitudPendiente|null {
     const raw=sessionStorage.getItem(this.slot(ctx,id));
@@ -22,7 +26,8 @@ export class CxpSolicitud {
     return x;
   }
   static async huella(dto:AplicarCuentaPorPagarDto):Promise<string>{
-    const raw=JSON.stringify([dto.tipo,dto.monto,dto.referenciaExterna??null,dto.cuentaBancariaOrigenId??null,dto.cajaSesionOrigenId??null]);
+    const base=[dto.tipo,dto.monto,dto.referenciaExterna??null,dto.cuentaBancariaOrigenId??null,dto.cajaSesionOrigenId??null];
+    const raw=JSON.stringify(dto.conversion?[...base,dto.conversion.tasaId,dto.conversion.revision,dto.conversion.importeDestinoEsperado]:base);
     const digest=await globalThis.crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw));
     return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
   }

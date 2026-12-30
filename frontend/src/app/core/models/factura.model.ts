@@ -1,3 +1,4 @@
+import type { ConfirmacionFxTesoreria, LiquidacionDocumentoVista } from './liquidacion-fx';
 import { DescuentoAplicado, ImpuestoAplicado } from './venta.model';
 
 export type FacturaFormatoCodigo = 'a4' | 'carta' | 'legal' | 'oficio' | 'a5' | 'pos58' | 'pos80';
@@ -39,6 +40,7 @@ export interface FacturaDetalle {
 }
 
 export interface FacturaPago {
+  liquidacionFx?:LiquidacionDocumentoVista|null;
   id: number;
   fechaPago: string;
   monto: number;
@@ -56,6 +58,7 @@ export interface FacturaPago {
 }
 
 export interface RegistrarFacturaPago {
+  conversion?: ConfirmacionFxTesoreria;
   cuentaBancariaDestinoId?: number;
   cajaSesionDestinoId?: number;
   claveIdempotencia?: string;
@@ -72,6 +75,7 @@ export interface Factura {
   numeroSerieInterna?:string|null;
   perfilFiscalRegionalId?:number|null;
   cobroIdempotente?: boolean;
+  pagoConfirmadoId?:number|null;
   id: number;
   ventaId: number;
   numeroVentaOrigen: string;

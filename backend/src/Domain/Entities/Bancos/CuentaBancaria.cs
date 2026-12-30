@@ -16,6 +16,16 @@ public class CuentaBancaria : AuditableEntity
     public string Moneda { get; private set; } = null!;
     public int? MonedaCatalogoId { get; private set; }
     public int? MonedaEspecificacionId { get; private set; }
+    // NULL para cuentas históricas/base. La cuenta secundaria conserva la base
+    // exacta del alta, sin reinterpretar saldos históricos.
+    public int? MonedaBaseAltaEspecificacionId { get; private set; }
+    public void VincularMonedaSecundaria(int monedaId,int especificacionId,int baseEspecificacionId)
+    {
+        if(baseEspecificacionId<=0||baseEspecificacionId==especificacionId||SaldoInicial!=0m||MonedaBaseAltaEspecificacionId.HasValue)
+            throw new InvalidOperationException("La cuenta secundaria requiere referencia base distinta y saldo inicial cero.");
+        VincularMoneda(monedaId,especificacionId);
+        MonedaBaseAltaEspecificacionId=baseEspecificacionId;
+    }
     public void VincularMoneda(int monedaId,int especificacionId)
     {
         if(monedaId<=0||especificacionId<=0||Id>0||MonedaCatalogoId.HasValue||MonedaEspecificacionId.HasValue)

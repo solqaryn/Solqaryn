@@ -18,7 +18,7 @@ import { CuentaBancariaService } from '../../core/services/cuenta-bancaria.servi
 import { CuentasBancariasComponent } from './cuentas-bancarias.component';
 
 type CuentaServiceMock = Mocked<
-  Pick<CuentaBancariaService, 'getMonedaBase' | 'getAll' | 'create' | 'update' | 'activar' | 'desactivar'>
+  Pick<CuentaBancariaService, 'getMonedaBase' | 'getMonedasOperativas' | 'getAll' | 'getActivas' | 'cotizarTransferenciaFx' | 'registrarTransferencia' | 'create' | 'update' | 'activar' | 'desactivar'>
 >;
 type PermisosMock = Mocked<Pick<PermisosRuntimeService, 'puede'>>;
 
@@ -88,6 +88,8 @@ describe('CuentasBancariasComponent', () => {
     contexto.set({ usuarioId: 1, empresaId: 1, rolId: 1, rolNombre: 'QA', esAdministrador: false });
     cuentaService = {
       getMonedaBase: vi.fn().mockReturnValue(of({codigo:"HNL",decimales:2,simbolo:"L",legado:true})),
+      getMonedasOperativas: vi.fn().mockReturnValue(of([])),
+      getActivas:vi.fn(),cotizarTransferenciaFx:vi.fn(),registrarTransferencia:vi.fn(),
       getAll: vi.fn<CuentaBancariaService['getAll']>().mockReturnValue(of(cuentasPage)),
       create: vi.fn<CuentaBancariaService['create']>(),
       update: vi.fn<CuentaBancariaService['update']>(),
@@ -121,6 +123,19 @@ describe('CuentasBancariasComponent', () => {
     component = fixture.componentInstance;
   });
 
+  it('FX transferencia: exige cotización dirigida y bloquea cuando cambia el importe',async()=>{
+    sessionStorage.removeItem('solqaryn.transferencia.v1:1:1');permisos.puede.mockReturnValue(true);
+    cuentaService.getMonedaBase.mockReturnValue(of({codigo:'HNL',decimales:2,simbolo:'L',legado:false}));
+    cuentaService.getActivas.mockReturnValue(of(cuentasPage.items.map((c,i)=>({...c,estado:EstadoCuentaBancaria.Activa,monedaEspecificacionId:i+1}))));
+    await component.abrirTransfer();expect(component.transferAbierta()).toBe(true);
+    component.transfer={origen:1,destino:2,monto:100,referencia:'QA'};
+    expect(component.puedeConfirmarTransfer()).toBe(false);
+    cuentaService.cotizarTransferenciaFx.mockReturnValue(of({tasaId:7,revision:3,origenEspecificacionId:1,codigoOrigen:'HNL',destinoEspecificacionId:2,codigoDestino:'USD',importeOrigen:'100',importeDestino:'4',importeBase:'100',tasa:'0.04',fuenteId:1,venceUtc:new Date(Date.now()+60000).toISOString()}));
+    component.cotizarTransfer();expect(cuentaService.cotizarTransferenciaFx).toHaveBeenCalledWith(1,2,'100');
+    expect(component.puedeConfirmarTransfer()).toBe(true);
+    component.transfer.monto=101;component.cambiarTransfer();
+    await component.confirmarTransfer();expect(cuentaService.registrarTransferencia).not.toHaveBeenCalled();
+  });
   it('representa estado binario con interruptores deshabilitados sin permiso', () => {
     fixture.detectChanges();
     const switches=Array.from(fixture.nativeElement.querySelectorAll('mat-slide-toggle button[role="switch"]')) as HTMLButtonElement[];
@@ -554,11 +569,42 @@ describe('CuentasBancariasComponent', () => {
   it('carga la moneda de la empresa y rechaza un código alterado antes de enviar',async()=>{
     permisos.puede.mockReturnValue(true);fixture.detectChanges();
     cuentaService.getMonedaBase.mockReturnValue(of({codigo:'JPY',simbolo:'¥',decimales:0,legado:false}));
+    cuentaService.getMonedasOperativas.mockReturnValue(of([{especificacionId:2,monedaId:2,codigo:'JPY',nombre:'JPY QA',decimales:0,revision:1,esBase:true}]));
     await component.alternarFormulario();
     expect(component.formulario.controls.moneda.value).toBe('JPY');
     component.formulario.patchValue({bancoId:1,nombre:'QA',numeroCuenta:'123',moneda:'USD',saldoInicial:0});
     await component.guardarCuenta();
     expect(cuentaService.create).not.toHaveBeenCalled();
+  });
+
+  it('AUD06 registra moneda secundaria con identidad y versión exactas, saldo cero',async()=>{
+    permisos.puede.mockReturnValue(true);fixture.detectChanges();
+    cuentaService.getMonedaBase.mockReturnValue(of({codigo:'HNL',simbolo:'L',decimales:2,legado:false}));
+    cuentaService.getMonedasOperativas.mockReturnValue(of([
+      {especificacionId:1,monedaId:1,codigo:'HNL',nombre:'HNL QA',decimales:2,revision:3,esBase:true},
+      {especificacionId:4,monedaId:4,codigo:'USD',nombre:'USD QA',decimales:2,revision:7,esBase:false}
+    ]));
+    await component.alternarFormulario();expect(component.mostrarFormulario()).toBe(true);
+    component.formulario.patchValue({bancoId:1,nombre:'Cuenta QA USD',numeroCuenta:'QA-USD',saldoInicial:100});
+    component.seleccionarMonedaOperativa('USD');
+    expect(component.formulario.controls.saldoInicial.value).toBe(0);
+    expect(component.esSecundaria()).toBe(true);
+    cuentaService.create.mockReturnValue(of({id:55,bancoId:1,nombre:'Cuenta QA USD',numeroCuenta:'QA-USD',moneda:'USD',saldoInicial:0,estado:EstadoCuentaBancaria.Activa,monedaEspecificacionId:4}));
+    await component.guardarCuenta();
+    expect(cuentaService.create).toHaveBeenCalledTimes(1);
+    expect(cuentaService.create).toHaveBeenLastCalledWith({bancoId:1,nombre:'Cuenta QA USD',numeroCuenta:'QA-USD',moneda:'USD',saldoInicial:0,monedaEspecificacionId:4,monedaRevision:7});
+  });
+
+  it('AUD06 bloquea saldo secundario positivo y catálogo ambiguo, sin envío',async()=>{
+    permisos.puede.mockReturnValue(true);fixture.detectChanges();
+    cuentaService.getMonedaBase.mockReturnValue(of({codigo:'HNL',simbolo:'L',decimales:2,legado:false}));
+    const base={especificacionId:1,monedaId:1,codigo:'HNL',nombre:'HNL QA',decimales:2,revision:3,esBase:true};
+    const usd={especificacionId:4,monedaId:4,codigo:'USD',nombre:'USD QA',decimales:2,revision:7,esBase:false};
+    cuentaService.getMonedasOperativas.mockReturnValueOnce(of([base,usd,{...usd,especificacionId:5}])).mockReturnValue(of([base,usd]));
+    await component.alternarFormulario();expect(component.mostrarFormulario()).toBe(false);
+    await component.alternarFormulario();expect(component.mostrarFormulario()).toBe(true);
+    component.formulario.patchValue({bancoId:1,nombre:'QA',numeroCuenta:'QA-USD',moneda:'USD',saldoInicial:1});
+    await component.guardarCuenta();expect(cuentaService.create).not.toHaveBeenCalled();
   });
 
   it('abre directamente y permite rechazar el descarte bancario sin enviar información', async () => {

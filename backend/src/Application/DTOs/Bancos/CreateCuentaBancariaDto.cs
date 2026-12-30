@@ -7,4 +7,6 @@ public sealed class CreateCuentaBancariaDto
     public string NumeroCuenta { get; init; } = string.Empty;
     public string Moneda { get; init; } = string.Empty;
     public decimal SaldoInicial { get; init; }
+    public int? MonedaEspecificacionId { get; init; }
+    public long? MonedaRevision { get; init; }
 }

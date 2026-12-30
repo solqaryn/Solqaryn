@@ -21,6 +21,7 @@ public class FacturaDetalleDto
 
 public class FacturaPagoDto
 {
+    public Solqaryn.Application.DTOs.Bancos.LiquidacionDocumentoVistaDto? LiquidacionFx { get; set; }
     public int Id { get; set; }
     public DateTime FechaPago { get; set; }
     /// <summary>Importe aplicado contablemente a la factura.</summary>
@@ -42,6 +43,7 @@ public class FacturaPagoDto
 
 public class RegistrarFacturaPagoDto
 {
+    public Solqaryn.Application.DTOs.Bancos.ConfirmacionFxTesoreriaDto? Conversion { get; set; }
     public int? CuentaBancariaDestinoId { get; set; }
     public int? CajaSesionDestinoId { get; set; }
     public string? ClaveIdempotencia { get; set; }
@@ -78,6 +80,7 @@ public class FacturaDto
     public string? ZonaPresentacion {get;set;}
     public int? DecimalesPresentacion {get;set;}
     public bool CobroIdempotente { get; set; }
+    public int? PagoConfirmadoId { get; set; }
     public int Id { get; set; }
     public int VentaId { get; set; }
     public string NumeroVentaOrigen { get; set; } = string.Empty;

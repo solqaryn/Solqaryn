@@ -104,6 +104,7 @@ describe('CuentasBancariasComponent conciliación N4.3.E', () => {
     expect(httpPost.mock.calls[0][1]).toEqual({
       cuentaBancariaId: cuenta.id,
       idempotencyKey: 'import-001',
+      monedaExtracto:cuenta.moneda,
       movimientos
     });
     expect(component.reconSubmitting()).toBe(false);

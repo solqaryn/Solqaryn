@@ -20,6 +20,8 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { TenantContextService } from '../../core/auth/tenant-context.service';
 import { Factura, FacturaPago, RegistrarFacturaPago } from '../../core/models/factura.model';
 import { BancoLookup, MetodoPago } from '../../core/models/metodo-pago.model';
+import { CuentaBancariaService } from '../../core/services/cuenta-bancaria.service';
+import { ConfirmacionFxTesoreria, VistaLiquidacionFx, importeFxExacto, validarVistaFx, confirmarVistaFx, validarReciboFx, coincideReciboFx } from '../../core/models/liquidacion-fx';
 import { FacturaService } from '../../services/factura.service';
 import { MetodoPagoService } from '../../services/metodo-pago.service';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
@@ -53,6 +55,38 @@ export class FacturaPagosComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly cambioFactura = new Subject<void>();
   private secuenciaOnline = 0;
+  private readonly cuentaFxService=inject(CuentaBancariaService);
+  private secuenciaFx=0;
+  monedaCuentaFx?:string;
+  readonly cotizacionFx=signal<VistaLiquidacionFx|null>(null);
+  readonly cotizandoFx=signal(false);
+  readonly errorFx=signal('');
+  readonly solicitudFxPendiente=signal<{clave:string;actor:number;huella:string;conversion:ConfirmacionFxTesoreria}|null>(null);
+  private invalidarFx():void { this.secuenciaFx++;this.cotizacionFx.set(null);this.cotizandoFx.set(false);this.errorFx.set('');delete this.pago.conversion; }
+  montoFxCambio():void {this.invalidarFx();}
+  requiereFx():boolean {return !!this.monedaCuentaFx && !!this.pago.cuentaBancariaDestinoId && this.monedaCuentaFx!==this.factura()?.moneda;}
+  cotizarFx():void{
+    const factura=this.factura(),ctx=this.tenantContext.contextoVerificado(),cuenta=this.pago.cuentaBancariaDestinoId;
+    const monto=importeFxExacto(this.pago.monto),destino=this.monedaCuentaFx;
+    if(!factura||!ctx||!cuenta||!destino||!monto||!this.requiereFx()||this.pago.monto>factura.saldoPendiente||
+       this.guardando()||this.confirmandoPago()||this.pagoPendiente())return;
+    this.invalidarFx();const seq=this.secuenciaFx;this.cotizandoFx.set(true);
+    const actual=()=>seq===this.secuenciaFx&&this.factura()===factura&&this.tenantContext.contextoVerificado()===ctx&&
+      this.pago.cuentaBancariaDestinoId===cuenta&&this.monedaCuentaFx===destino&&importeFxExacto(this.pago.monto)===monto;
+    this.cuentaFxService.cotizarDocumentoFx(cuenta,monto).pipe(takeUntil(this.cambioFactura),takeUntilDestroyed(this.destroyRef)).subscribe({
+      next:v=>{if(actual()){this.cotizandoFx.set(false);if(validarVistaFx(v,factura.moneda,destino,monto))this.cotizacionFx.set(v);else this.errorFx.set('Cotización incompleta o vencida.');}},
+      error:e=>{if(actual()){this.cotizandoFx.set(false);this.errorFx.set(e.error?.message||'No se pudo cotizar.');}}
+    });
+  }
+  vistaFxVigente():boolean{
+    const f=this.factura(),monto=importeFxExacto(this.pago.monto),destino=this.monedaCuentaFx;
+    return !!f&&!!monto&&!!destino&&this.pago.monto<=f.saldoPendiente&&validarVistaFx(this.cotizacionFx(),f.moneda,destino,monto);
+  }
+  private async huellaFx(datos:RegistrarFacturaPago):Promise<string>{
+    const raw=JSON.stringify([datos.cuentaBancariaDestinoId,datos.saldoEsperado,datos.monto,datos.metodoPago,datos.bancoId,datos.referencia??null,datos.observaciones??null,datos.conversion?.tasaId,datos.conversion?.revision,datos.conversion?.importeDestinoEsperado]);
+    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw));
+    return Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('');
+  }
   readonly factura = signal<Factura | null>(null);
   readonly cargando = signal(true);
   readonly cargandoCatalogos = signal(true);
@@ -120,6 +154,7 @@ export class FacturaPagosComponent implements OnInit {
     this.paginaOnline.set(1);
     this.totalOnline.set(0);
     this.pago = this.nuevoPago();
+    this.monedaCuentaFx=undefined;this.solicitudFxPendiente.set(null);this.invalidarFx();
     this.pagoOnline = { monto: 0, moneda: '', proveedor: 'demo' };
     this.cargando.set(true);
     if (!Number.isSafeInteger(id) || id <= 0 || id > 2147483647) {
@@ -135,7 +170,8 @@ export class FacturaPagosComponent implements OnInit {
             empresa !== this.tenantContext.empresaIdVerificada() || typeof f.moneda !== 'string' || !/^[A-Z]{3}$/.test(f.moneda) ||
             ![f.total, f.totalPagado, f.saldoPendiente].every(Number.isFinite) || !Array.isArray(f.pagos) ||
             !f.pagos.every(item => item && Number.isSafeInteger(item.id) && Number.isFinite(item.monto) &&
-              Number.isFinite(item.montoRecibido) && Number.isFinite(item.cambio) && typeof item.anulado === 'boolean')) {
+              Number.isFinite(item.montoRecibido) && Number.isFinite(item.cambio) && typeof item.anulado === 'boolean'&&
+              (item.liquidacionFx==null||validarReciboFx(item.liquidacionFx,item.id,f.moneda)))) {
           this.errorCarga.set('No se recibieron datos válidos para los pagos de esta factura.');
           this.cargando.set(false);
           return;
@@ -203,11 +239,13 @@ export class FacturaPagosComponent implements OnInit {
       && (this.metodoSeleccionado()?.tipo ?? '').toLowerCase() === 'efectivo';
   }
   seleccionarDestinoTesoreria(d: SeleccionTesoreria): void {
+    this.invalidarFx();this.monedaCuentaFx=d.monedaCuenta;
     this.destinoTesoreriaIncompleto=!!d.pendiente;
     this.pago.cuentaBancariaDestinoId = this.permiteCuentaTesoreria() ? d.cuenta : undefined;
     this.pago.cajaSesionDestinoId = this.permiteCajaTesoreria() ? d.sesion : undefined;
   }
   limpiarDestinoTesoreria(): void {
+    this.invalidarFx();this.monedaCuentaFx=undefined;
     this.destinoTesoreriaIncompleto=false;
     this.pago.cuentaBancariaDestinoId=undefined;
     this.pago.cajaSesionDestinoId=undefined;
@@ -230,7 +268,7 @@ export class FacturaPagosComponent implements OnInit {
   cambioEstimado(): number {
     const factura = this.factura();
     const metodo = this.metodoSeleccionado();
-    if (!factura || !metodo?.permiteCambio || this.pago.monto <= factura.saldoPendiente) return 0;
+    if (this.requiereFx() || !factura || !metodo?.permiteCambio || this.pago.monto <= factura.saldoPendiente) return 0;
     return Math.round((this.pago.monto - factura.saldoPendiente) * 100) / 100;
   }
 
@@ -246,6 +284,12 @@ export class FacturaPagosComponent implements OnInit {
       const pendiente = sessionStorage.getItem(this.claveSesion(empresa, factura.id));
       this.almacenamientoSeguro.set(true);
       if (pendiente) {
+        const raw=sessionStorage.getItem(this.claveSesion(empresa,factura.id)+':fx');
+        if(raw){
+          const fx=JSON.parse(raw),ctx=this.tenantContext.contextoVerificado();
+          if(!ctx||fx.clave!==pendiente||fx.actor!==ctx.usuarioId||!/^[0-9a-f]{64}$/.test(fx.huella)||!Number.isSafeInteger(fx.conversion?.tasaId)||!Number.isSafeInteger(fx.conversion?.revision)||typeof fx.conversion?.importeDestinoEsperado!=='string')throw new Error('Metadatos FX inválidos');
+          this.solicitudFxPendiente.set(fx);
+        }
         this.pagoPendiente.set(true);
         this.pago.monto = 0;
         this.recuperarPago();
@@ -283,8 +327,14 @@ export class FacturaPagosComponent implements OnInit {
   }
 
   private confirmarCobro(factura: Factura, storageKey: string, clave: string): void {
+    const fx=this.solicitudFxPendiente();
+    if(fx&&(!Number.isSafeInteger(factura.pagoConfirmadoId)||!factura.pagos.some(p=>p.id===factura.pagoConfirmadoId&&
+      coincideReciboFx(p.liquidacionFx,p.id,factura.moneda,fx.conversion,this.monedaCuentaFx)))){
+      this.guardando.set(false);this.snackBar.open('Falta verificar la liquidación histórica del cobro. Conserva la solicitud pendiente.','Cerrar',{duration:6000});return;
+    }
     try {
-      if (sessionStorage.getItem(storageKey) === clave) sessionStorage.removeItem(storageKey);
+      if (sessionStorage.getItem(storageKey) === clave) {sessionStorage.removeItem(storageKey);sessionStorage.removeItem(storageKey+':fx');}
+      this.solicitudFxPendiente.set(null);this.monedaCuentaFx=undefined;this.invalidarFx();
       this.pagoPendiente.set(false);
     } catch { this.almacenamientoSeguro.set(false); }
     this.factura.set(factura);
@@ -304,7 +354,8 @@ export class FacturaPagosComponent implements OnInit {
       cuentaBancariaDestinoId: this.permiteCuentaTesoreria() ? this.pago.cuentaBancariaDestinoId : undefined,
       cajaSesionDestinoId: this.permiteCajaTesoreria() ? this.pago.cajaSesionDestinoId : undefined,
       referencia: this.pago.referencia?.trim() || undefined,
-      observaciones: this.pago.observaciones?.trim() || undefined
+      observaciones: this.pago.observaciones?.trim() || undefined,
+      conversion: this.requiereFx() ? (this.solicitudFxPendiente()?.conversion ?? (this.vistaFxVigente()?confirmarVistaFx(this.cotizacionFx()!):undefined)):undefined
     };
   }
 
@@ -317,7 +368,7 @@ export class FacturaPagosComponent implements OnInit {
         !this.puedeRegistrar() || this.destinoTesoreriaIncompleto) return;
     const datos = this.datosCobro(factura);
     const estado = JSON.stringify(datos);
-    const destino = datos.cuentaBancariaDestinoId ? 'Cuenta bancaria seleccionada'
+    const destino = datos.conversion?('Cuenta bancaria: importe nativo confirmado '+datos.conversion.importeDestinoEsperado+' '+this.monedaCuentaFx+'. Tasa #'+datos.conversion.tasaId+', revisión '+datos.conversion.revision):datos.cuentaBancariaDestinoId ? 'Cuenta bancaria seleccionada'
       : datos.cajaSesionDestinoId ? 'Sesión de caja seleccionada' : 'Sin destino de tesorería adicional';
     this.confirmandoPago.set(true);
     let aceptado = false;
@@ -340,12 +391,24 @@ export class FacturaPagosComponent implements OnInit {
 
     const storageKey = this.claveSesion(empresa, factura.id);
     let clave: string;
+    this.guardando.set(true);
     try {
       clave = sessionStorage.getItem(storageKey) ?? globalThis.crypto.randomUUID();
+      if(datos.conversion){
+        const huella=await this.huellaFx(datos);
+        if(this.factura()!==factura||this.tenantContext.contextoVerificado()!==contexto||JSON.stringify(this.datosCobro(factura))!==estado){this.guardando.set(false);return;}
+        const previo=this.solicitudFxPendiente();
+        if(previo&&(previo.clave!==clave||previo.actor!==contexto.usuarioId||previo.huella!==huella)){
+          this.guardando.set(false);this.snackBar.open('La solicitud no coincide con el cobro FX pendiente. Recupera primero su resultado.', 'Cerrar',{duration:6000});return;
+        }
+        if(!previo&&this.pagoPendiente())throw new Error('Otra solicitud ya está pendiente');
+        const fx=previo??{clave,actor:contexto.usuarioId,huella,conversion:datos.conversion};
+        sessionStorage.setItem(storageKey+':fx',JSON.stringify(fx));this.solicitudFxPendiente.set(fx);
+      }else if(this.solicitudFxPendiente())throw new Error('Solicitud FX pendiente');
       sessionStorage.setItem(storageKey, clave);
       this.pagoPendiente.set(true);
     } catch {
-      this.almacenamientoSeguro.set(false);
+      this.guardando.set(false);this.almacenamientoSeguro.set(false);
       this.snackBar.open('No se pudo conservar la clave del cobro. No se envió la solicitud.', 'Cerrar', { duration: 6000 });
       return;
     }
@@ -576,7 +639,9 @@ export class FacturaPagosComponent implements OnInit {
         !Number.isFinite(this.pago.monto) ||
         Math.abs(this.pago.monto * 100 - Math.round(this.pago.monto * 100)) >= 0.000001) return false;
     if (['Anulada', 'Cancelada'].includes(factura.estado) || factura.saldoPendiente <= 0 || this.pago.monto <= 0) return false;
-    if (this.pago.monto > factura.saldoPendiente && !metodo.permiteCambio) return false;
+    if (this.pago.monto > factura.saldoPendiente && (!metodo.permiteCambio||this.requiereFx())) return false;
+    if(this.solicitudFxPendiente()&&!this.requiereFx())return false;
+    if(this.requiereFx()&&!this.solicitudFxPendiente()&&(!this.vistaFxVigente()||this.pagoPendiente()))return false;
     if (metodo.requiereReferencia && !this.pago.referencia?.trim()) return false;
     if (metodo.requiereBanco && !this.bancos().some(banco => banco.id === this.pago.bancoId)) return false;
     return true;

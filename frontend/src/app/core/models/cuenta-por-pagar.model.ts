@@ -1,3 +1,4 @@
+import type { ConfirmacionFxTesoreria, LiquidacionDocumentoVista } from './liquidacion-fx';
 export type EstadoCuentaPorPagar = 1 | 2 | 3 | 4;
 export type CondicionPagoProveedor = 1 | 2;
 export type TipoAplicacionCuentaPorPagar = 1 | 2 | 3 | 4;
@@ -16,6 +17,7 @@ export interface CuentaPorPagarFiltroDto {
 }
 
 export interface AplicacionCuentaPorPagarDto {
+  liquidacionFx?:LiquidacionDocumentoVista|null;
   id: number;
   tipo: TipoAplicacionCuentaPorPagar;
   monto: number;
@@ -51,6 +53,7 @@ export interface GenerarCuentaPorPagarDto {
 }
 
 export interface AplicarCuentaPorPagarDto {
+  conversion?: ConfirmacionFxTesoreria;
   cuentaBancariaOrigenId?: number;
   cajaSesionOrigenId?: number;
   tipo: TipoAplicacionCuentaPorPagar;

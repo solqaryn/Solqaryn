@@ -19,6 +19,7 @@ export interface CuentaBancaria {
   numeroCuenta: string;
   moneda: string;
   saldoInicial: number;
+  monedaEspecificacionId?: number | null;
   estado: EstadoCuentaBancaria;
 }
 
@@ -28,6 +29,18 @@ export interface CreateCuentaBancariaDto {
   numeroCuenta: string;
   moneda: string;
   saldoInicial: number;
+  monedaEspecificacionId?: number;
+  monedaRevision?: number;
+}
+
+export interface UnidadCuentaOperativa {
+  especificacionId: number;
+  monedaId: number;
+  codigo: string;
+  nombre: string;
+  decimales: number;
+  revision: number;
+  esBase: boolean;
 }
 
 export interface UpdateCuentaBancariaDto {

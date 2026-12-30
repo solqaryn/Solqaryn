@@ -58,5 +58,14 @@ partial class OracleAppDbContextModelSnapshot
         Agregar("Solqaryn.Domain.Entities.ConfigEmpresa","ConfigEmpresas",true);
         Agregar("Solqaryn.Domain.Entities.EmpresaConfiguracion","EmpresaConfiguraciones",true);
         Agregar("Solqaryn.Domain.Entities.Bancos.CuentaBancaria","CuentasBancarias",false);
+        model.Entity("Solqaryn.Domain.Entities.Bancos.CuentaBancaria",b=>{
+            b.Property<int?>("MonedaBaseAltaEspecificacionId").HasColumnType("int");
+            b.HasOne(especificacion,null).WithMany().HasForeignKey("MonedaBaseAltaEspecificacionId")
+                .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_CuentasBancarias_MonedaBaseAlta");
+            b.HasIndex("MonedaBaseAltaEspecificacionId").HasDatabaseName("IX_CuentasBancarias_MonedaBaseAlta");
+            b.ToTable("CuentasBancarias",t=>t.HasCheckConstraint("CK_CuentaBancaria_MonedaSecundaria",
+                "MonedaBaseAltaEspecificacionId IS NULL OR (MonedaCatalogoId IS NOT NULL AND MonedaEspecificacionId IS NOT NULL AND MonedaEspecificacionId<>MonedaBaseAltaEspecificacionId AND SaldoInicial=0)"));
+        });
+        QaLiquidacion(model);
     }
 }

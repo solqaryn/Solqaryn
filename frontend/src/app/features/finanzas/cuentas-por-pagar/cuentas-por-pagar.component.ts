@@ -28,6 +28,8 @@ import {
   EstadoCuentaPorPagar,
   TipoAplicacionCuentaPorPagar
 } from '../../../core/models/cuenta-por-pagar.model';
+import { CuentaBancariaService } from '../../../core/services/cuenta-bancaria.service';
+import { VistaLiquidacionFx, importeFxExacto, validarVistaFx, confirmarVistaFx, validarReciboFx, coincideReciboFx } from '../../../core/models/liquidacion-fx';
 import { CuentasPorPagarService } from '../../../core/services/cuentas-por-pagar.service';
 import { AppAlertService } from '../../../shared/alerts/app-alert.service';
 import { DestinoTesoreriaComponent, SeleccionTesoreria } from '../../../shared/tesoreria/destino-tesoreria.component';
@@ -193,16 +195,26 @@ import { DestinoTesoreriaComponent, SeleccionTesoreria } from '../../../shared/t
                 <h3>Registrar aplicación</h3>@if (aplicacionPendiente(cuenta.id)) {<p role="status">Hay una solicitud pendiente. Consulta el resultado y conserva los datos originales antes de reintentar.</p>}
                 <mat-form-field appearance="outline">
                   <mat-label>Tipo</mat-label>
-                  <mat-select [(ngModel)]="aplicacion.tipo" (selectionChange)="destinoTesoreria={}">
+                  <mat-select [(ngModel)]="aplicacion.tipo" (selectionChange)="seleccionarDestino({})">
                     <mat-option [value]="1">Pago</mat-option><mat-option [value]="2">Anticipo</mat-option><mat-option [value]="3">Retención</mat-option><mat-option [value]="4">Nota de crédito</mat-option>
                   </mat-select>
                 </mat-form-field>
-                <mat-form-field appearance="outline"><mat-label>Monto</mat-label><input matInput type="number" min="0.0001" step="0.01" [(ngModel)]="aplicacion.monto" /></mat-form-field>
+                <mat-form-field appearance="outline"><mat-label>Monto</mat-label><input matInput type="number" min="0.0001" step="0.01" [(ngModel)]="aplicacion.monto" (ngModelChange)="invalidarFx()" /></mat-form-field>
                 <mat-form-field appearance="outline"><mat-label>Referencia</mat-label><input matInput maxlength="200" [(ngModel)]="aplicacion.referenciaExterna" /></mat-form-field>
                 @if (aplicacion.tipo === 1 && (permiteBancoTesoreria() || permiteCajaTesoreria())) {
                   <app-destino-tesoreria [permiteBanco]="permiteBancoTesoreria()" [permiteCaja]="permiteCajaTesoreria()"
-                    [moneda]="cuenta.moneda" [identidad]="cuenta.id" [salida]="true" [inactivo]="operando()"
-                    [cuentaElegida]="destinoTesoreria.cuenta" [sesionElegida]="destinoTesoreria.sesion" (seleccion)="destinoTesoreria=$event" />
+                    [moneda]="cuenta.moneda" [identidad]="cuenta.id" [salida]="true" [permiteFx]="permiteBancoTesoreria()" [inactivo]="operando()"
+                    [cuentaElegida]="destinoTesoreria.cuenta" [sesionElegida]="destinoTesoreria.sesion" (seleccion)="seleccionarDestino($event)" />
+                }
+                @if (requiereFx()) {
+                  <div role="group" aria-label="Liquidación multimoneda">
+                    @if (!aplicacionPendiente(cuenta.id)) {
+                      <button mat-icon-button type="button" (click)="cotizarFx()" [disabled]="operando() || cotizandoFx()" aria-label="Cotizar importe nativo" matTooltip="Cotizar importe nativo"><mat-icon>currency_exchange</mat-icon></button>
+                      @if (vistaFxVigente()) {<p role="status">Egreso nativo: <strong>{{cotizacionFx()?.importeDestino}} {{destinoTesoreria.monedaCuenta}}</strong>. Tasa {{cotizacionFx()?.tasa}}, revisión {{cotizacionFx()?.revision}}; fecha de servidor.</p>}
+                      @else {<p role="status">Requiere cotización vigente. No envía fondos a un banco.</p>}
+                    } @else {<p role="status">Conserva la cotización y los datos originales de la aplicación pendiente.</p>}
+                    @if(errorFx()){<p role="alert">{{errorFx()}}</p>}
+                  </div>
                 }
                 <button mat-icon-button color="primary" type="button" (click)="registrarAplicacion()" [disabled]="operando() || loading() || detalleLoading()" aria-label="Aplicar" title="Aplicar" matTooltip="Aplicar"><mat-icon aria-hidden="true">check</mat-icon></button>
               </div>
@@ -212,7 +224,9 @@ import { DestinoTesoreriaComponent, SeleccionTesoreria } from '../../../shared/t
               <div class="applications">
                 @for (app of cuenta.aplicaciones; track app.id) {
                   <div class="application">
-                    <div><strong>{{ tipoAplicacionLabel(app.tipo) }}</strong><span>{{ app.monto | numeroRegional:'1.2-2' }} {{ cuenta.moneda }}</span></div>
+                    <div><strong>{{ tipoAplicacionLabel(app.tipo) }}</strong><span>{{ app.monto | numeroRegional:'1.2-2' }} {{ cuenta.moneda }}</span>
+                      @if(app.liquidacionFx; as fx){<small>Nativo: {{fx.importeNativo}} {{fx.codigoDestino}} · tasa {{fx.tasa}} (rev. {{fx.revision}})</small>}
+                    </div>
                     <div><span>{{ app.fechaAplicacionUtc | fechaRegional:'short' }}</span><span>{{ app.referenciaExterna || 'Sin referencia' }}</span></div>
                     <span class="status">{{ app.revertida ? 'Revertida' : 'Activa' }}</span>
                     @if (!app.revertida && puedeEditar() && cuenta.estado !== 4) {
@@ -241,6 +255,32 @@ import { DestinoTesoreriaComponent, SeleccionTesoreria } from '../../../shared/t
 })
 export class CuentasPorPagarComponent implements OnInit {
   private readonly service = inject(CuentasPorPagarService);
+  private readonly cuentaFxService=inject(CuentaBancariaService);
+  private secuenciaFx=0;
+  readonly cotizacionFx=signal<VistaLiquidacionFx|null>(null);
+  readonly cotizandoFx=signal(false);
+  readonly errorFx=signal('');
+  invalidarFx():void{this.secuenciaFx++;this.cotizacionFx.set(null);this.cotizandoFx.set(false);this.errorFx.set('');}
+  seleccionarDestino(d:SeleccionTesoreria):void{this.invalidarFx();this.destinoTesoreria=d;}
+  requiereFx():boolean{return this.aplicacion.tipo===1&&!!this.destinoTesoreria.cuenta&&!!this.destinoTesoreria.monedaCuenta&&this.destinoTesoreria.monedaCuenta!==this.seleccionada()?.moneda;}
+  vistaFxVigente():boolean{
+    const c=this.seleccionada(),m=this.aplicacion.monto,d=this.destinoTesoreria.monedaCuenta;
+    const monto=typeof m==='number'?importeFxExacto(m):null;
+    return !!c&&!!monto&&!!d&&m!<=c.saldo&&validarVistaFx(this.cotizacionFx(),c.moneda,d,monto);
+  }
+  cotizarFx():void{
+    const c=this.seleccionada(),ctx=this.tenant.contextoVerificado(),destino=this.destinoTesoreria,
+      monto=typeof this.aplicacion.monto==='number'?importeFxExacto(this.aplicacion.monto):null;
+    if(!c||!ctx||!destino.cuenta||!destino.monedaCuenta||!monto||!this.requiereFx()||this.aplicacion.monto!>c.saldo||
+       this.operando()||this.aplicacionPendiente(c.id)||!this.puedeEditar())return;
+    this.invalidarFx();const seq=this.secuenciaFx;this.cotizandoFx.set(true);
+    const actual=()=>this.secuenciaFx===seq&&this.seleccionada()===c&&this.tenant.contextoVerificado()===ctx&&this.destinoTesoreria===destino&&
+      this.aplicacion.monto!==null&&importeFxExacto(this.aplicacion.monto)===monto&&this.puedeVer();
+    this.cuentaFxService.cotizarDocumentoFx(destino.cuenta,monto).pipe(take(1),takeUntilDestroyed(this.destroyRef)).subscribe({
+      next:v=>{if(actual()){this.cotizandoFx.set(false);if(validarVistaFx(v,c.moneda,destino.monedaCuenta!,monto))this.cotizacionFx.set(v);else this.errorFx.set('Cotización incompleta o vencida.');}},
+      error:e=>{if(actual()){this.cotizandoFx.set(false);this.errorFx.set(e.error?.message||'No se pudo cotizar.');}}
+    });
+  }
   private readonly tenant = inject(TenantContextService);
   private readonly contextoInicial = this.tenant.contextoVerificado();
   private readonly permisos = inject(PermisosRuntimeService);
@@ -314,7 +354,8 @@ export class CuentasPorPagarComponent implements OnInit {
       && value.aplicaciones.every(a => !!a && idComercial(a.id) && [1,2,3,4].includes(a.tipo)
         && typeof a.monto === 'number' && Number.isFinite(a.monto) && a.monto > 0
         && typeof a.idempotencyKey === 'string' && !!a.idempotencyKey.trim()
-        && typeof a.revertida === 'boolean' && typeof a.fechaAplicacionUtc === 'string' && Number.isFinite(Date.parse(a.fechaAplicacionUtc)))
+        && typeof a.revertida === 'boolean' && typeof a.fechaAplicacionUtc === 'string' && Number.isFinite(Date.parse(a.fechaAplicacionUtc))&&
+        (a.liquidacionFx==null||validarReciboFx(a.liquidacionFx,a.id,value.moneda)))
       && new Set(value.aplicaciones.map(a => a.id)).size === value.aplicaciones.length
       && new Set(value.aplicaciones.map(a => a.idempotencyKey)).size === value.aplicaciones.length;
   }
@@ -326,7 +367,7 @@ export class CuentasPorPagarComponent implements OnInit {
     this.detalleLoading.set(false);
     this.detalleError.set('');
     this.aplicacion = { tipo: 1, monto: null, referenciaExterna: '' };
-    this.destinoTesoreria={};
+    this.destinoTesoreria={};this.invalidarFx();
   }
 
   cargar(preferida?: number): void {
@@ -421,16 +462,20 @@ export class CuentasPorPagarComponent implements OnInit {
           const aplicada = value.aplicaciones.find(a => a.idempotencyKey === pendiente.idempotencyKey);
           if (aplicada) {
             if (aplicada.tipo !== pendiente.tipo || aplicada.monto !== pendiente.monto
-                || (aplicada.referenciaExterna ?? null) !== (pendiente.referenciaExterna ?? null)) { fail(); return; }
+                || (aplicada.referenciaExterna ?? null) !== (pendiente.referenciaExterna ?? null)
+                || (pendiente.conversion&&!coincideReciboFx(aplicada.liquidacionFx,aplicada.id,value.moneda,pendiente.conversion,persistida?.monedaCuenta))) { fail(); return; }
             try{this.cerrarPendiente(id,pendiente.idempotencyKey);}catch{fail();return;}
           } else {
             this.aplicacion = { tipo: pendiente.tipo, monto: pendiente.monto, referenciaExterna: pendiente.referenciaExterna ?? '' };
-            this.destinoTesoreria = { cuenta: pendiente.cuentaBancariaOrigenId, sesion: pendiente.cajaSesionOrigenId };
+            this.destinoTesoreria = { cuenta: pendiente.cuentaBancariaOrigenId, sesion: pendiente.cajaSesionOrigenId, monedaCuenta: persistida?.monedaCuenta };
           }
         }
         if(!pendiente && persistida){
           const existente=value.aplicaciones.find(a=>a.idempotencyKey===persistida!.clave);
-          if(existente){try{this.cerrarPendiente(id,persistida.clave);}catch{fail();return;}}
+          if(existente){
+            if(persistida.conversion&&!coincideReciboFx(existente.liquidacionFx,existente.id,value.moneda,persistida.conversion,persistida.monedaCuenta)){fail();return;}
+            try{this.cerrarPendiente(id,persistida.clave);}catch{fail();return;}
+          }
         }
         this.seleccionada.set(value);
         this.detalleLoading.set(false);
@@ -514,26 +559,34 @@ export class CuentasPorPagarComponent implements OnInit {
     if (anterior && (anterior.cuentaBancariaOrigenId!==destino.cuentaBancariaOrigenId || anterior.cajaSesionOrigenId!==destino.cajaSesionOrigenId)) {
       this.notificar('Conserva el destino original de la aplicación pendiente.');return;
     }
+    const conversion=anterior?.conversion??persistida?.conversion??(this.requiereFx()&&this.vistaFxVigente()?confirmarVistaFx(this.cotizacionFx()!):undefined);
+    if(this.requiereFx()&&!conversion || conversion&&!this.requiereFx() || persistida&&!persistida.conversion&&this.requiereFx()){
+      this.notificar('Confirma la cotización vigente o conserva la liquidación original.');return;
+    }
+    if(conversion&&(tipo!==1||monto>cuenta.saldo&&!persistida||persistida?.monedaCuenta!==undefined&&persistida.monedaCuenta!==this.destinoTesoreria.monedaCuenta)){
+      this.notificar('La cuenta y el importe deben coincidir con la confirmación.');return;
+    }
     const datos=JSON.stringify(this.aplicacion), destinoOriginal=JSON.stringify(this.destinoTesoreria);
     this.applying.set(true);
     const aceptado=await this.alertas.confirmar({titulo:(anterior||persistida)?'Confirmar recuperación de aplicación':'Confirmar aplicación',
-      mensaje:'¿Registrar '+this.tipoAplicacionLabel(tipo)+' por '+monto.toString()+' '+cuenta.moneda+' en la cuenta seleccionada?',
+      mensaje:'¿Registrar '+this.tipoAplicacionLabel(tipo)+' por '+monto.toString()+' '+cuenta.moneda+' en la cuenta seleccionada?'+(conversion?' Egreso nativo: '+conversion.importeDestinoEsperado+' '+this.destinoTesoreria.monedaCuenta+'; tasa #'+conversion.tasaId+' revisión '+conversion.revision+'.':''),
       confirmarTexto:'Aplicar',cancelarTexto:'Volver'}).catch(()=>false);
     if (!aceptado || !this.puedeEditar() || this.loading() || this.detalleLoading() || this.listaDesactualizada() || this.seleccionada()!==cuenta ||
         JSON.stringify(this.aplicacion)!==datos || JSON.stringify(this.destinoTesoreria)!==destinoOriginal || this.pendientes.get(cuenta.id)!==anterior ||
         (destino.cuentaBancariaOrigenId!==undefined && !this.permiteBancoTesoreria()) ||
-        (destino.cajaSesionOrigenId!==undefined && !this.permiteCajaTesoreria())) {this.applying.set(false);return;}
+        (destino.cajaSesionOrigenId!==undefined && !this.permiteCajaTesoreria()) ||
+        (conversion&&!persistida&&!anterior&&(!this.vistaFxVigente()||JSON.stringify(confirmarVistaFx(this.cotizacionFx()!))!==JSON.stringify(conversion)))) {this.applying.set(false);return;}
     let dto:AplicarCuentaPorPagarDto;
     try{
       if(!this.contextoInicial)throw new Error('Contexto no verificado');
       const actual=CxpSolicitud.leer(this.contextoInicial,cuenta.id);
       if(JSON.stringify(actual)!==JSON.stringify(persistida))throw new Error('Solicitud cambió');
-      dto=anterior??{tipo,monto,referenciaExterna:referencia,idempotencyKey:actual?.clave??this.nuevaIdempotencia(),fechaAplicacionUtc:actual?.fecha??new Date().toISOString(),...destino};
+      dto=anterior??{tipo,monto,referenciaExterna:referencia,idempotencyKey:actual?.clave??this.nuevaIdempotencia(),fechaAplicacionUtc:actual?.fecha??(conversion?"0001-01-01T00:00:00Z":new Date().toISOString()),...destino,...(conversion?{conversion}:{})};
       const huella=await CxpSolicitud.huella(dto);
       if(!this.puedeEditar()||this.seleccionada()!==cuenta||JSON.stringify(this.aplicacion)!==datos||JSON.stringify(this.destinoTesoreria)!==destinoOriginal)
         {this.applying.set(false);return;}
       if(actual&&actual.huella!==huella){this.applying.set(false);this.notificar('La solicitud pendiente exige los mismos datos y destino.');return;}
-      CxpSolicitud.guardar(this.contextoInicial,cuenta.id,{clave:dto.idempotencyKey,fecha:dto.fechaAplicacionUtc,huella},actual);
+      CxpSolicitud.guardar(this.contextoInicial,cuenta.id,{clave:dto.idempotencyKey,fecha:dto.fechaAplicacionUtc,huella,...(dto.conversion?{conversion:dto.conversion,monedaCuenta:this.destinoTesoreria.monedaCuenta}: {})},actual);
       this.pendientes.set(cuenta.id,dto);
     }catch{this.applying.set(false);this.notificar('No fue posible conservar la identidad del envío. No se registró ninguna aplicación.');return;}
     const fail = () => {
@@ -545,7 +598,8 @@ export class CuentasPorPagarComponent implements OnInit {
         const row = this.resultadoOperacion(res,x => x.id === cuenta.id && x.facturaProveedorId === cuenta.facturaProveedorId
           && x.proveedorId === cuenta.proveedorId && x.moneda === cuenta.moneda);
         if (!row || !row.aplicaciones.some(a => a.idempotencyKey === dto.idempotencyKey && !a.revertida && a.tipo === dto.tipo
-            && a.monto === dto.monto && (a.referenciaExterna ?? null) === dto.referenciaExterna)) { fail(); return; }
+            && a.monto === dto.monto && (a.referenciaExterna ?? null) === dto.referenciaExterna&&
+            (!dto.conversion||coincideReciboFx(a.liquidacionFx,a.id,row.moneda,dto.conversion,this.destinoTesoreria.monedaCuenta)))) { fail(); return; }
         try{this.cerrarPendiente(cuenta.id,dto.idempotencyKey);}catch{fail();return;}
         this.applying.set(false);
         this.cargar(row.id);

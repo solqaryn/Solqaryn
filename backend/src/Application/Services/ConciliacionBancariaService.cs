@@ -126,6 +126,11 @@ public class ConciliacionBancariaService : IConciliacionBancariaService
 
             // El importador legacy puede omitir la moneda; una fuente externa
             // debe declararla y el servidor nunca realiza conversiones implícitas.
+            if(conciliacion.CuentaBancaria?.MonedaBaseAltaEspecificacionId is not null&&request.MonedaExtracto is null)
+            {
+                errores.Add("La cuenta secundaria exige declarar la moneda nativa del extracto.");
+                return;
+            }
             if (request.MonedaExtracto is not null)
             {
                 var moneda = request.MonedaExtracto.Trim().ToUpperInvariant();
@@ -272,6 +277,14 @@ public class ConciliacionBancariaService : IConciliacionBancariaService
                     continue;
                 }
 
+                if(conciliacion.CuentaBancaria?.MonedaBaseAltaEspecificacionId is not null &&
+                    (movimientoFinanciero.ModuloOrigen!="Bancos"||movimientoFinanciero.LiquidacionMonetariaId is not >0||
+                     movimientoFinanciero.MontoCuenta is not >0))
+                {
+                    errores.Add("La cuenta secundaria requiere un movimiento con importe nativo acreditado.");
+                    continue;
+                }
+
                 if (movimientoFinanciero.ModuloOrigen == "Bancos"
                     && movimientoFinanciero.Tipo is (TipoMovimientoFinanciero.Ingreso or TipoMovimientoFinanciero.Egreso))
                 {
@@ -295,7 +308,8 @@ public class ConciliacionBancariaService : IConciliacionBancariaService
 
                 try
                 {
-                    movimientoBancario.AgregarMatch(movimientoFinanciero.Id, movimientoFinanciero.Monto, TipoMatchConciliacion.Manual);
+                    var importeCuenta=movimientoFinanciero.MontoCuenta??movimientoFinanciero.Monto;
+                    movimientoBancario.AgregarMatch(movimientoFinanciero.Id, importeCuenta, TipoMatchConciliacion.Manual);
                     exitosos++;
                 }
                 catch (Exception ex)

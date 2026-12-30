@@ -5,6 +5,7 @@ import { signal } from '@angular/core';
 import { EMPTY, of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CuentasPorPagarComponent } from './cuentas-por-pagar.component';
+import { CuentaBancariaService } from '../../../core/services/cuenta-bancaria.service';
 import { CuentasPorPagarService } from '../../../core/services/cuentas-por-pagar.service';
 import { PermisosRuntimeService } from '../../../core/auth/permisos-runtime.service';
 import { AppAlertService } from '../../../shared/alerts/app-alert.service';
@@ -27,6 +28,7 @@ const applied=(dto:AplicarCuentaPorPagarDto):CuentaPorPagarDto=>row(1,{
 
 describe('CuentasPorPagar: integridad de lectura y recuperación de operaciones',()=>{
   let c:CuentasPorPagarComponent;
+  const cuentaFx={cotizarDocumentoFx:vi.fn()};
   const service={buscar:vi.fn(),getById:vi.fn(),generar:vi.fn(),aplicar:vi.fn(),revertirAplicacion:vi.fn(),anular:vi.fn()};
   const grant=signal(true);
   const contexto=signal<TenantContextoVerificado|null>(null);
@@ -39,7 +41,7 @@ describe('CuentasPorPagar: integridad de lectura y recuperación de operaciones'
     // la dependencia WebCrypto sin colapsar cargas diferentes en una misma huella.
     const huellas = new Map<string,string>();
     vi.spyOn(CxpSolicitud,'huella').mockImplementation(async dto=>{
-      const carga=JSON.stringify([dto.tipo,dto.monto,dto.referenciaExterna??null,dto.cuentaBancariaOrigenId??null,dto.cajaSesionOrigenId??null]);
+      const carga=JSON.stringify([dto.tipo,dto.monto,dto.referenciaExterna??null,dto.cuentaBancariaOrigenId??null,dto.cajaSesionOrigenId??null,dto.conversion??null]);
       if(!huellas.has(carga))huellas.set(carga,(huellas.size+1).toString(16).padStart(64,'0'));
       return huellas.get(carga)!;
     });
@@ -52,7 +54,7 @@ describe('CuentasPorPagar: integridad de lectura y recuperación de operaciones'
     service.buscar.mockReturnValue(of(pag([row(1),row(2)])));
     service.getById.mockImplementation((id:number)=>of(ok(row(id))));
     TestBed.configureTestingModule({providers:[
-      {provide:CuentasPorPagarService,useValue:service},
+      {provide:CuentasPorPagarService,useValue:service},{provide:CuentaBancariaService,useValue:cuentaFx},
       {provide:PermisosRuntimeService,useValue:permissions},
       {provide:AppAlertService,useValue:alerts},{provide:TenantContextService,useValue:{contextoVerificado:contexto}}
     ]});
@@ -62,6 +64,27 @@ describe('CuentasPorPagar: integridad de lectura y recuperación de operaciones'
 
   afterEach(()=>vi.restoreAllMocks());
 
+  it('FX: no aplica sin cotización y rechaza recotización implícita tras alterar importe',async()=>{
+    c.seleccionar(1);c.aplicacion={tipo:1,monto:50,referenciaExterna:'QA'};
+    c.seleccionarDestino({cuenta:7,monedaCuenta:'USD'});
+    await c.registrarAplicacion();expect(service.aplicar).not.toHaveBeenCalled();
+    cuentaFx.cotizarDocumentoFx.mockReturnValue(of({tasaId:4,revision:2,origenEspecificacionId:1,codigoOrigen:'HNL',destinoEspecificacionId:2,codigoDestino:'USD',importeOrigen:'50',importeDestino:'2',importeBase:'50',tasa:'0.04',fuenteId:1,venceUtc:new Date(Date.now()+60000).toISOString()}));
+    c.cotizarFx();expect(c.vistaFxVigente()).toBe(true);
+    c.aplicacion.monto=51;c.invalidarFx();
+    await c.registrarAplicacion();expect(service.aplicar).not.toHaveBeenCalled();
+  });
+  it('FX: recuperación de aplicación pendiente exige recibo nativo de esa clave',()=>{
+    const clave='c1d2e3f4-1234-4234-8234-123456789012';
+    const conversion={tasaId:4,revision:2,importeDestinoEsperado:'2'};
+    CxpSolicitud.guardar(contexto()!,1,{clave,fecha:'0001-01-01T00:00:00Z',huella:'a'.repeat(64),conversion,monedaCuenta:'USD'},null);
+    const dto:AplicarCuentaPorPagarDto={tipo:1,monto:50,idempotencyKey:clave,fechaAplicacionUtc:fecha,conversion};
+    const pendiente=applied(dto);
+    service.getById.mockReturnValueOnce(of(ok(pendiente)));c.seleccionar(1);
+    expect(c.aplicacionPendiente(1)).toBe(true);
+    const recibo={pagoId:4,tasaId:4,revision:2,fuenteId:3,codigoOrigen:'HNL',codigoDestino:'USD',importeBase:'50',importeNativo:'2',tasa:'0.04',fechaOperacionUtc:fecha};
+    service.getById.mockReturnValueOnce(of(ok({...pendiente,aplicaciones:[{...pendiente.aplicaciones[0],liquidacionFx:recibo}]})));
+    c.seleccionar(1);expect(c.aplicacionPendiente(1)).toBe(false);
+  });
   it('rechaza metadatos, duplicados, saldos y filas inválidos sin exponer datos y recupera',()=>{
     const valid=pag([row()]);
     for(const response of [

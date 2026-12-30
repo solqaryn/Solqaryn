@@ -6,8 +6,9 @@ import {
   CuentaBancaria,
   CreateCuentaBancariaDto,
   UpdateCuentaBancariaDto,
-  CuentaBancariaQueryFilter
+  CuentaBancariaQueryFilter, UnidadCuentaOperativa
 } from '../models/cuenta-bancaria';
+import type { ConfirmacionFxTesoreria, VistaLiquidacionFx } from '../models/liquidacion-fx';
 import { CuentaBancariaPage } from '../models/cuenta-bancaria-page';
 
 @Injectable({
@@ -37,6 +38,19 @@ export class CuentaBancariaService {
     return this.http.get<{codigo:string;decimales:number;simbolo:string;legado:boolean}>(`${this.apiUrl}/moneda-base`);
   }
 
+  getMonedasOperativas(): Observable<UnidadCuentaOperativa[]> {
+    return this.http.get<UnidadCuentaOperativa[]>(`${this.apiUrl}/monedas-operativas`);
+  }
+
+  cotizarDocumentoFx(cuentaId:number,importeBase:string):Observable<VistaLiquidacionFx> {
+    return this.http.post<VistaLiquidacionFx>(`${environment.apiUrl}/operaciones-bancarias/documento/cotizar`,{cuentaId,importeBase});
+  }
+  cotizarTransferenciaFx(cuentaOrigenId:number,cuentaDestinoId:number,importeOrigen:string):Observable<VistaLiquidacionFx> {
+    return this.http.post<VistaLiquidacionFx>(`${environment.apiUrl}/operaciones-bancarias/transferencia/cotizar`,{cuentaOrigenId,cuentaDestinoId,importeOrigen});
+  }
+  registrarTransferencia(dto:{cuentaId:number;cuentaDestinoId:number;monto:number;referencia:string;idempotencyKey:string;conversion?:ConfirmacionFxTesoreria}):Observable<void>{
+    return this.http.post<void>(`${environment.apiUrl}/operaciones-bancarias/transferencia`,dto);
+  }
   getActivas(): Observable<CuentaBancaria[]> {
     return this.http.get<CuentaBancaria[]>(`${this.apiUrl}/activas`);
   }

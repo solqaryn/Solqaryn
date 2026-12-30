@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "schemaBase": "20261230025000_QaCompraDocumentoReservaR2",
-  "expectedTables": 207,
+  "schemaBase": "20261230053000_QaLiquidacionMonetaria",
+  "expectedTables": 208,
   "frequency": "weekly",
   "rules": {
     "ActivosFijos": {
@@ -2389,7 +2389,8 @@
         "NumeroCuenta",
         "SaldoInicial",
         "MonedaCatalogoId",
-        "MonedaEspecificacionId"
+        "MonedaEspecificacionId",
+        "MonedaBaseAltaEspecificacionId"
       ],
       "columns": [
         "BancoId",
@@ -2404,7 +2405,8 @@
         "NumeroCuenta",
         "SaldoInicial",
         "MonedaCatalogoId",
-        "MonedaEspecificacionId"
+        "MonedaEspecificacionId",
+        "MonedaBaseAltaEspecificacionId"
       ],
       "omit": [
         "ActualizadoPorNombreUsuario",
@@ -4308,7 +4310,9 @@
         "ReferenciaId",
         "Tipo",
         "TrasladoCajaMovimientoId",
-        "VentaId"
+        "VentaId",
+        "LiquidacionMonetariaId",
+        "MontoCuenta"
       ],
       "columns": [
         "Categoria",
@@ -4333,7 +4337,9 @@
         "ReferenciaId",
         "Tipo",
         "TrasladoCajaMovimientoId",
-        "VentaId"
+        "VentaId",
+        "LiquidacionMonetariaId",
+        "MontoCuenta"
       ],
       "omit": [
         "AnuladoPorNombreUsuario",
@@ -7624,6 +7630,63 @@
         "MigrationId",
         "ProductVersion"
       ]
+    },
+    "LiquidacionesMonetarias": {
+      "kind": "tenant",
+      "predicate": "t.EmpresaId=@empresa",
+      "physicalColumns": [
+        "Id",
+        "EmpresaId",
+        "ActorId",
+        "Finalidad",
+        "TasaId",
+        "TasaRevision",
+        "FuenteId",
+        "BaseEspecificacionId",
+        "OrigenEspecificacionId",
+        "DestinoEspecificacionId",
+        "Tasa",
+        "FechaOperacionUtc",
+        "ImporteOrigen",
+        "ImporteDestino",
+        "ImporteBase",
+        "DecimalesOrigen",
+        "DecimalesDestino",
+        "CuentaOrigenId",
+        "CuentaDestinoId",
+        "FacturaPagoId",
+        "PagoProveedorAplicacionId",
+        "ClaveIdempotenciaHash",
+        "HuellaSolicitud"
+      ],
+      "columns": [
+        "Id",
+        "EmpresaId",
+        "Finalidad",
+        "TasaId",
+        "TasaRevision",
+        "FuenteId",
+        "BaseEspecificacionId",
+        "OrigenEspecificacionId",
+        "DestinoEspecificacionId",
+        "Tasa",
+        "FechaOperacionUtc",
+        "ImporteOrigen",
+        "ImporteDestino",
+        "ImporteBase",
+        "DecimalesOrigen",
+        "DecimalesDestino",
+        "CuentaOrigenId",
+        "CuentaDestinoId",
+        "FacturaPagoId",
+        "PagoProveedorAplicacionId"
+      ],
+      "omit": [
+        "ActorId",
+        "ClaveIdempotenciaHash",
+        "HuellaSolicitud"
+      ],
+      "restore": "Snapshot histórico inmutable: importar sólo en ensayo acreditado; no volver a liquidar, recotizar, ni recrear autoridad de actor o claves. Referencias de catálogo se resuelven por identidad acreditada."
     }
   },
   "notes": [
@@ -7633,6 +7696,7 @@
     "PHY02: reconciliación de agregados QA posteriores; calendario solo tenant (historial omitido por privacidad), campañas y relaciones tenant, identidad de caja y foto privada mediante adaptador; ningún locator ni retiro pendiente se exporta.",
     "PHY04: expediente de unidad serializada con relación a evento y lote opcional; adjuntos verificados únicamente del titular y sin identificadores de objeto R2.",
     "PHY05: registro patrimonial independiente de inventario, documentación y galería privada del titular; no inferir conversiones, no exportar cargas ni retiros pendientes.",
-    "PHY06: ciclo patrimonial y ledger inmutable tenant, sin compras/pagos; documento vinculado se exporta por adaptador patrimonial vigente. No exportar idempotencia ni actor global. Restaurar referencias en ensayo autorizado, nunca reejecutar eventos."
+    "PHY06: ciclo patrimonial y ledger inmutable tenant, sin compras/pagos; documento vinculado se exporta por adaptador patrimonial vigente. No exportar idempotencia ni actor global. Restaurar referencias en ensayo autorizado, nunca reejecutar eventos.",
+    "AUD06: snapshot monetario tenant y monto nativo; no exportar actor ni claves técnicas, no recotizar históricos ni crear movimientos a través de restauración."
   ]
 }

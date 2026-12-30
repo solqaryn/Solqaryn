@@ -54,7 +54,7 @@ public sealed class CuentaPorPagarService : ICuentaPorPagarService
             throw new BusinessRuleException("El identificador de la cuenta por pagar debe ser válido.");
 
         var entity = await _repository.GetByIdAsync(id);
-        return entity is null ? null : Map(entity);
+        return entity is null ? null : await MapConLiquidacionAsync(entity);
     }
 
     public async Task<CuentaPorPagarDto> GenerarAsync(GenerarCuentaPorPagarDto dto)
@@ -139,7 +139,13 @@ public sealed class CuentaPorPagarService : ICuentaPorPagarService
     {
         ArgumentNullException.ThrowIfNull(dto);
         ObtenerUsuarioId();
-        ValidarFechaUtc(dto.FechaAplicacionUtc, "La fecha de aplicación");
+        if(dto.Conversion is not null)
+        {
+            if(dto.CuentaBancariaOrigenId is not >0||dto.CajaSesionOrigenId.HasValue||dto.Tipo!=TipoAplicacionCuentaPorPagar.Pago||
+                dto.FechaAplicacionUtc!=default||_tesoreria is null)
+                throw new BusinessRuleException("El pago multimoneda requiere una cuenta bancaria y fecha de servidor.");
+        }
+        else ValidarFechaUtc(dto.FechaAplicacionUtc, "La fecha de aplicación");
         if (dto.CajaSesionOrigenId.HasValue && (dto.CuentaBancariaOrigenId.HasValue || dto.CajaSesionOrigenId is <=0
                 || dto.Tipo!=TipoAplicacionCuentaPorPagar.Pago || _tesoreria is null))
             throw new BusinessRuleException("El pago de proveedor requiere una sola sesión de caja operativa.");
@@ -169,19 +175,23 @@ public sealed class CuentaPorPagarService : ICuentaPorPagarService
                            || await _tesoreria.ObtenerSesionPagoProveedorAsync(replay.Id) != dto.CajaSesionOrigenId)))
                     throw new ConflictException("La clave de idempotencia ya fue utilizada con un payload diferente.");
 
+                if(_tesoreria is not null&&dto.CuentaBancariaOrigenId.HasValue)
+                    await _tesoreria.VerificarReplayDocumentoFxAsync(replay.Id,false,ObtenerUsuarioId(),dto.Conversion);
                 actualizada = entity;
                 return;
             }
 
             var anterior = Snapshot(entity);
             AplicacionCuentaPorPagar aplicacion;
+            var fechaConfirmada=dto.Conversion is null?dto.FechaAplicacionUtc:
+                await _tesoreria!.FechaOperacionDocumentoFxAsync(ObtenerUsuarioId());
             try
             {
                 aplicacion = entity.Aplicar(
                     dto.Tipo,
                     dto.Monto,
                     clave,
-                    dto.FechaAplicacionUtc,
+                    fechaConfirmada,
                     referencia);
             }
             catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
@@ -201,7 +211,11 @@ public sealed class CuentaPorPagarService : ICuentaPorPagarService
 
             await _repository.SaveChangesAsync();
             if (dto.CuentaBancariaOrigenId is int cuenta)
-                await _tesoreria!.VincularPagoProveedorBancoAsync(aplicacion,cuenta,entity.Moneda,usuarioId);
+            {
+                if(dto.Conversion is not null)
+                    await _tesoreria!.VincularPagoProveedorBancoFxAsync(aplicacion,cuenta,entity.Moneda,usuarioId,dto.Conversion);
+                else await _tesoreria!.VincularPagoProveedorBancoAsync(aplicacion,cuenta,entity.Moneda,usuarioId);
+            }
             if(dto.CajaSesionOrigenId is int sesion)
                 await _tesoreria!.VincularPagoCajaAsync(sesion,null,aplicacion.Id,aplicacion.Monto,entity.Moneda,
                     aplicacion.FechaAplicacionUtc,usuarioId);
@@ -214,7 +228,7 @@ public sealed class CuentaPorPagarService : ICuentaPorPagarService
             actualizada = entity;
         });
 
-        return Map(actualizada ?? throw new InvalidOperationException("La aplicación no produjo un resultado."));
+        return await MapConLiquidacionAsync(actualizada ?? throw new InvalidOperationException("La aplicación no produjo un resultado."));
     }
 
     public async Task<CuentaPorPagarDto> RevertirAplicacionAsync(int id, RevertirAplicacionCuentaPorPagarDto dto)
@@ -271,7 +285,7 @@ public sealed class CuentaPorPagarService : ICuentaPorPagarService
             actualizada = entity;
         });
 
-        return Map(actualizada ?? throw new InvalidOperationException("La reversión no produjo un resultado."));
+        return await MapConLiquidacionAsync(actualizada ?? throw new InvalidOperationException("La reversión no produjo un resultado."));
     }
 
     public async Task<CuentaPorPagarDto> AnularAsync(int id, AnularCuentaPorPagarDto dto)
@@ -432,6 +446,21 @@ public sealed class CuentaPorPagarService : ICuentaPorPagarService
         x.Saldo,
         x.Estado
     };
+
+    private async Task<CuentaPorPagarDto> MapConLiquidacionAsync(CuentaPorPagar entidad)
+    {
+        var dto=Map(entidad);
+        if(_tesoreria is not null&&dto.Aplicaciones.Count>0)
+        {
+            var snapshots=await _tesoreria.ConsultarLiquidacionesDocumentoAsync(dto.Aplicaciones.Select(p=>p.Id).ToArray(),false);
+            if(snapshots is not null)
+            {
+                var porPago=snapshots.ToDictionary(x=>x.PagoId);
+                foreach(var pago in dto.Aplicaciones)if(porPago.TryGetValue(pago.Id,out var snapshot))pago.LiquidacionFx=snapshot;
+            }
+        }
+        return dto;
+    }
 
     private static CuentaPorPagarDto Map(CuentaPorPagar x) => new()
     {

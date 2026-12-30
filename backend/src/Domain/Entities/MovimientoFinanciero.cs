@@ -11,6 +11,19 @@ public class MovimientoFinanciero
     public string Concepto { get; set; } = string.Empty;
     public string? Descripcion { get; set; }
     public decimal Monto { get; set; }
+    // Monto permanece en la unidad contable; MontoCuenta conserva la pata bancaria nativa.
+    // Los movimientos históricos no se reinterpretan y mantienen ambos campos nulos.
+    public int? LiquidacionMonetariaId { get; private set; }
+    public decimal? MontoCuenta { get; private set; }
+    public void VincularLiquidacionMonetaria(Bancos.LiquidacionMonetariaRegistro liquidacion,int cuenta)
+    {
+        ArgumentNullException.ThrowIfNull(liquidacion);
+        if(Id!=0||liquidacion.Id<=0||LiquidacionMonetariaId.HasValue||MontoCuenta.HasValue||ModuloOrigen!="Bancos"||
+           ReferenciaId!=cuenta||cuenta<=0||Monto!=liquidacion.ImporteBase)
+            throw new InvalidOperationException("La liquidación no coincide con el movimiento bancario nuevo.");
+        liquidacion.ValidarMovimiento(this,cuenta);
+        LiquidacionMonetariaId=liquidacion.Id;MontoCuenta=liquidacion.ImporteCuenta(cuenta);
+    }
     public EstadoMovimientoFinanciero Estado { get; set; } = EstadoMovimientoFinanciero.Pagado;
 
     // Compatibilidad ERP-N0: el enum nullable sigue siendo leído/escrito por los

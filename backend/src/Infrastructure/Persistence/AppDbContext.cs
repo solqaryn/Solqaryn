@@ -139,6 +139,7 @@ public partial class AppDbContext : DbContext
     public DbSet<ReservaInventario> ReservasInventario => Set<ReservaInventario>();
     public DbSet<ReservaInventarioDetalle> ReservaInventarioDetalles => Set<ReservaInventarioDetalle>();
     public DbSet<MovimientoFinanciero> MovimientosFinancieros => Set<MovimientoFinanciero>();
+    public DbSet<global::Solqaryn.Domain.Entities.Bancos.LiquidacionMonetariaRegistro> LiquidacionesMonetarias => Set<global::Solqaryn.Domain.Entities.Bancos.LiquidacionMonetariaRegistro>();
     public DbSet<Venta> Ventas => Set<Venta>();
     public DbSet<VentaDetalle> VentaDetalles => Set<VentaDetalle>();
     public DbSet<Factura> Facturas => Set<Factura>();
@@ -356,6 +357,7 @@ public partial class AppDbContext : DbContext
         ValidarPerfilesFiscales();
         ValidarDocumentosProtegidos();
         ValidarSeleccionMoneda();
+        ValidarEscriturasLiquidacion();
         if (RequiereBloqueoMonetario())throw new InvalidOperationException("Las escrituras monetarias HTTP requieren SaveChangesAsync.");
         if (CommercialRequestRequiresTenant && ChangeTracker.Entries().Any(e =>
             (e.Entity is PoliticaCosteoInventario or CentroCosto or CreditoCliente or CategoriaGaleria or Almacen or UbicacionAlmacen or CargaMasivaError || ContabilidadAlcanceEstandar.Afecta(e.Entity) || QaCommercialOwnershipModel.OwnedTables.Any(t => t.Entity == e.Metadata.ClrType)) &&
@@ -383,6 +385,7 @@ public partial class AppDbContext : DbContext
         ValidarPerfilesFiscales();
         ValidarDocumentosProtegidos();
         ValidarSeleccionMoneda();
+        ValidarEscriturasLiquidacion();
         // Share the same config row lock as selection, until the write commits.
         await using var monedaTx = RequiereBloqueoMonetario()&&Database.IsRelational()&&Database.CurrentTransaction is null
             ? await Database.BeginTransactionAsync(cancellationToken) : null;
@@ -796,6 +799,8 @@ public partial class AppDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+        modelBuilder.Entity<global::Solqaryn.Domain.Entities.Bancos.LiquidacionMonetariaRegistro>()
+            .HasQueryFilter("LiquidacionPrivada",r=>AuthorizedEmpresaId.HasValue&&AuthorizedEmpresaId==r.EmpresaId);
         modelBuilder.Entity<CampanaVitrina>().HasQueryFilter("VitrinaTenant", x=>!CommercialRequestRequiresTenant || AuthorizedEmpresaId==x.EmpresaId);
         modelBuilder.Entity<CampanaVitrinaProducto>().HasQueryFilter("VitrinaTenant", x=>!CommercialRequestRequiresTenant || AuthorizedEmpresaId==x.EmpresaId);
         modelBuilder.Entity<CampanaVitrinaCategoria>().HasQueryFilter("VitrinaTenant", x=>!CommercialRequestRequiresTenant || AuthorizedEmpresaId==x.EmpresaId);

@@ -70,6 +70,22 @@ public class OperacionBancariaController : ControllerBase
         return Ok();
     }
 
+    [HttpPost("documento/cotizar")]
+    [RequierePermiso(ModuloSistema.Finanzas, AccionPermiso.Ver)]
+    public async Task<IActionResult> CotizarDocumento([FromBody] CotizarDocumentoFxDto dto)
+    {
+        if (!TryGetUsuarioId(out var usuarioId)) return Unauthorized();
+        return Ok(await _service.CotizarDocumentoFxAsync(dto,usuarioId));
+    }
+
+    [HttpPost("transferencia/cotizar")]
+    [RequierePermiso(ModuloSistema.Finanzas, AccionPermiso.Ver)]
+    public async Task<IActionResult> CotizarTransferencia([FromBody] CotizarTransferenciaFxDto dto)
+    {
+        if (!TryGetUsuarioId(out var usuarioId)) return Unauthorized();
+        return Ok(await _service.CotizarTransferenciaFxAsync(dto,usuarioId));
+    }
+
     [HttpPost("transferencia")]
     [RequierePermiso(ModuloSistema.Finanzas, AccionPermiso.Crear)]
     public async Task<IActionResult> RegistrarTransferencia([FromBody] TransferenciaBancariaDto dto)

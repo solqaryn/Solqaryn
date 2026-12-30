@@ -18,6 +18,12 @@ public static class MonedaBaseModel
         var cuenta=model.Entity<CuentaBancaria>();
         cuenta.Property<int?>(nameof(CuentaBancaria.MonedaCatalogoId));
         cuenta.Property<int?>(nameof(CuentaBancaria.MonedaEspecificacionId));
+        cuenta.Property<int?>(nameof(CuentaBancaria.MonedaBaseAltaEspecificacionId));
+        cuenta.HasOne<MonedaEspecificacion>().WithMany().HasForeignKey(nameof(CuentaBancaria.MonedaBaseAltaEspecificacionId))
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_CuentasBancarias_MonedaBaseAlta");
+        cuenta.HasIndex(nameof(CuentaBancaria.MonedaBaseAltaEspecificacionId)).HasDatabaseName("IX_CuentasBancarias_MonedaBaseAlta");
+        cuenta.ToTable("CuentasBancarias",t=>t.HasCheckConstraint("CK_CuentaBancaria_MonedaSecundaria",
+            "MonedaBaseAltaEspecificacionId IS NULL OR (MonedaCatalogoId IS NOT NULL AND MonedaEspecificacionId IS NOT NULL AND MonedaEspecificacionId<>MonedaBaseAltaEspecificacionId AND SaldoInicial=0)"));
         cuenta.HasOne<Moneda>().WithMany().HasForeignKey("MonedaCatalogoId","Moneda")
             .HasPrincipalKey(nameof(Moneda.Id),nameof(Moneda.Codigo)).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_CuentasBancarias_MonedaCodigo");
         cuenta.HasOne<MonedaEspecificacion>().WithMany().HasForeignKey("MonedaCatalogoId","MonedaEspecificacionId")

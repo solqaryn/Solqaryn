@@ -23,6 +23,7 @@ public sealed class CuentaPorPagarDto
 
 public sealed class AplicacionCuentaPorPagarDto
 {
+    public Solqaryn.Application.DTOs.Bancos.LiquidacionDocumentoVistaDto? LiquidacionFx { get; set; }
     public int Id { get; set; }
     public TipoAplicacionCuentaPorPagar Tipo { get; set; }
     public decimal Monto { get; set; }
@@ -47,6 +48,7 @@ public sealed class GenerarCuentaPorPagarDto
 
 public sealed class AplicarCuentaPorPagarDto
 {
+    public Solqaryn.Application.DTOs.Bancos.ConfirmacionFxTesoreriaDto? Conversion { get; set; }
     public int? CuentaBancariaOrigenId { get; set; }
     public int? CajaSesionOrigenId { get; set; }
     [Required]

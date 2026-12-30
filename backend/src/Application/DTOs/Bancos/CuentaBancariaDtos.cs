@@ -10,6 +10,7 @@ public sealed class CuentaBancariaDto
     public string NumeroCuenta { get; init; } = string.Empty;
     public string Moneda { get; init; } = string.Empty;
     public decimal SaldoInicial { get; init; }
+    public int? MonedaEspecificacionId { get; init; }
     public EstadoCuentaBancaria Estado { get; init; }
 }
 

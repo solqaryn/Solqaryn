@@ -37,6 +37,13 @@ public class CuentaBancariaController : ControllerBase
         return Ok(new { resumen.Codigo,resumen.Decimales,resumen.Simbolo,resumen.Legado });
     }
 
+    [HttpGet("monedas-operativas")]
+    [RequierePermiso(ModuloSistema.Finanzas, AccionPermiso.Ver)]
+    public async Task<IActionResult> MonedasOperativas([FromServices] IMonedaCuentaBancariaService monedas,CancellationToken ct)
+    {
+        return Ok(await monedas.ListarAsync(ct));
+    }
+
     [HttpGet("activas")]
     [RequierePermiso(ModuloSistema.Finanzas, AccionPermiso.Ver)]
     public async Task<IActionResult> GetActivas()

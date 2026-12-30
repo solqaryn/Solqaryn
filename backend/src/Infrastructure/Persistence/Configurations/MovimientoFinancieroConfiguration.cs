@@ -21,6 +21,12 @@ public class MovimientoFinancieroConfiguration : IEntityTypeConfiguration<Movimi
         builder.Property(m => m.ModuloOrigen).IsRequired().HasMaxLength(30);
         builder.Property(m => m.MotivoAnulacion).HasMaxLength(500);
         builder.Property(m => m.Monto).HasColumnType("decimal(18,2)");
+        builder.Property(m => m.MontoCuenta).HasColumnType("decimal(18,2)");
+        builder.HasOne<global::Solqaryn.Domain.Entities.Bancos.LiquidacionMonetariaRegistro>().WithMany()
+            .HasForeignKey(m=>m.LiquidacionMonetariaId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_MovFin_Liquidacion");
+        builder.HasIndex(m=>new {m.LiquidacionMonetariaId,m.Tipo}).IsUnique().HasDatabaseName("UX_MovFin_Liquidacion_Tipo");
+        builder.ToTable("MovimientosFinancieros",t=>t.HasCheckConstraint("CK_MovFin_Liquidacion_Importe",
+            QaAud06LiquidacionPhysicalContract.Pata));
 
         builder.HasIndex(m => m.CompraId);
         builder.HasIndex(m => m.VentaId);

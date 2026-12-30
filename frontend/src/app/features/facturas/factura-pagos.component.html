@@ -59,7 +59,7 @@
         <div class="campos">
           <mat-form-field appearance="outline">
             <mat-label>Monto recibido</mat-label>
-            <input matInput type="number" min="0.01" [attr.max]="metodoSeleccionado()?.permiteCambio ? null : item.saldoPendiente" step="0.01" [disabled]="guardando() || confirmandoPago()" [(ngModel)]="pago.monto">
+            <input matInput type="number" min="0.01" [attr.max]="metodoSeleccionado()?.permiteCambio ? null : item.saldoPendiente" step="0.01" [disabled]="guardando() || confirmandoPago()" [(ngModel)]="pago.monto" (ngModelChange)="montoFxCambio()">
             <span matTextPrefix>{{ item.moneda }}&nbsp;</span>
             @if (cambioEstimado() > 0) {
               <mat-hint>Cambio estimado: {{ cambioEstimado() | monedaRegional:item.moneda:'symbol':'1.2-2' }}</mat-hint>
@@ -98,9 +98,19 @@
 
           @if (permiteCuentaTesoreria() || permiteCajaTesoreria()) {
             <app-destino-tesoreria [permiteBanco]="permiteCuentaTesoreria()" [permiteCaja]="permiteCajaTesoreria()"
-              [identidad]="item.id" [moneda]="item.moneda" [banco]="pago.bancoId" [inactivo]="guardando() || confirmandoPago() || pagoPendiente()"
+              [identidad]="item.id" [moneda]="item.moneda" [banco]="pago.bancoId" [permiteFx]="permiteCuentaTesoreria()" [inactivo]="guardando() || confirmandoPago() || (pagoPendiente() && !solicitudFxPendiente())"
               [cuentaElegida]="pago.cuentaBancariaDestinoId" [sesionElegida]="pago.cajaSesionDestinoId"
               (seleccion)="seleccionarDestinoTesoreria($event)" />
+          }
+          @if (requiereFx()) {
+            <div role="group" aria-label="Liquidación multimoneda">
+              @if (!solicitudFxPendiente()) {
+                <button mat-icon-button type="button" (click)="cotizarFx()" [disabled]="cotizandoFx() || guardando() || confirmandoPago() || pagoPendiente()" aria-label="Cotizar importe nativo" matTooltip="Cotizar importe nativo"><mat-icon>currency_exchange</mat-icon></button>
+                @if (vistaFxVigente()) {<p role="status">Importe nativo: <strong>{{cotizacionFx()?.importeDestino}} {{monedaCuentaFx}}</strong>. Tasa {{cotizacionFx()?.tasa}}, revisión {{cotizacionFx()?.revision}}.</p>}
+                @else {<p role="status">Confirma el importe nativo con una cotización vigente. No se realiza ningún cobro externo.</p>}
+              } @else {<p role="status">Reintento de la solicitud original: {{solicitudFxPendiente()?.conversion?.importeDestinoEsperado}} {{monedaCuentaFx}}. No se recotiza.</p>}
+              @if(errorFx()){<p role="alert">{{errorFx()}}</p>}
+            </div>
           }
           <mat-form-field appearance="outline" class="observaciones">
             <mat-label>Observaciones</mat-label>
@@ -263,7 +273,9 @@
                   <td>{{ pagoItem.bancoNombre || '—' }}@if (pagoItem.bancoCodigo) { ({{ pagoItem.bancoCodigo }}) }</td>
                   <td>{{ pagoItem.referencia || '—' }}</td>
                   <td>{{ pagoItem.montoRecibido | monedaRegional:item.moneda:'symbol':'1.2-2' }}</td>
-                  <td>{{ pagoItem.monto | monedaRegional:item.moneda:'symbol':'1.2-2' }}</td>
+                  <td>{{ pagoItem.monto | monedaRegional:item.moneda:'symbol':'1.2-2' }}
+                    @if(pagoItem.liquidacionFx; as fx){<small style="display:block">Nativo: {{fx.importeNativo}} {{fx.codigoDestino}} · tasa {{fx.tasa}} (rev. {{fx.revision}})</small>}
+                  </td>
                   <td>{{ pagoItem.cambio | monedaRegional:item.moneda:'symbol':'1.2-2' }}</td>
                   <td>{{ pagoItem.anulado ? 'Anulado' : 'Aplicado' }}</td>
                   <td>

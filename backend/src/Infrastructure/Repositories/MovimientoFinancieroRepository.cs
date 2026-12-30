@@ -8,7 +8,7 @@ using CatalogoMetodoPago = Solqaryn.Domain.Entities.Catalogos.MetodoPago;
 
 namespace Solqaryn.Infrastructure.Repositories;
 
-public class MovimientoFinancieroRepository : IMovimientoFinancieroRepository
+public partial class MovimientoFinancieroRepository : IMovimientoFinancieroRepository
 {
     private readonly AppDbContext _context;
     private readonly IUsuarioScopeService _usuarioScope;
@@ -149,6 +149,7 @@ public class MovimientoFinancieroRepository : IMovimientoFinancieroRepository
         await ExigirPermisoTesoreriaAsync(ModuloSistema.Finanzas,AccionPermiso.Crear);
         if (_context.Database.CurrentTransaction is null || _context.AuthorizedEmpresaId is not int empresa)
             throw new InvalidOperationException("El cobro y su destino bancario deben guardarse juntos, en la empresa autorizada.");
+        await ValidarOperacionBaseAsync(actor,cuenta,null,pago.Monto,false);
         var destino = await _context.CuentasBancarias
             .FromSqlInterpolated($@"SELECT c.* FROM CuentasBancarias c WHERE c.Id={cuenta} AND c.EmpresaId={empresa} FOR UPDATE")
             .IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync();
@@ -156,6 +157,7 @@ public class MovimientoFinancieroRepository : IMovimientoFinancieroRepository
             || pago.BancoId != destino.BancoId || !string.Equals(moneda,destino.Moneda,StringComparison.OrdinalIgnoreCase))
             throw new BusinessRuleException("La cuenta debe estar activa, pertenecer al banco elegido y usar la misma moneda que la factura.");
         await VerificarPeriodoPuenteBancoAsync(empresa,cuenta,pago.FechaPago);
+        await VerificarPeriodoContableFxAsync(empresa,pago.FechaPago);
         await AddAsync(new MovimientoFinanciero {
             Fecha=pago.FechaPago,Tipo=TipoMovimientoFinanciero.Ingreso,Categoria=CategoriaMovimientoFinanciero.Venta,
             Concepto="Aplicación bancaria de cobro",Descripcion=pago.Referencia,Monto=pago.Monto,
@@ -184,6 +186,7 @@ public class MovimientoFinancieroRepository : IMovimientoFinancieroRepository
             WHERE mc.MovimientoFinancieroId={mov.Id} AND cb.EmpresaId={empresa} AND cb.Estado<>{4}
             LIMIT 1 FOR UPDATE").ToListAsync();
         if (matches.Count != 0) throw new BusinessRuleException("El cobro sigue conciliado en su cuenta bancaria.");
+        await VerificarReversionDocumentoFxAsync(mov,cuenta,empresa,actor,true);
         await VerificarPeriodoPuenteBancoAsync(empresa,cuenta,mov.Fecha);
         mov.Estado=EstadoMovimientoFinanciero.Anulado; mov.FechaAnulacion=DateTime.UtcNow;
         mov.MotivoAnulacion=motivo; mov.AnuladoPorUsuarioId=actor;
@@ -196,6 +199,7 @@ public class MovimientoFinancieroRepository : IMovimientoFinancieroRepository
             throw new InvalidOperationException("La aplicación y el egreso requieren una transacción en la empresa autorizada.");
         if (pago.Tipo != TipoAplicacionCuentaPorPagar.Pago || pago.Id <= 0 || decimal.Round(pago.Monto,2) != pago.Monto)
             throw new BusinessRuleException("Solo un pago persistido de hasta dos decimales puede mover fondos bancarios.");
+        await ValidarOperacionBaseAsync(actor,cuenta,null,pago.Monto,true);
         var origen=await _context.CuentasBancarias
             .FromSqlInterpolated($@"SELECT c.* FROM CuentasBancarias c WHERE c.Id={cuenta} AND c.EmpresaId={empresa} FOR UPDATE")
             .IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync();
@@ -203,6 +207,7 @@ public class MovimientoFinancieroRepository : IMovimientoFinancieroRepository
             || !string.Equals(origen.Moneda,moneda,StringComparison.OrdinalIgnoreCase))
             throw new BusinessRuleException("La cuenta de origen no es válida, activa o de la moneda de la obligación.");
         await VerificarPeriodoPuenteBancoAsync(empresa,cuenta,pago.FechaAplicacionUtc);
+        await VerificarPeriodoContableFxAsync(empresa,pago.FechaAplicacionUtc);
         await AddAsync(new MovimientoFinanciero {
             Fecha=pago.FechaAplicacionUtc,Tipo=TipoMovimientoFinanciero.Egreso,Categoria=CategoriaMovimientoFinanciero.Compra,
             Concepto="Pago bancario de proveedor",Descripcion=pago.ReferenciaExterna,Monto=pago.Monto,
@@ -235,6 +240,7 @@ public class MovimientoFinancieroRepository : IMovimientoFinancieroRepository
             WHERE mc.MovimientoFinancieroId={mov.Id} AND cb.EmpresaId={empresa} AND cb.Estado<>{4}
             LIMIT 1 FOR UPDATE").ToListAsync();
         if(matches.Count!=0) throw new BusinessRuleException("El egreso de proveedor sigue conciliado en el banco.");
+        await VerificarReversionDocumentoFxAsync(mov,cuenta,empresa,actor,false);
         await VerificarPeriodoPuenteBancoAsync(empresa,cuenta,mov.Fecha);
         mov.Estado=EstadoMovimientoFinanciero.Anulado;mov.FechaAnulacion=DateTime.UtcNow;
         mov.AnuladoPorUsuarioId=actor;mov.MotivoAnulacion=motivo;
@@ -425,6 +431,7 @@ public class MovimientoFinancieroRepository : IMovimientoFinancieroRepository
     public async Task<bool> AnularOperacionBancariaAsync(int movimientoId, string motivo, int actor)
     {
         await ExigirPermisoTesoreriaAsync(ModuloSistema.Finanzas,AccionPermiso.Anular);
+        await BloquearIdentidadBancariaAsync(actor,AccionPermiso.Anular);
         var origen = await GetByIdAsync(movimientoId);
         const string prefijo = "IdempotencyKey: ";
         if (origen is null || origen.ModuloOrigen != "Bancos" || origen.CreadoPorUsuarioId is not int creador
@@ -457,12 +464,16 @@ public class MovimientoFinancieroRepository : IMovimientoFinancieroRepository
             || vigentes.Count(x => x.Tipo == TipoMovimientoFinanciero.Ingreso && x.Descripcion == prefijo + clave + "-Ingreso") != 1
             || vigentes.Select(x => x.ReferenciaId).Distinct().Count() != 2 || vigentes[0].Monto != vigentes[1].Monto))
             throw new BusinessRuleException("El traspaso no tiene un ingreso y un egreso equivalentes.");
+        if(vigentes.Any(x=>x.LiquidacionMonetariaId.HasValue))
+            await ValidarIntegridadReversionFxAsync(vigentes,traspaso,creador);
         if (vigentes.All(x => x.Estado == EstadoMovimientoFinanciero.Anulado && x.MotivoAnulacion == motivo))
             return false;
         if (vigentes.Any(x => x.Estado != EstadoMovimientoFinanciero.Pagado))
             throw new BusinessRuleException("Solo se puede anular una operación bancaria vigente y completa.");
 
         var empresa = _context.AuthorizedEmpresaId!.Value;
+        if(vigentes.All(m=>m.LiquidacionMonetariaId is null))
+            await VerificarReversionBaseAsync(empresa,vigentes);
         foreach (var m in vigentes)
         {
             var fecha = m.Fecha.Date;
@@ -529,13 +540,27 @@ public class MovimientoFinancieroRepository : IMovimientoFinancieroRepository
     public async Task<List<MovimientoFinanciero>> GetByBancosIdempotencyKeyAsync(string key, int usuarioId)
     {
         var descripcionBase = $"IdempotencyKey: {key}";
+        var descripcionFx = $"IdempotencyKey: FX-{HashLiquidacion(key)}";
+        // MySQL REPEATABLE READ puede conservar la instantánea de la consulta
+        // de permisos anterior al candado. La identidad bancaria se consulta
+        // con lectura actual después del bloqueo, no con snapshot obsoleto.
+        if(_context.Database.CurrentTransaction is not null)
+        {
+            var empresa=_context.AuthorizedEmpresaId??throw new ForbiddenAccessException("Empresa bancaria no autorizada.");
+            return await _context.MovimientosFinancieros.FromSqlInterpolated($"""
+                SELECT m.* FROM MovimientosFinancieros m WHERE m.EmpresaId={empresa} AND m.ModuloOrigen='Bancos'
+                AND m.CreadoPorUsuarioId={usuarioId} AND m.Descripcion IN ({descripcionBase},{descripcionBase+"-Egreso"},{descripcionBase+"-Ingreso"},{descripcionFx+"-Egreso"},{descripcionFx+"-Ingreso"})
+                ORDER BY m.Id FOR UPDATE
+                """).IgnoreQueryFilters().ToListAsync();
+        }
         return await ConMetodoPago()
             .Where(m =>
                 m.ModuloOrigen == "Bancos" &&
                 m.CreadoPorUsuarioId == usuarioId &&
                 (m.Descripcion == descripcionBase ||
                  m.Descripcion == descripcionBase + "-Egreso" ||
-                 m.Descripcion == descripcionBase + "-Ingreso"))
+                 m.Descripcion == descripcionBase + "-Ingreso" ||
+                 m.Descripcion == descripcionFx + "-Egreso" || m.Descripcion == descripcionFx + "-Ingreso"))
             .OrderBy(m => m.Id)
             .ToListAsync();
     }

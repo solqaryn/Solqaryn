@@ -73,6 +73,9 @@ public class FacturaService : IFacturaService
         string? nombreUsuario)
     {
         var clave = HashClave(dto.ClaveIdempotencia);
+        if(dto.Conversion is not null&&(dto.CuentaBancariaDestinoId is not >0||dto.CajaSesionDestinoId.HasValue||
+            dto.FechaPago.HasValue||usuarioId is not >0||_movimientoFinancieroRepository is null||_auditoria is null||!dto.SaldoEsperado.HasValue))
+            throw new BusinessRuleException("El cobro multimoneda requiere cuenta, saldo confirmado, operador, fecha de servidor y auditoría.");
         var unidad = _monedaOperacion is null ? null : await _monedaOperacion.ResolverOperacionAsync();
         var montoRecibido = unidad is {Legado:false} ?
             PrecisionMonetaria.ExigirImporte(dto.Monto,unidad.Decimales) :
@@ -97,6 +100,9 @@ public class FacturaService : IFacturaService
             : dto.CajaSesionDestinoId.HasValue
                 ? Hash(JsonSerializer.Serialize(new { Version=3, Cobro=datosHuella, Sesion= dto.CajaSesionDestinoId }))
                 : Hash(datosHuella);
+        if(dto.Conversion is not null)
+            huella=Hash(JsonSerializer.Serialize(new{Version=4,Cobro=datosHuella,CuentaDestino=dto.CuentaBancariaDestinoId,
+                dto.Conversion.TasaId,dto.Conversion.Revision,dto.Conversion.ImporteDestinoEsperado,dto.SaldoEsperado}));
         if (dto.CajaSesionDestinoId is <=0 || dto.CajaSesionDestinoId.HasValue && dto.CuentaBancariaDestinoId.HasValue)
             throw new BusinessRuleException("Seleccione un solo destino de tesorería válido.");
 
@@ -107,7 +113,9 @@ public class FacturaService : IFacturaService
             {
                 if (!string.Equals(existente.HuellaSolicitud, huella, StringComparison.Ordinal))
                     throw new ConflictException("La clave ya corresponde a una solicitud de cobro diferente.");
-                return await ToDtoAsync(factura);
+                if(dto.Conversion is not null)
+                    await _movimientoFinancieroRepository!.VerificarReplayDocumentoFxAsync(existente.Id,true,usuarioId!.Value,dto.Conversion);
+                var recuperado=await ToDtoAsync(factura);recuperado.PagoConfirmadoId=existente.Id;return recuperado;
             }
 
             VerificarOperable(factura);
@@ -137,18 +145,21 @@ public class FacturaService : IFacturaService
             var cambio = 0m;
             if (montoRecibido > factura.SaldoPendiente)
             {
-                if (!metodoPagoCatalogo.PermiteCambio)
+                if (dto.Conversion is not null||!metodoPagoCatalogo.PermiteCambio)
                     throw new BusinessRuleException("El pago no puede superar el saldo pendiente de la factura para el método de pago seleccionado.");
 
                 montoAplicado = factura.SaldoPendiente;
                 cambio = Math.Round(montoRecibido - montoAplicado, 2, MidpointRounding.AwayFromZero);
             }
 
+            var fechaConfirmada=dto.Conversion is not null
+                ? await _movimientoFinancieroRepository!.FechaOperacionDocumentoFxAsync(usuarioId!.Value)
+                : dto.FechaPago is DateTime fecha ? (fecha.Kind==DateTimeKind.Unspecified?DateTime.SpecifyKind(fecha,DateTimeKind.Utc):fecha.ToUniversalTime()) : DateTime.UtcNow;
             var pago = new FacturaPago
             {
                 ClaveIdempotenciaHash = clave,
                 HuellaSolicitud = huella,
-                FechaPago = dto.FechaPago is DateTime fecha ? (fecha.Kind==DateTimeKind.Unspecified?DateTime.SpecifyKind(fecha,DateTimeKind.Utc):fecha.ToUniversalTime()) : DateTime.UtcNow,
+                FechaPago = fechaConfirmada,
                 Monto = montoAplicado,
                 MontoRecibido = montoRecibido,
                 Cambio = cambio,
@@ -172,7 +183,11 @@ public class FacturaService : IFacturaService
             await SincronizarMovimientoVentaAsync(factura);
             await _repository.SaveChangesAsync();
             if (dto.CuentaBancariaDestinoId is int cuenta)
-                await _movimientoFinancieroRepository!.VincularCobroBancoAsync(pago,cuenta,factura.Moneda,usuarioId!.Value);
+            {
+                if(dto.Conversion is not null)
+                    await _movimientoFinancieroRepository!.VincularCobroBancoFxAsync(pago,cuenta,factura.Moneda,usuarioId!.Value,dto.Conversion);
+                else await _movimientoFinancieroRepository!.VincularCobroBancoAsync(pago,cuenta,factura.Moneda,usuarioId!.Value);
+            }
             if (dto.CajaSesionDestinoId is int sesion)
                 await _movimientoFinancieroRepository!.VincularPagoCajaAsync(sesion,pago.Id,null,
                     pago.Monto,factura.Moneda,pago.FechaPago,usuarioId!.Value);
@@ -181,7 +196,7 @@ public class FacturaService : IFacturaService
                     $"Pago registrado en factura {factura.NumeroFactura}.", factura.Id, entidad: "FacturaPago",
                     valoresAnteriores: anterior, valoresNuevos: new { PagoId = pago.Id, dto.Monto, dto.MetodoPago, dto.Referencia,
                         factura.Estado, factura.TotalPagado, factura.SaldoPendiente });
-            return await ToDtoAsync(factura);
+            var confirmado=await ToDtoAsync(factura);confirmado.PagoConfirmadoId=pago.Id;return confirmado;
         });
     }
 
@@ -189,7 +204,11 @@ public class FacturaService : IFacturaService
     {
         var clave = HashClave(claveIdempotencia);
         return _repository.EjecutarOperacionAsync<FacturaDto?>(facturaId, async factura =>
-            factura.Pagos.Any(p => p.ClaveIdempotenciaHash == clave) ? await ToDtoAsync(factura) : null);
+        {
+            var pago=factura.Pagos.SingleOrDefault(p=>p.ClaveIdempotenciaHash==clave);
+            if(pago is null)return null;
+            var resultado=await ToDtoAsync(factura);resultado.PagoConfirmadoId=pago.Id;return resultado;
+        });
     }
 
     private static string HashClave(string? clave)
@@ -298,7 +317,7 @@ public class FacturaService : IFacturaService
     public async Task<FacturaDto?> GetByIdParaEnlacePublicoValidadoAsync(int id)
     {
         var factura = await _repository.GetByIdParaEnlacePublicoValidadoAsync(id);
-        return factura is null ? null : await ToDtoAsync(factura);
+        return factura is null ? null : await ToDtoAsync(factura,privado:false);
     }
 
     private static void VerificarOperable(Factura factura)
@@ -393,9 +412,18 @@ public class FacturaService : IFacturaService
         return limpio is not null && limpio.Length > maximo ? limpio[..maximo] : limpio;
     }
 
-    private async Task<FacturaDto> ToDtoAsync(Factura f)
+    private async Task<FacturaDto> ToDtoAsync(Factura f,bool privado=true)
     {
         var dto = ToDto(f);
+        if(privado&&_movimientoFinancieroRepository is not null&&dto.Pagos.Count>0)
+        {
+            var snapshots=await _movimientoFinancieroRepository.ConsultarLiquidacionesDocumentoAsync(dto.Pagos.Select(p=>p.Id).ToArray(),true);
+            if(snapshots is not null)
+            {
+                var porPago=snapshots.ToDictionary(x=>x.PagoId);
+                foreach(var pago in dto.Pagos)if(porPago.TryGetValue(pago.Id,out var snapshot))pago.LiquidacionFx=snapshot;
+            }
+        }
         if (_empresaDocumentoIdentity is not null)
         {
             var identidad = await _empresaDocumentoIdentity.ObtenerAsync(escritura: false);
