@@ -1,0 +1,112 @@
+{
+  "point": "AUD-05",
+  "scope": {
+    "repo": "solqaryn/Solqaryn",
+    "branch": "qa",
+    "production": 0,
+    "dev": 0,
+    "purchases_real": 0,
+    "payments_real": 0,
+    "public_frontend_changed": false
+  },
+  "clinical": {
+    "historical_purchase": [
+      50451059461,
+      50484820379
+    ],
+    "backend_unique": 21,
+    "ui_directed": 3,
+    "model": 52668489162,
+    "lock": 52669206796
+  },
+  "runtime": {
+    "backend_sha": "9e02cadc69d4074401fefbab079dc2cd815f621c",
+    "backend_deploy": "dep-dcq85vvlot8c73ffg070",
+    "frontend_sha": "fac776710c89553896b61835d6b4485b0bdc72dd",
+    "frontend_deploy": "dpl_Dt9yU9amvchRPLAYk3eQqUPPHVEC",
+    "candidate_live_sha": "7dfb9a5ead687236cd6e7f4a11fdc82a744820ae"
+  },
+  "sql": {
+    "backup_sha256": "fa3bdd356e6a456f582360b0ec39adbfc09929b6619d410faf14606c8b6bcf1b",
+    "rehearsal_sha256": "420886e82f9ad33093b9b6af4d751096f991d1e66e057013869cf3842abbd54d",
+    "real_result_sha256": "01cd6158402561d27fa9280ecf734faddaeb7ed4b716de4f954b1d5548519375",
+    "tables": 207,
+    "migrations": 161,
+    "triggers": 181,
+    "historic_hashes": 206,
+    "fks": 698,
+    "orphan_fk": 0,
+    "acl_read_only": [
+      "ReglasImpuestoPerfilFiscal",
+      "ReglasDocumentoPerfilFiscal"
+    ],
+    "grantable": false
+  },
+  "live": {
+    "run": 52678405336,
+    "job": 163029950513,
+    "attempt": 2,
+    "artifact": 18210748932,
+    "artifact_sha256": "57b040520654f5136fb5158df86470a634b6a713ee37608d43b04c00bb5ee5d1",
+    "result_sha256": "6abfbf2c281527d5ea6d6f44682b03bbda9d6f3d47c7b5a15200526b6a1f9e54",
+    "first_job": 163026272033,
+    "first_artifact": 18209978186,
+    "first_artifact_sha256": "4685169dbb5c1cda4ce8a05b260406b4363b0b0ff9699deb24f2526112fcd719",
+    "first_failure": "SELECT fiscal QA denegado; no compras ni anexos creados"
+  },
+  "readback": {
+    "audit_sha256": "dcbca00877a87252921fe10285a848768680a6f8938077b595dfa2ee3ddf8b4a",
+    "after_live": {
+      "A": "PASS",
+      "B": "PASS",
+      "phase": "after_live",
+      "tenants": 2,
+      "actors": 3,
+      "stock_preserved": true,
+      "payments_and_journals_zero": true,
+      "R2_objects": 0
+    },
+    "after_cleanup": {
+      "A": "PASS",
+      "B": "PASS",
+      "phase": "after_cleanup",
+      "tenants": 2,
+      "actors": 3,
+      "stock_preserved": true,
+      "payments_and_journals_zero": true,
+      "R2_objects": 0
+    },
+    "actors_revoked": 3,
+    "tenants_archived": 2,
+    "history_preserved": true,
+    "active_temporary_grants": 0,
+    "active_temporary_memberships": 0,
+    "timer": "inactive",
+    "secret_removed": true,
+    "other_secrets_unchanged": true
+  },
+  "visual": {
+    "run": 52681415920,
+    "job": 163036138509,
+    "artifact": 18212021532,
+    "sha256": "6f500ec30497712f9427fe5520d4e930a6c02413dc601ea85f2ae139168e4418",
+    "widths": [
+      320,
+      390,
+      768,
+      1280
+    ],
+    "cases": 2,
+    "captures": 8,
+    "scope": "QA aislado, sin mutaciones de negocio",
+    "mobile_capture_note": "Las capturas largas del editor incluyen barra superior fija al desplazarse; la geometría de las tarjetas y el estado lector se verificaron por separado. No se afirma una auditoría global del encabezado."
+  },
+  "continuity": {
+    "previous": 66,
+    "certified": 67,
+    "deferred": 9,
+    "active": 7,
+    "next": "AUD-06",
+    "aud11": "pendiente canónico HTTP 502"
+  }
+}

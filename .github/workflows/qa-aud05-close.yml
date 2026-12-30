@@ -1,0 +1,46 @@
+name: QA - AUD05 cierre de evidencia
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud05-close.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  close:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock y conciliación causal
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = fac776710c89553896b61835d6b4485b0bdc72dd
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-aud05-close.py .github/workflows/qa-aud05-close.yml docs/evidencias/QA_AUD_05_ACTA_CIERRE_2026-12-29.md docs/evidencias/QA_AUD_05_CONCILIACION_CIERRE_2026-12-29.json | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          python3 .github/qa/qa-aud05-close.py
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+      - name: Comprobación anónima exacta, sólo lectura
+        run: |
+          node <<'JS'
+          const assert=require('node:assert/strict');
+          const admin='https://solqarynqa-nu.vercel.app',backend='https://solqaryn.onrender.com',publicQa='https://solqarynqapublica.vercel.app';
+          const opts={redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(85000)};
+          (async()=>{
+            const ready=await fetch(backend+'/health/ready',opts);assert.equal(ready.status,200);const body=await ready.json();assert.equal(body.status,'ready');assert.equal(body.database,'connected');
+            const h=await fetch(admin+'/api/health',opts);assert.equal(h.status,200);assert.equal(h.headers.get('x-solqaryn-backend-commit'),'9e02cadc69d4074401fefbab079dc2cd815f621c');assert.equal(h.headers.get('x-solqaryn-frontend-commit'),'fac776710c89553896b61835d6b4485b0bdc72dd');
+            const anon=await fetch(admin+'/api/compras/45/documentos',opts);assert.ok([401,403].includes(anon.status));
+            assert.equal((await fetch(publicQa+'/compras',opts)).status,404);
+            const login=await fetch(admin+'/login',opts);assert.equal(login.status,200);
+            console.log('QA_AUD05_CLOSURE=PASS; READY_DB=PASS; EXACT_SHA=PASS; ANON=DENIED; PUBLIC_PRIVATE=404');
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
