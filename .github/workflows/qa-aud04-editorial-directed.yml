@@ -14,14 +14,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - name: Scope Lock y evidencia previa exacta
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 50cbd1d4c59187df4957633e296f32a51eef93c1
+          test "$(git rev-parse HEAD^)" = 54ba83ab318b35b7545a7105c38f9d00dc555a1d
           node scripts/verify-project-scope.mjs
           git diff --check 3dc6685645c253483196f457e07c6a0ec5384bdf HEAD
           git diff --exit-code HEAD^ HEAD -- frontend/src frontend/server backend
@@ -68,14 +68,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - name: Scope Lock y evidencia previa exacta
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 50cbd1d4c59187df4957633e296f32a51eef93c1
+          test "$(git rev-parse HEAD^)" = 54ba83ab318b35b7545a7105c38f9d00dc555a1d
           node scripts/verify-project-scope.mjs
           git diff --check 3dc6685645c253483196f457e07c6a0ec5384bdf HEAD
           git diff --exit-code HEAD^ HEAD -- frontend/src frontend/server backend
