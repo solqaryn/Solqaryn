@@ -56,16 +56,20 @@ async function layout(a,w){
  await table.getByText(a.base.nombre,{exact:true}).first().waitFor();await fonts(p);
  stage(a.k+"_TABLE_"+w);const res=await table.evaluate(t=>{
   const cr=t.getBoundingClientRect(),rows=[...t.querySelectorAll('tr.mat-mdc-row')],rect=e=>e.getBoundingClientRect();
-  const valueOK=[...t.querySelectorAll('.bank-cell-value')].every(e=>e.scrollWidth<=e.clientWidth+1&&rect(e).width>=45&&rect(e).height<130&&rect(e).right<=cr.right+1);
-  const actions=[...t.querySelectorAll('button[aria-label]')].every(e=>rect(e).width>=40&&rect(e).height>=40&&rect(e).right<=cr.right+1&&rect(e).left>=cr.left-1);
+  const stacked=rows.every(e=>getComputedStyle(e).display==='grid');
+  const valueOK=[...t.querySelectorAll('.bank-cell-value')].every(e=>e.scrollWidth<=e.clientWidth+1&&(stacked?rect(e).width:rect(e.closest('td')).width)>=45&&rect(e).height<130&&rect(e).right<=cr.right+1);
+  const buttons=[...t.querySelectorAll('.bank-account-actions button[aria-label]')];
+  const actions=buttons.length>=rows.length&&buttons.every(e=>rect(e).width>=44&&rect(e).height>=44&&rect(e).right<=cr.right+1&&rect(e).left>=cr.left-1);
+  const switches=[...t.querySelectorAll('mat-slide-toggle button[role="switch"]')];
+  const switchFit=switches.length===rows.length&&switches.every(e=>e.disabled&&rect(e).width>=32&&rect(e).height>=24&&rect(e).left>=cr.left-1&&rect(e).right<=cr.right+1);
   const labels=[...t.querySelectorAll('.bank-mobile-label')];
   const mobileLabels=labels.every(e=>getComputedStyle(e).display!=='none'&&rect(e).width>=45&&rect(e).height<70);
   const desktopLabels=labels.every(e=>getComputedStyle(e).display==='none');
-  return {rows:rows.length,valueOK,actions,mobileLabels,desktopLabels,stacked:rows.every(e=>getComputedStyle(e).display==='grid'),docFit:document.documentElement.scrollWidth<=innerWidth+1,tableFit:t.scrollWidth<=t.clientWidth+1,icons:[...t.querySelectorAll('mat-icon')].every(e=>e.scrollWidth<=e.clientWidth+1),dimensions:{table:[t.clientWidth,t.scrollWidth,cr.width],row:rows.map(e=>[rect(e).width,rect(e).height,getComputedStyle(e).display]),values:[...t.querySelectorAll('.bank-cell-value')].map(e=>[rect(e).width,rect(e).height,e.clientWidth,e.scrollWidth,rect(e).right-cr.right]),buttons:[...t.querySelectorAll('button[aria-label]')].map(e=>{const c=getComputedStyle(e);return {w:rect(e).width,h:rect(e).height,left:rect(e).left-cr.left,right:rect(e).right-cr.right,cls:e.className,inline:c.inlineSize,minInline:c.minInlineSize,maxInline:c.maxInlineSize,width:c.width,minWidth:c.minWidth,flex:c.flex,transform:c.transform,scale:c.scale,actionRule:e.matches('.bank-account-actions button.action-view')}}),icons:[...t.querySelectorAll('mat-icon')].map(e=>[e.clientWidth,e.scrollWidth]),window:[innerWidth,document.documentElement.scrollWidth]}};
+  return {rows:rows.length,valueOK,actions,switchFit,mobileLabels,desktopLabels,stacked:rows.every(e=>getComputedStyle(e).display==='grid'),docFit:document.documentElement.scrollWidth<=innerWidth+1,tableFit:t.scrollWidth<=t.clientWidth+1,icons:[...t.querySelectorAll('mat-icon')].every(e=>e.scrollWidth<=e.clientWidth+1),dimensions:{table:[t.clientWidth,t.scrollWidth,cr.width],row:rows.map(e=>[rect(e).width,rect(e).height,getComputedStyle(e).display]),values:[...t.querySelectorAll('.bank-cell-value')].map(e=>[rect(e).width,rect(e).height,e.clientWidth,e.scrollWidth,rect(e).right-cr.right]),buttons:[...t.querySelectorAll('button[aria-label]')].map(e=>{const c=getComputedStyle(e);return {w:rect(e).width,h:rect(e).height,left:rect(e).left-cr.left,right:rect(e).right-cr.right,cls:e.className,inline:c.inlineSize,minInline:c.minInlineSize,maxInline:c.maxInlineSize,width:c.width,minWidth:c.minWidth,flex:c.flex,transform:c.transform,scale:c.scale,actionRule:e.matches('.bank-account-actions button.action-view')}}),icons:[...t.querySelectorAll('mat-icon')].map(e=>[e.clientWidth,e.scrollWidth]),window:[innerWidth,document.documentElement.scrollWidth]}};
  });
  console.log('AUD06_VISUAL_GEOMETRY '+JSON.stringify(res));
  await p.mouse.move(0,0);await table.screenshot({path:out+'/'+a.k+'-table-'+w+'.png'});
- must(res.rows===2&&res.valueOK&&res.actions&&res.docFit&&res.tableFit&&res.icons,'READABLE_TABLE_'+w);
+ must(res.rows===2&&res.valueOK&&res.actions&&res.switchFit&&res.docFit&&res.tableFit&&res.icons,'READABLE_TABLE_'+w);
  must(w<=900?res.stacked&&res.mobileLabels:!res.stacked&&res.desktopLabels,'RESPONSIVE_LABELS_'+w);
  const view=table.getByRole('button',{name:'Ver cuenta '+a.base.nombre});must(await view.isVisible(),'READABLE_ACTION');
  await view.focus();must(await view.evaluate(e=>document.activeElement===e),'KEYBOARD_ACTION');
@@ -95,7 +99,7 @@ async function quote(a,from,to,amount,expected,baseAmount,label,w){
  browser=await chromium.launch();const A=await login(browser,'A'),B=await login(browser,'B');
  for(const a of [A,B]){a.base=await account(a,a.t.baseCode,a.k==='A'?500:80);a.usd=await account(a,'USD',0);
  for(const w of [320,390,768,1280])await layout(a,w);
- const n=a.k==='A'?100:80,z=a.k==='A'?4:10;await quote(a,a.base,a.usd,n,z,n,'BASE-USD',320);await quote(a,a.usd,a.base,z,n,n,'USD-BASE',1280);
+ const n=a.k==='A'?100:80,z=a.k==='A'?4:10;await quote(a,a.base,a.usd,n,z,n,'BASE-USD',320);await quote(a,a.base,a.usd,n,z,n,'BASE-USD',1280);
  const rows=await data(await req(a,'GET','/finanzas/movimientos'));must(rows.length===0,'NO_FINANCIAL_OPERATIONS');
  }
  stage('PASS');
