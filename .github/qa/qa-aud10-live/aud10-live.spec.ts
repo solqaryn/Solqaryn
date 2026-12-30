@@ -158,4 +158,3 @@ test('AUD10 deployed QA real three modes, same synthetic order',async({browser})
    }finally{await customer.close();}
  }catch{report.stage=stage;throw Error('AUD10_LIVE_FAILED_'+stage);}finally{await writeFile(resolve(out,'result.json'),JSON.stringify(report,null,2)+'\n');}
 });
-
