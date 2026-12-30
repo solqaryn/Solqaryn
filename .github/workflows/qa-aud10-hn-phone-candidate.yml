@@ -22,13 +22,13 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REPOSITORY:$GITHUB_REF" = 'solqaryn/Solqaryn:refs/heads/qa'
-          test "$(git rev-parse HEAD^)" = 029b92e9689309376b8ae7dfee0abd3c33ea209c
-          diff -u <(printf '%s\n' .github/qa/qa-aud10/HN-regla-candidata.json .github/qa/qa-aud10/QaAud10HondurasPhoneCandidateTests.cs .github/workflows/qa-aud10-hn-phone-candidate.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git rev-parse HEAD^)" = 61319f03dc35630eed08e9368dfc5d4d1f820467
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-aud10-hn-phone-candidate.yml
           git diff --exit-code HEAD^ HEAD -- frontend backend
           git diff --check HEAD^ HEAD
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '10.0.401'
       - name: Verificación del normalizador C# auténtico
         working-directory: backend
         env:
