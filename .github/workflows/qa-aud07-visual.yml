@@ -1,0 +1,65 @@
+name: QA - AUD07 revisión visual histórica de solo lectura
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud07-visual.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-aud07-visual-exclusive
+  cancel-in-progress: false
+jobs:
+  visual:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock y evidencia funcional preservada
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 024ed6169f6f5f91ffc1c1d5beb579b11aa3a096
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-aud07/qa-aud07-visual.cjs .github/workflows/qa-aud07-visual.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git hash-object .github/qa/qa-aud07/qa-aud07-visual.cjs)" = d892bf915a4e70cc052d74718e67e9a8e96bfce1
+          node --check .github/qa/qa-aud07/qa-aud07-visual.cjs
+          git diff --exit-code cdbc5132ba5b43c5555e81c059b652c852916534 HEAD -- backend/src
+          git diff --exit-code 7b6b02ebc8be71a0ca56dc01c492e2ba3404c4d8 HEAD -- frontend
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163152366493 | jq -e '.run_id==52716792939 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163158981037 | jq -e '.run_id==52718774397 and .conclusion=="success"' >/dev/null
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium
+        working-directory: frontend
+        run: |
+          npm install -g npm@11.19.0
+          npm ci
+          bash ../.github/qa/install-chromium.sh
+      - name: Lectura autenticada, estados terminales y geometría en cuatro resoluciones
+        working-directory: frontend
+        env:
+          QA_AUD07_VISUAL: ${{ secrets.QA_AUD07_VISUAL }}
+          AUD07_EVIDENCE: ${{ runner.temp }}/aud07-visual
+        run: |
+          set -euo pipefail
+          test -n "$QA_AUD07_VISUAL"
+          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 10m node ../.github/qa/qa-aud07/qa-aud07-visual.cjs
+          jq -e '.auth==2 and .views==12 and .negative==2 and .noMutations and (.documents|length)==3' "$AUD07_EVIDENCE/result.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud07-visual-readonly
+          path: ${{ runner.temp }}/aud07-visual/
+          retention-days: 14
+          if-no-files-found: warn
