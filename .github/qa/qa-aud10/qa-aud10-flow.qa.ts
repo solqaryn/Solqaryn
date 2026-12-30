@@ -6,7 +6,7 @@ import {readFile,stat,mkdir,writeFile} from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
 import {ensureSeedAdminTenantMembershipForCi} from './tenant-bootstrap';
 const api='http://127.0.0.1:5005',front='http://127.0.0.1:4200',root='solqarynqa.cloud';
-if(process.env.CI!=='true'||process.env.GITHUB_REPOSITORY!=='solqaryn/Solqaryn'||process.env.GITHUB_REF!=='refs/heads/qa'||process.env.GITHUB_RUN_ATTEMPT!=='1'||process.env.PHASE7_API_URL!==api||process.env.PLAYWRIGHT_TEST_BASE_URL!==front||process.env.ConnectionStrings__DefaultConnection!=='Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;')throw Error('QA local only');
+if(process.env.SOLQARYN_P1_API_FIXTURE!=='1'||process.env.CI!=='true'||process.env.GITHUB_REPOSITORY!=='solqaryn/Solqaryn'||process.env.GITHUB_REF!=='refs/heads/qa'||process.env.GITHUB_RUN_ATTEMPT!=='1'||process.env.PHASE7_API_URL!==api||process.env.PLAYWRIGHT_TEST_BASE_URL!==front||process.env.ConnectionStrings__DefaultConnection!=='Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;')throw Error('QA local only');
 const req=createRequire(resolve('package.json'));
 const {dispatch}=req('./server/public-edge.js'),{dispatchJourneyApi}=req('./server/public-journey-api.js');
 const binding={...req('./server/hosting-publication-binding.js').QA,apiUpstream:api};
@@ -161,6 +161,7 @@ test('AUD10 recorrido comercial único con MySQL descartable A/B',async({browser
   const policy=sql("SELECT Metodo FROM PoliticasCosteoInventario WHERE EmpresaId=1 AND VigenteHastaUtc IS NULL");
   if(policy==='')sql("INSERT INTO PoliticasCosteoInventario(EmpresaId,Metodo,VigenteDesdeUtc,Motivo,FechaCreacion,FechaActualizacion) VALUES(1,2,UTC_TIMESTAMP()-INTERVAL 1 HOUR,'Apertura sintética CI AUD10',UTC_TIMESTAMP(),UTC_TIMESTAMP());");
   const fifo=sql("SELECT Metodo FROM PoliticasCosteoInventario WHERE EmpresaId=1 AND VigenteHastaUtc IS NULL")==='2';
+  expect(fifo,'politica FIFO activa en fixture desechable').toBe(true);
   if(fifo){
     expect(sql("SELECT COUNT(*) FROM CapasCostoInventario WHERE ProductoVarianteId="+variant)).toBe('0');
     sql("INSERT INTO CapasCostoInventario(ProductoVarianteId,AlmacenId,EsApertura,MotivoApertura,CantidadOriginal,CantidadRestante,CostoUnitario,FechaOrigenUtc,CorrelationId,FechaCreacion,FechaActualizacion) VALUES("+variant+","+warehouse+",1,'Saldo de apertura sintético CI AUD10',3,3,30,UTC_TIMESTAMP()-INTERVAL 1 MINUTE,'AUD10-LOCAL-APERTURA',UTC_TIMESTAMP(),UTC_TIMESTAMP());");
@@ -211,8 +212,12 @@ test('AUD10 recorrido comercial único con MySQL descartable A/B',async({browser
     expect(sql("SELECT COUNT(*) FROM PedidosVenta WHERE EmpresaId=2")).toBe('0');
     expect(sql("SELECT COUNT(*) FROM Facturas WHERE EmpresaId=2")).toBe('0');
     expect(sql("SELECT COUNT(*) FROM ExistenciasVariante e JOIN ProductoVariantes v ON v.Id=e.ProductoVarianteId WHERE e.EmpresaId=2 AND v.Sku='AUD10LOCAL-B' AND e.StockFisico=3 AND e.StockReservado=0")).toBe('1');
-    if(fifo)expect(sql("SELECT COUNT(*) FROM CapasCostoInventario WHERE ProductoVarianteId="+variant+" AND CantidadRestante=2 AND CostoUnitario=30")).toBe('1');
-    report.reconciled={order:order.order,invoice:erp.invoice,payment:erp.payment,total:erp.total,paid:erp.paid,saldo:erp.total-erp.paid,stockA:2,stockB:3,paidRows:1,externalMoney:0,fifo};report.result='PASS';
+    const cap=sql("SELECT CONCAT(CantidadOriginal,'|',CantidadRestante,'|',CAST(CostoUnitario AS DECIMAL(12,2))) FROM CapasCostoInventario WHERE ProductoVarianteId="+variant+" AND AlmacenId="+warehouse+" AND EsApertura=1");
+    const valuation=sql("SELECT COUNT(*) FROM AsignacionesCostoMovimientoInventario a JOIN MovimientosInventario m ON m.Id=a.MovimientoInventarioId JOIN CapasCostoInventario c ON c.Id=a.CapaCostoInventarioId JOIN Facturas f ON f.VentaId=m.VentaId WHERE m.EmpresaId=1 AND f.Id="+erp.invoice+" AND a.ProductoVarianteId="+variant+" AND a.Metodo=2 AND a.Cantidad=1 AND a.CostoUnitario=30 AND c.ProductoVarianteId="+variant+" AND c.CantidadRestante=2");
+    const saleCost=sql("SELECT CAST(v.CostoTotal AS DECIMAL(12,2)) FROM Ventas v JOIN Facturas f ON f.VentaId=v.Id WHERE f.EmpresaId=1 AND f.Id="+erp.invoice);
+    console.log('QA_AUD10_FIFO_RECONCILIATION='+JSON.stringify({cap,valuation,saleCost}));
+    expect(cap,'capa FIFO apertura y saldo').toBe('3|2|30.00');expect(valuation,'asignacion valorada de la misma factura').toBe('1');expect(saleCost,'costo total de la venta').toBe('30.00');
+    report.reconciled={order:order.order,invoice:erp.invoice,payment:erp.payment,total:erp.total,paid:erp.paid,saldo:erp.total-erp.paid,stockA:2,stockB:3,paidRows:1,externalMoney:0,fifo,cap,valuation,saleCost};report.result='PASS';
   }finally{await customer.close();}
  }finally{await writeFile(resolve(out,'result.json'),JSON.stringify(report,null,2)+'\n');}
 });
