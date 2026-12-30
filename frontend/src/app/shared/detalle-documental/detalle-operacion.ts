@@ -41,7 +41,12 @@ export const TIPOS_COMPROBANTE = ['image/jpeg','image/png','image/webp','applica
 export function documentoCompraValido(d: CompraDocumento, compraId: number): boolean {
   return !!d && idComercial(d.id) && d.compraId === compraId && texto(d.nombreOriginal) && !!d.nombreOriginal.trim() &&
     typeof d.contentType === 'string' && TIPOS_COMPROBANTE.some(tipo => tipo === d.contentType.toLowerCase()) && Number.isSafeInteger(d.sizeBytes) && d.sizeBytes > 0 &&
-    typeof d.esImagen === 'boolean' && d.esImagen === d.contentType.toLowerCase().startsWith('image/') && fecha(d.fechaCreacion);
+    typeof d.esImagen === 'boolean' && d.esImagen === d.contentType.toLowerCase().startsWith('image/') && fecha(d.fechaCreacion) &&
+    (d.cargaPendiente === undefined || typeof d.cargaPendiente === 'boolean') &&
+    (d.retiroPendiente === undefined || typeof d.retiroPendiente === 'boolean') &&
+    !(d.cargaPendiente && d.retiroPendiente) &&
+    (d.cargaPendiente ? typeof d.operacionCarga === 'string' && /^[a-f0-9]{32}$/.test(d.operacionCarga) :
+      d.operacionCarga == null);
 }
 export function documentosCompraValidos(d: CompraDocumento[], compraId: number): boolean {
   return unicos(d, x => x.id, x => documentoCompraValido(x, compraId));

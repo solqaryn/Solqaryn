@@ -66,7 +66,8 @@ export class CompraDetailComponent implements OnInit {
   readonly subiendoDocumento = signal(false);
   readonly descargandoDocumentoId = signal<number | null>(null);
   readonly eliminandoDocumentoId = signal<number | null>(null);
-  private readonly retiroPendiente = signal<{ compraId: number; documentoId: number } | null>(null);
+  private readonly retiroPendiente = signal<{ compraId: number; documentoId: number; operacionCarga?: string | null } | null>(null);
+  private readonly cargaPorConfirmar = signal<{ compraId: number; nombre: string; tipo: string; bytes: number; operacion: string } | null>(null);
   readonly retiroPorConfirmar = computed(() => this.puedeEditar() && this.compra()?.id === this.retiroPendiente()?.compraId ? this.retiroPendiente() : null);
   private consultaDocumentos?: Subscription;
   private versionDocumentos = 0;
@@ -101,6 +102,7 @@ export class CompraDetailComponent implements OnInit {
     this.registrosDocumentos.set([]);
     this.documentosError.set(null);
     this.loadingDocumentos.set(false);
+    this.cargaPorConfirmar.set(null);
     this.subiendoDocumento.set(false);
     this.descargandoDocumentoId.set(null);
     this.eliminandoDocumentoId.set(null);
@@ -256,7 +258,7 @@ export class CompraDetailComponent implements OnInit {
     const respuesta = await firstValueFrom(this.service.getDocumentos(op.id).pipe(takeUntilDestroyed(this.editor.destroyRef)));
     if (!this.vigente(op.version, accion)) return false;
     if (respuesta?.success !== true || !documentosCompraValidos(respuesta.data, op.id) ||
-        respuesta.data.some(d => d.id === idDocumento) !== presente) { this.falloDocumentos(); return false; }
+        respuesta.data.some(d => d.id === idDocumento && (!presente || (!d.cargaPendiente && !d.retiroPendiente))) !== presente) { this.falloDocumentos(); return false; }
     this.versionDocumentos++;
     this.consultaDocumentos?.unsubscribe();
     this.registrosDocumentos.set(respuesta.data);
@@ -280,13 +282,32 @@ export class CompraDetailComponent implements OnInit {
     try {
       if (!await this.editor.confirmar('Editar', { titulo: 'Adjuntar comprobante', mensaje: '¿Deseas adjuntar «' + archivo.name + '» a esta compra?', confirmarTexto: 'Adjuntar' }) ||
           !this.vigente(op.version, 'Editar')) return;
+      const coincide=(d:{nombreOriginal:string;contentType:string;sizeBytes:number})=>
+          d.nombreOriginal===archivo.name&&d.contentType===archivo.type&&d.sizeBytes===archivo.size;
+      const pendiente = this.cargaPorConfirmar();
+      if (pendiente && pendiente.compraId === op.id &&
+          (pendiente.nombre !== archivo.name || pendiente.tipo !== archivo.type || pendiente.bytes !== archivo.size)) {
+        this.snackBar.open('Selecciona el mismo comprobante para confirmar la carga anterior.', 'Cerrar', {duration:5000});
+        return;
+      }
+      const reservas=this.documentos().filter(d=>d.cargaPendiente&&coincide(d));
+      if(reservas.length>1&&!pendiente) {
+        this.snackBar.open('Hay varias cargas pendientes con el mismo archivo. Retira las reservas que no correspondan.', 'Cerrar', {duration:5000});
+        return;
+      }
+      const operacion=pendiente?.operacion ?? reservas[0]?.operacionCarga ?? crypto.randomUUID().replace(/-/g,'');
+      const reanudada=!!pendiente||reservas.length===1;
+      this.cargaPorConfirmar.set({compraId:op.id,nombre:archivo.name,tipo:archivo.type,bytes:archivo.size,operacion});
       enviada = true; this.modificado = true;
-      const respuesta = await firstValueFrom(this.service.subirDocumento(op.id, archivo).pipe(takeUntilDestroyed(this.editor.destroyRef)));
+      const respuesta = await firstValueFrom(this.service.subirDocumento(op.id, archivo, operacion).pipe(takeUntilDestroyed(this.editor.destroyRef)));
       if (!this.vigente(op.version, 'Editar')) return;
       if (respuesta?.success !== true || !documentoCompraValido(respuesta.data, op.id) ||
-          this.documentos().some(d => d.id === respuesta.data.id)) { this.falloDocumentos(); return; }
-      if (await this.reconciliarDocumentos(op, 'Editar', respuesta.data.id, true))
+          respuesta.data.cargaPendiente || respuesta.data.retiroPendiente ||
+          (!reanudada && this.documentos().some(d => d.id === respuesta.data.id))) { this.falloDocumentos(); return; }
+      if (await this.reconciliarDocumentos(op, 'Editar', respuesta.data.id, true)) {
+        this.cargaPorConfirmar.set(null);
         this.snackBar.open('Comprobante adjuntado correctamente.', 'Cerrar', { duration: 3500 });
+      }
     } catch {
       if (enviada && this.consulta.vigente(op.version)) this.falloDocumentos();
     } finally {
@@ -298,6 +319,7 @@ export class CompraDetailComponent implements OnInit {
 
   async descargarDocumento(documento: CompraDocumento): Promise<void> {
     const actual = this.documentoVigente(documento);
+    if (!actual || actual.cargaPendiente || actual.retiroPendiente) return;
     if (!actual) return;
     const op = this.iniciar('Exportar');
     if (!op) return;
@@ -327,11 +349,13 @@ export class CompraDetailComponent implements OnInit {
       if (!await this.editor.confirmar('Editar', { titulo: 'Retirar comprobante', mensaje: '¿Deseas retirar «' + actual.nombreOriginal + '»? La acción quedará registrada en auditoría.', tipo: 'peligro', confirmarTexto: 'Retirar' }) ||
           !this.vigente(op.version, 'Editar') || !this.documentoVigente(actual)) return;
       enviada = true; this.modificado = true;
-      this.retiroPendiente.set({ compraId: op.id, documentoId: actual.id });
+      this.retiroPendiente.set({ compraId: op.id, documentoId: actual.id, operacionCarga: actual.operacionCarga });
       const respuesta = await firstValueFrom(this.service.eliminarDocumento(op.id, actual.id).pipe(takeUntilDestroyed(this.editor.destroyRef)));
       if (!this.vigente(op.version, 'Editar')) return;
       if (respuesta?.success !== true || !eliminacionRegistroConfirmada(respuesta.data)) { this.falloDocumentos(); return; }
       if (await this.reconciliarDocumentos(op, 'Editar', actual.id, false)) {
+        if (actual.operacionCarga && this.cargaPorConfirmar()?.operacion === actual.operacionCarga)
+          this.cargaPorConfirmar.set(null);
         this.retiroPendiente.set(null);
         this.snackBar.open('Comprobante retirado correctamente.', 'Cerrar', { duration: 3500 });
       }
@@ -356,6 +380,8 @@ export class CompraDetailComponent implements OnInit {
       if (!this.vigente(op.version, 'Editar')) return;
       if (respuesta?.success !== true || !eliminacionRegistroConfirmada(respuesta.data)) { this.falloDocumentos(); return; }
       if (await this.reconciliarDocumentos(op, 'Editar', pendiente.documentoId, false)) {
+        if(pendiente.operacionCarga && this.cargaPorConfirmar()?.operacion === pendiente.operacionCarga)
+          this.cargaPorConfirmar.set(null);
         this.retiroPendiente.set(null);
         this.snackBar.open('Retiro del comprobante confirmado.', 'Cerrar', { duration: 3500 });
       }

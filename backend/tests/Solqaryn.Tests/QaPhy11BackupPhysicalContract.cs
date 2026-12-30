@@ -12,9 +12,9 @@ internal static class QaPhy11BackupPhysicalContract
     // Phase7 inicializa un esquema vacío con EnsureCreated, adopción física y
     // Migrate. El historial histórico de 160 filas se verifica por separado
     // en la restauración QA, no se fabrica en la base descartable.
-    internal const int FreshAppliedMigrations = 53;
+    internal const int FreshAppliedMigrations = 54;
     internal const int ExportQueries = 148;
-    internal const string Latest = "20261229155000_QaHistorialCategoria";
+    internal const string Latest = "20261230025000_QaCompraDocumentoReservaR2";
 
     public static async Task<IReadOnlyList<TenantBackupContract.Consulta>> VerificarAsync(AppDbContext db)
     {

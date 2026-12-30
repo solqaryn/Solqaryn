@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "schemaBase": "20261229155000_QaHistorialCategoria",
+  "schemaBase": "20261230025000_QaCompraDocumentoReservaR2",
   "expectedTables": 207,
   "frequency": "weekly",
   "rules": {
@@ -1404,12 +1404,13 @@
     },
     "CompraDocumentos": {
       "kind": "tenant",
-      "predicate": "t.EmpresaId=@empresa",
+      "predicate": "t.EmpresaId=@empresa AND t.EstadoCarga IN (1,3)",
       "attachments": "documento-compra",
       "omit": [
         "CreadoPorNombreUsuario",
         "CreadoPorUsuarioId",
         "EliminadoPorUsuarioId",
+        "OperacionCarga",
         "PublicId",
         "Url"
       ],
@@ -1421,12 +1422,15 @@
         "Eliminado",
         "EliminadoPorUsuarioId",
         "EmpresaId",
+        "EstadoCarga",
         "FechaCreacion",
         "FechaEliminacion",
         "Id",
         "NombreOriginal",
+        "OperacionCarga",
         "PublicId",
         "ResourceType",
+        "Sha256",
         "SizeBytes",
         "Url"
       ],
@@ -1435,13 +1439,16 @@
         "ContentType",
         "Eliminado",
         "EmpresaId",
+        "EstadoCarga",
         "FechaCreacion",
         "FechaEliminacion",
         "Id",
         "NombreOriginal",
         "ResourceType",
+        "Sha256",
         "SizeBytes"
-      ]
+      ],
+      "restore": "Preservar identidad de documento e historial; no exportar reservas de carga ni retiro pendiente, token o localizador R2. No inferir huellas históricas."
     },
     "CompraImpuestos": {
       "kind": "tenant",

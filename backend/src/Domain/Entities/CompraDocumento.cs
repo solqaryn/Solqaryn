@@ -16,6 +16,12 @@ public class CompraDocumento
     public string PublicId { get; set; } = string.Empty;
     public string ResourceType { get; set; } = "image";
 
+    // Legacy rows are confirmed by migration without reconstructing operation or hash.
+    // 0: reserved, 1: verified, 2: retirement pending, 3: physical retirement confirmed.
+    public int EstadoCarga { get; set; } = 1;
+    public string? OperacionCarga { get; set; }
+    public string? Sha256 { get; set; }
+
     public bool Eliminado { get; set; }
     public DateTime FechaCreacion { get; set; } = DateTime.UtcNow;
     public int? CreadoPorUsuarioId { get; set; }

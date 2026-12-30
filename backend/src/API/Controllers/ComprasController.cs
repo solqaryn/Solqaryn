@@ -146,9 +146,11 @@ public class ComprasController : ControllerBase
     [Consumes("multipart/form-data")]
     [RequierePermiso(ModuloSistema.Compras, AccionPermiso.Editar)]
     [RequestSizeLimit(10 * 1024 * 1024)]
-    public async Task<IActionResult> UploadDocumento(int id, IFormFile archivo)
+    public async Task<IActionResult> UploadDocumento(int id, IFormFile archivo, [FromForm] string? operacionCarga = null)
     {
-        var documento = await _documentoService.UploadAsync(id, archivo);
+        var documento = string.IsNullOrWhiteSpace(operacionCarga)
+            ? await _documentoService.UploadAsync(id, archivo)
+            : await _documentoService.UploadAsync(id, archivo, operacionCarga);
         return Ok(ApiResponse<CompraDocumentoDto>.Ok(documento, "Comprobante adjuntado correctamente."));
     }
 

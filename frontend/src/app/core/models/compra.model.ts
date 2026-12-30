@@ -26,6 +26,9 @@ export interface CompraDocumento {
   contentType: string;
   sizeBytes: number;
   esImagen: boolean;
+  cargaPendiente?: boolean;
+  retiroPendiente?: boolean;
+  operacionCarga?: string | null;
   fechaCreacion: string;
   creadoPorNombreUsuario?: string;
 }

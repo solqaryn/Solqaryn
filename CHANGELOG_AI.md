@@ -1,3 +1,7 @@
+## 2026-12-29 — QA AUD-05: reserva durable R2, historial y recuperación
+
+- Corrección preventiva del caso de acuse incierto de alta: PUT anterior a registro podía quedar privado sin fila o audit ausente. Se reutiliza reserva-before-PUT, confirmación transaccional auditada, token estable, SHA persistida, protección del padre, retiro físico confirmado, backup filtrado e interfaz pendiente sin descarga. 21 pruebas backend únicas +3 UI, lint/build, modelo EF exacto, SQL candidato y fuente 25/25 conciliada en [CI](https://github.com/solqaryn/Solqaryn/actions/runs/52669206796). No se detectó fuga; no se declara certificado el punto sin LIVE. Respaldo/ensayo/migración QA: Ensayo aislado y migración real QA verificados: respaldo AES256 fa3bdd356e6a456f582360b0ec39adbfc09929b6619d410faf14606c8b6bcf1b; DDL d888dff45bb125d538ad8f79682bf56f9b006459f5198f50cdd71d3d574af602; resultado de ensayo 420886e82f9ad33093b9b6af4d751096f991d1e66e057013869cf3842abbd54d; resultado real 01cd6158402561d27fa9280ecf734faddaeb7ed4b716de4f954b1d5548519375. 207 tablas, 161 migraciones, 181 triggers, 206 huellas históricas iguales, 698 FKs sin huérfanos. Render QA en mantenimiento, antiguos runtimes VPS apagados sin reinicio. Publicación de fuente habilitada sólo bajo mantenimiento; certificación funcional y reapertura pendientes.. Sin compras ni otros entornos.
+
 
 ## 2026-12-29 — QA AUD-04: alcance editorial y bloqueo LIVE separado
 

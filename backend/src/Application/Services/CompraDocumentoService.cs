@@ -4,6 +4,7 @@ using Solqaryn.Application.Interfaces;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Domain.Enums;
 using Microsoft.AspNetCore.Http;
+using System.Security.Cryptography;
 
 namespace Solqaryn.Application.Services;
 
@@ -32,6 +33,7 @@ public class CompraDocumentoService : ICompraDocumentoService
     private readonly IAuditoriaService _auditoria;
     private readonly IHttpContextAccessor? _httpContextAccessor;
     private readonly IUsuarioScopeService? _usuarioScopeService;
+    private readonly IPermisoService? _permisos;
 
     public CompraDocumentoService(
         ICompraRepository compraRepository,
@@ -40,7 +42,8 @@ public class CompraDocumentoService : ICompraDocumentoService
         ICurrentUserService currentUser,
         IAuditoriaService auditoria,
         IHttpContextAccessor? httpContextAccessor = null,
-        IUsuarioScopeService? usuarioScopeService = null)
+        IUsuarioScopeService? usuarioScopeService = null,
+        IPermisoService? permisos = null)
     {
         _compraRepository = compraRepository;
         _documentoRepository = documentoRepository;
@@ -49,17 +52,28 @@ public class CompraDocumentoService : ICompraDocumentoService
         _auditoria = auditoria;
         _httpContextAccessor = httpContextAccessor;
         _usuarioScopeService = usuarioScopeService;
+        _permisos = permisos;
     }
 
     public async Task<List<CompraDocumentoDto>> GetByCompraAsync(int compraId)
     {
-        _ = await ResolverStorageTenantAsync();
+        var tenant = await ResolverStorageTenantAsync();
         await ObtenerCompraAutorizadaAsync(compraId);
         var documentos = await _documentoRepository.GetByCompraIdAsync(compraId);
-        return documentos.Select(ToDto).ToList();
+        var puedeRecuperar = documentos.Any(d => d.EstadoCarga == 2 ||
+            (d.EstadoCarga == 0 && d.CreadoPorUsuarioId == tenant.UsuarioId)) &&
+            _permisos is not null && !tenant.SoloLecturaRespaldo &&
+            await _permisos.TienePermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Editar);
+        return documentos.Where(d => (d.EstadoCarga == 1 && !d.Eliminado) ||
+            (puedeRecuperar && ((d.EstadoCarga == 0 && d.CreadoPorUsuarioId == tenant.UsuarioId && !d.Eliminado) ||
+                                 (d.EstadoCarga == 2 && d.Eliminado))))
+            .Select(ToDto).ToList();
     }
 
-    public async Task<CompraDocumentoDto> UploadAsync(int compraId, IFormFile archivo)
+    public Task<CompraDocumentoDto> UploadAsync(int compraId, IFormFile archivo) =>
+        UploadAsync(compraId, archivo, null);
+
+    public async Task<CompraDocumentoDto> UploadAsync(int compraId, IFormFile archivo, string? operacionCarga)
     {
         var tenant = await ResolverStorageTenantAsync();
         var cancellationToken = RequestAborted;
@@ -68,6 +82,41 @@ public class CompraDocumentoService : ICompraDocumentoService
         var nombreOriginal = Path.GetFileName(archivo.FileName.Replace('\\', '/'));
         if (string.IsNullOrWhiteSpace(nombreOriginal) || nombreOriginal.Length > 255 || nombreOriginal.Any(char.IsControl))
             throw new BusinessRuleException("El nombre del comprobante no es válido.");
+
+        if (_storage is ICompraDocumentoReservaStorage reservaStorage)
+        {
+            if (_documentoRepository is not ICompraDocumentoReservaRepository reservaRepository || _permisos is null)
+                throw new InvalidOperationException("El almacenamiento R2 exige reserva documental durable.");
+            await AutorizarEdicionReservaAsync(tenant,compraId);
+            var preparada=await reservaStorage.PrepararAsync(tenant,compraId,nombreOriginal,archivo,operacionCarga,cancellationToken);
+            var reserva=new CompraDocumento
+            {
+                CompraId=compraId, NombreOriginal=nombreOriginal, ContentType=preparada.Metadata.ContentType,
+                SizeBytes=preparada.Metadata.SizeBytes, Url=preparada.Metadata.Url, PublicId=preparada.Metadata.PublicId,
+                ResourceType=preparada.Metadata.ResourceType, CreadoPorUsuarioId=tenant.UsuarioId,
+                CreadoPorNombreUsuario=_currentUser.NombreUsuario, EstadoCarga=0,
+                OperacionCarga=preparada.OperacionCarga, Sha256=preparada.Sha256
+            };
+            var reservada=await reservaRepository.ReservarAsync(tenant,reserva,
+                _=>AutorizarEdicionReservaAsync(tenant,compraId),cancellationToken);
+            // Reservar completes a separate durable committed transaction BEFORE the first PUT.
+            var subio=false;
+            var confirmada=await reservaRepository.ConfirmarAsync(tenant,reservada,
+                async(row,ct)=>{await reservaStorage.SubirReservadoAsync(tenant,row,preparada,ct);subio=true;},
+                _=>AutorizarEdicionReservaAsync(tenant,compraId),cancellationToken);
+            // A replay whose SQL confirmation already exists must not report success
+            // if the exact private object has subsequently vanished or been corrupted.
+            if(!subio)
+            {
+                var verificada=await _storage.DownloadAsync(tenant,confirmada.Url,cancellationToken);
+                if(verificada is null)throw new ConflictException("La carga registrada requiere conciliación de integridad.");
+                await using var stream=verificada.Value.Contenido;
+                if(!stream.CanSeek||stream.Length!=confirmada.SizeBytes||verificada.Value.ContentType!=confirmada.ContentType)
+                    throw new ConflictException("El comprobante registrado no coincide con su metadata.");
+                await VerificarHuellaAsync(confirmada,stream,cancellationToken);
+            }
+            return ToDto(confirmada);
+        }
 
         var cantidad = await _documentoRepository.CountByCompraIdAsync(compraId);
         if (cantidad >= MaxDocumentosPorCompra)
@@ -117,7 +166,7 @@ public class CompraDocumentoService : ICompraDocumentoService
         var tenant = await ResolverStorageTenantAsync();
         var compra = await ObtenerCompraAutorizadaAsync(compraId);
         var documento = await _documentoRepository.GetByIdAsync(compraId, documentoId);
-        if (documento is null || documento.Eliminado) return null;
+        if (documento is null || documento.Eliminado || documento.EstadoCarga != 1) return null;
         if (documento.Id != documentoId || documento.CompraId != compraId)
             throw new ForbiddenAccessException("El comprobante no pertenece a la compra autorizada.");
 
@@ -131,6 +180,9 @@ public class CompraDocumentoService : ICompraDocumentoService
             await descarga.Value.Contenido.DisposeAsync();
             throw new ConflictException("El archivo descargado no coincide con los metadatos del comprobante.");
         }
+
+        try { await VerificarHuellaAsync(documento,descarga.Value.Contenido,RequestAborted); }
+        catch { await descarga.Value.Contenido.DisposeAsync(); throw; }
 
         await _auditoria.RegistrarAsync(
             ModuloSistema.Compras,
@@ -152,6 +204,25 @@ public class CompraDocumentoService : ICompraDocumentoService
         if (documento is null) return false;
         if (documento.Id != documentoId || documento.CompraId != compraId)
             throw new ForbiddenAccessException("El comprobante no pertenece a la compra autorizada.");
+
+        if (documento.OperacionCarga is not null)
+        {
+            if (_documentoRepository is not ICompraDocumentoReservaRepository reservaRepository || _permisos is null)
+                throw new InvalidOperationException("Se requiere el control de retiro de reservas.");
+            var retirado=await reservaRepository.IniciarRetiroAsync(tenant,compraId,documentoId,
+                _=>AutorizarEdicionReservaAsync(tenant,compraId),RequestAborted);
+            if(retirado is null)return false;
+            await _storage.DeleteAsync(tenant,retirado.PublicId,retirado.ResourceType,RequestAborted);
+            var remanente=await _storage.DownloadAsync(tenant,retirado.Url,RequestAborted);
+            if(remanente is not null)
+            {
+                await remanente.Value.Contenido.DisposeAsync();
+                throw new ConflictException("R2 todavía conserva el comprobante retirado; reintenta el mismo retiro.");
+            }
+            await reservaRepository.TerminarRetiroAsync(tenant,retirado,
+                _=>AutorizarEdicionReservaAsync(tenant,compraId),RequestAborted);
+            return true;
+        }
 
         if (!documento.Eliminado)
         {
@@ -188,6 +259,27 @@ public class CompraDocumentoService : ICompraDocumentoService
             RequestAborted);
 
         return true;
+    }
+
+    private static async Task VerificarHuellaAsync(CompraDocumento documento,Stream contenido,CancellationToken ct)
+    {
+        if(documento.Sha256 is null)return; // historical metadata was never invented
+        if(!System.Text.RegularExpressions.Regex.IsMatch(documento.Sha256,@"\A[A-F0-9]{64}\z"))
+            throw new ConflictException("Huella documental inválida.");
+        contenido.Position=0;
+        var sha=await SHA256.HashDataAsync(contenido,ct);
+        if(!CryptographicOperations.FixedTimeEquals(sha,Convert.FromHexString(documento.Sha256)))
+            throw new ConflictException("El archivo no coincide con la huella documental registrada.");
+        contenido.Position=0;
+    }
+
+    private async Task AutorizarEdicionReservaAsync(StorageTenantContext tenant,int compraId)
+    {
+        tenant.ExigirEscritura();
+        if (_permisos is null || tenant.UsuarioId != _currentUser.UsuarioId)
+            throw new ForbiddenAccessException("No se acreditó el actor de la reserva documental.");
+        await _permisos.VerificarPermisoAsync(tenant.EmpresaId,ModuloSistema.Compras,AccionPermiso.Editar);
+        await ObtenerCompraAutorizadaAsync(compraId);
     }
 
     private CancellationToken RequestAborted =>
@@ -257,6 +349,9 @@ public class CompraDocumentoService : ICompraDocumentoService
         ContentType = documento.ContentType,
         SizeBytes = documento.SizeBytes,
         EsImagen = documento.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase),
+        CargaPendiente = documento.EstadoCarga == 0 && !documento.Eliminado,
+        RetiroPendiente = documento.EstadoCarga == 2 && documento.Eliminado,
+        OperacionCarga = documento.EstadoCarga == 0 ? documento.OperacionCarga : null,
         FechaCreacion = documento.FechaCreacion,
         CreadoPorNombreUsuario = documento.CreadoPorNombreUsuario
     };

@@ -14,7 +14,7 @@ public sealed class TenantBackupAttachmentWriter(IImageStorageService imagenes,I
     ISucursalGaleriaStorage sucursales,IRegistroGaleriaStorage registros,ILoteExpedienteStorage? expediente=null,ISerieExpedienteStorage? expedienteSerie=null,IActivoDocumentoStorage? activoDocumento=null):ITenantBackupAttachmentWriter
 {
     private sealed record Foto(string Id,string? ContentType,string? Url,string? PublicId);
-    private sealed record Referencia(int Registro,string Id,int Orden,string? Url,string? Mime);
+    private sealed record Referencia(int Registro,string Id,int Orden,string? Url,string? Mime,long? Bytes=null,string? Sha256=null);
     public async Task<IReadOnlyList<TenantBackupSnapshotWriter.Adjunto>> EscribirAsync(StorageTenantContext tenant,TenantBackupContract.Consulta consulta,
         DbConnection c,DbTransaction tx,ZipArchive zip,long limite,CancellationToken ct)
     {
@@ -29,7 +29,7 @@ public sealed class TenantBackupAttachmentWriter(IImageStorageService imagenes,I
         {
             "logo-empresa" when consulta.Tabla=="Empresas"=>("SELECT Id,LogoUrl,LogoPublicId FROM Empresas WHERE Id=@empresa",false),
             "imagen-producto" when consulta.Tabla=="ProductoImagenes"=>("SELECT Id,Url,PublicId FROM ProductoImagenes WHERE EmpresaId=@empresa ORDER BY Id",false),
-            "documento-compra" when consulta.Tabla=="CompraDocumentos"=>("SELECT Id,Url,PublicId FROM CompraDocumentos WHERE EmpresaId=@empresa AND Eliminado=0 ORDER BY Id",false),
+            "documento-compra" when consulta.Tabla=="CompraDocumentos"=>("SELECT Id,Url,PublicId,ContentType,SizeBytes,Sha256 FROM CompraDocumentos WHERE EmpresaId=@empresa AND Eliminado=0 AND EstadoCarga=1 ORDER BY Id",false),
             "galeria-categoria" when consulta.Tabla=="CategoriasGalerias"=>("SELECT CategoriaId,ImagenesJson FROM CategoriasGalerias WHERE EmpresaId=@empresa ORDER BY CategoriaId",true),
             "galeria-sucursal" when consulta.Tabla=="SucursalesGalerias"=>("SELECT SucursalId,ImagenesJson FROM SucursalesGalerias WHERE EmpresaId=@empresa ORDER BY SucursalId",true),
             "galeria-almacen" when consulta.Tabla=="AlmacenesGalerias"=>("SELECT AlmacenId,ImagenesJson FROM AlmacenesGalerias WHERE EmpresaId=@empresa ORDER BY AlmacenId",true),
@@ -67,7 +67,9 @@ public sealed class TenantBackupAttachmentWriter(IImageStorageService imagenes,I
                     var url=reader.IsDBNull(1)?null:reader.GetString(1);var locator=reader.IsDBNull(2)?null:reader.GetString(2);
                     if(consulta.Adjuntos=="logo-empresa"&&string.IsNullOrEmpty(url)&&string.IsNullOrEmpty(locator))continue;
                     if(string.IsNullOrWhiteSpace(url)||string.IsNullOrWhiteSpace(locator))throw new InvalidOperationException("Referencia de archivo incompleta.");
-                    refs.Add(new(id,"original",0,url,null));
+                    refs.Add(consulta.Adjuntos=="documento-compra"
+                        ? new(id,"original",0,url,reader.GetString(3),reader.GetInt64(4),reader.IsDBNull(5)?null:reader.GetString(5))
+                        : new(id,"original",0,url,null));
                 }
                 if(refs.Count>100000)throw new InvalidOperationException("Cantidad de adjuntos excede capacidad.");
             }
@@ -105,7 +107,11 @@ public sealed class TenantBackupAttachmentWriter(IImageStorageService imagenes,I
                     sha.AppendData(buffer,0,n);await dest.WriteAsync(buffer.AsMemory(0,n),ct);
                 }
                 if(count<=0)throw new IOException("Adjunto vacío.");
-                ret.Add(new(consulta.Tabla,registro,route,bytes.Value.ContentType,count,Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant(),r.Orden));
+                var hash=Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
+                if((r.Bytes.HasValue&&r.Bytes.Value!=count)||
+                    (r.Sha256 is not null&&!string.Equals(r.Sha256,hash,StringComparison.OrdinalIgnoreCase)))
+                    throw new IOException("El adjunto no coincide con su integridad documental registrada.");
+                ret.Add(new(consulta.Tabla,registro,route,bytes.Value.ContentType,count,hash,r.Orden));
             }
             finally{CryptographicOperations.ZeroMemory(buffer);}
         }

@@ -70,9 +70,10 @@ export class CompraService {
     return this.http.get<ApiResponse<CompraDocumento[]>>(`${this.apiUrl}/${compraId}/documentos`);
   }
 
-  subirDocumento(compraId: number, archivo: File): Observable<ApiResponse<CompraDocumento>> {
+  subirDocumento(compraId: number, archivo: File, operacionCarga?: string): Observable<ApiResponse<CompraDocumento>> {
     const formData = new FormData();
     formData.append('archivo', archivo, archivo.name);
+    if (operacionCarga) formData.append('operacionCarga', operacionCarga);
     return this.http.post<ApiResponse<CompraDocumento>>(`${this.apiUrl}/${compraId}/documentos`, formData);
   }
 

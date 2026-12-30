@@ -2011,7 +2011,11 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
                     b.HasIndex("EmpresaId", "CompraId")
                         .HasDatabaseName("IX_QACT_008");
 
-                    b.ToTable("CompraDocumentos", (string)null);
+                    b.Property<int>("EstadoCarga").HasColumnType("int").HasDefaultValue(1).ValueGeneratedNever();
+                    b.Property<string>("OperacionCarga").HasMaxLength(32).HasColumnType("varchar(32)");
+                    b.Property<string>("Sha256").HasMaxLength(64).HasColumnType("varchar(64)");
+                    b.HasIndex("EmpresaId","OperacionCarga").IsUnique().HasDatabaseName(QaCompraDocumentoReservaPhysicalContract.IndexName);
+                    b.ToTable("CompraDocumentos", null, t=>t.HasCheckConstraint(QaCompraDocumentoReservaPhysicalContract.CheckName,QaCompraDocumentoReservaPhysicalContract.Check));
                 });
 
             modelBuilder.Entity("Solqaryn.Domain.Entities.CompraImpuesto", b =>

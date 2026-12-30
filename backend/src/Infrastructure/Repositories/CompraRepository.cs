@@ -1,4 +1,6 @@
 using Solqaryn.Application.Common;
+using Solqaryn.Application.Exceptions;
+using MySql.Data.MySqlClient;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Domain.Enums;
@@ -223,8 +225,20 @@ public class CompraRepository : ICompraRepository
             entry.Entity.FechaActualizacion = DateTime.UtcNow;
         }
 
+        var comprasRetiradas = _context.ChangeTracker.Entries<Compra>()
+            .Where(e=>e.State==EntityState.Modified&&e.Entity.Eliminado).Select(e=>e.Entity.Id).ToArray();
+        if(comprasRetiradas.Length>0&&await _context.CompraDocumentos
+            .IgnoreQueryFilters(new[]{QaCommercialOwnershipV1.SoftDeleteFilter})
+            .AnyAsync(d=>comprasRetiradas.Contains(d.CompraId)&&(!d.Eliminado||d.EstadoCarga==2)))
+            throw new BusinessRuleException("Retira los comprobantes y confirma su retiro antes de eliminar el borrador.");
+
         await CompletarSnapshotImpuestosAsync();
-        return await _context.SaveChangesAsync() > 0;
+        try { return await _context.SaveChangesAsync() > 0; }
+        catch(DbUpdateException ex) when(ex.InnerException is MySqlException mysql && mysql.Number==1644 &&
+            mysql.Message.Contains("Retire los comprobantes pendientes antes de eliminar la compra",StringComparison.Ordinal))
+        {
+            throw new ConflictException("Hay comprobantes vigentes o con retiro pendiente; recarga la compra.");
+        }
     }
 
     private async Task CompletarSnapshotImpuestosAsync()

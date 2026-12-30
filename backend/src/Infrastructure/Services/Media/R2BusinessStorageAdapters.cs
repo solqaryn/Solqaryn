@@ -111,7 +111,7 @@ internal sealed class R2ProfileImageStorage(R2PrivateGalleryStorage store,ICurre
 }
 
 internal sealed class R2PurchaseDocumentStorage(R2PrivateGalleryStorage store,IHttpContextAccessor http,
-    IUsuarioScopeService scopes) : ICompraDocumentoStorageService
+    IUsuarioScopeService scopes) : ICompraDocumentoStorageService, ICompraDocumentoReservaStorage
 {
     internal const string ResourceType="r2-private";
     private CancellationToken RequestAborted=>http.HttpContext?.RequestAborted??default;
@@ -119,24 +119,80 @@ internal sealed class R2PurchaseDocumentStorage(R2PrivateGalleryStorage store,IH
     public async Task<DocumentoAlmacenado> UploadAsync(IFormFile file)=>await UploadAsync(await Tenant(),file,RequestAborted);
     public async Task<DocumentoAlmacenado> UploadAsync(StorageTenantContext tenant,IFormFile file,CancellationToken ct=default)
     {
+        // Transport contract retained for isolated adapter compatibility. The live QA
+        // CompraDocumentoService always uses the durable reservation contract.
         tenant.ExigirEscritura();
+        var bytes=await LeerArchivoAsync(file,ct);
+        var key=R2TenantMediaKey.Document(tenant,Guid.NewGuid().ToString("N"),Extension(file.ContentType));
+        using var buffer=new MemoryStream(bytes,false);
+        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(45));
+        await store.PutVerifiedAsync(key,buffer,file.ContentType,deadline.Token);
+        return Metadata(key,file.ContentType,bytes.Length);
+    }
+
+    public async Task<CompraDocumentoPreparado> PrepararAsync(StorageTenantContext tenant,int compraId,
+        string nombreOriginal,IFormFile archivo,string? operacionCarga,CancellationToken ct)
+    {
+        tenant.ExigirEscritura();
+        if(compraId<=0||tenant.EmpresaId<=0||tenant.UsuarioId<=0)throw Denied();
+        var bytes=await LeerArchivoAsync(archivo,ct);
+        var sha=Convert.ToHexString(SHA256.HashData(bytes));
+        var op=operacionCarga;
+        if(string.IsNullOrWhiteSpace(op))
+        {
+            // Older clients can retry the same file without creating another key.
+            // New clients provide an independent UUID for an intentional new attachment.
+            var identidad=System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new object[]{
+                "compra-documento-operacion-v1",tenant.EmpresaId,compraId,tenant.UsuarioId,nombreOriginal,archivo.ContentType,sha});
+            op=Convert.ToHexString(SHA256.HashData(identidad))[..32].ToLowerInvariant();
+        }
+        else if(!Guid.TryParseExact(op,"N",out var guid)||guid==Guid.Empty||guid.ToString("N")!=op)
+            throw new BusinessRuleException("Identificador de carga documental no válido.");
+        var material=System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new object[]{
+            "compra-documento-r2-v1",tenant.EmpresaId,compraId,tenant.UsuarioId,op});
+        var id=Convert.ToHexString(SHA256.HashData(material))[..32].ToLowerInvariant();
+        var key=R2TenantMediaKey.Document(tenant,id,Extension(archivo.ContentType));
+        return new(op,sha,Metadata(key,archivo.ContentType,bytes.Length),bytes);
+    }
+
+    public async Task SubirReservadoAsync(StorageTenantContext tenant,Solqaryn.Domain.Entities.CompraDocumento reserva,
+        CompraDocumentoPreparado preparado,CancellationToken ct)
+    {
+        tenant.ExigirEscritura();
+        if(reserva.Id<=0||reserva.EstadoCarga!=0||reserva.Eliminado||reserva.CreadoPorUsuarioId!=tenant.UsuarioId||
+            reserva.OperacionCarga!=preparado.OperacionCarga||reserva.Sha256!=preparado.Sha256||
+            reserva.PublicId!=preparado.Metadata.PublicId||reserva.Url!=preparado.Metadata.Url||
+            reserva.ResourceType!=ResourceType||reserva.ContentType!=preparado.Metadata.ContentType||
+            reserva.SizeBytes!=preparado.Bytes.LongLength||
+            !string.Equals(Convert.ToHexString(SHA256.HashData(preparado.Bytes)),reserva.Sha256,StringComparison.Ordinal))
+            throw new ConflictException("Reserva de comprobante no coincide con el archivo.");
+        var key=R2TenantMediaKey.Parse(reserva.PublicId);RequireDocument(tenant,key);
+        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(45));
+        using var buffer=new MemoryStream(preparado.Bytes,false);
+        await store.PutVerifiedAsync(key,buffer,reserva.ContentType,deadline.Token);
+    }
+
+    private static DocumentoAlmacenado Metadata(R2TenantMediaKey key,string mime,long size)=>
+        new(R2TenantMediaKey.DocumentReference+key.Value,key.Value,ResourceType,mime,size);
+
+    private static async Task<byte[]> LeerArchivoAsync(IFormFile file,CancellationToken ct)
+    {
         var ext=Extension(file.ContentType);
-        var key=R2TenantMediaKey.Document(tenant,Guid.NewGuid().ToString("N"),ext);
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(45));
         if(file.Length is <=0 or >10*1024*1024)throw Error();
         await using var input=file.OpenReadStream();
         using var bytes=new MemoryStream();
-        var buffer=new byte[64*1024]; int n;
+        var buffer=new byte[64*1024];int n;
         while((n=await input.ReadAsync(buffer.AsMemory(),deadline.Token))!=0)
         {
-            if(bytes.Length+n>key.MaxBytes)throw Error();
+            if(bytes.Length+n>10*1024*1024)throw Error();
             await bytes.WriteAsync(buffer.AsMemory(0,n),deadline.Token);
         }
-        if(bytes.Length!=file.Length || !ValidSignature(bytes,ext))throw Error();
-        bytes.Position=0;
-        await store.PutVerifiedAsync(key,bytes,file.ContentType,deadline.Token);
-        return new(R2TenantMediaKey.DocumentReference+key.Value,key.Value,ResourceType,file.ContentType,bytes.Length);
+        if(bytes.Length!=file.Length||!ValidSignature(bytes,ext))throw Error();
+        return bytes.ToArray();
     }
     public async Task DeleteAsync(string publicId,string resourceType)=>
         await DeleteAsync(await Tenant(),publicId,resourceType,RequestAborted);
