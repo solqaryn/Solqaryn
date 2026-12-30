@@ -1,0 +1,52 @@
+name: QA - AUD07 evidencia histórica visual por hash exacto
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud07-visual-readback.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  readback:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [0, 1, 2, 3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verificar paquete de lectura histórica
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PARTE: ${{ matrix.parte }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 1c57b497b8236dd57e50cadfdbaf46bd9e6c8786
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-aud07-visual-readback.yml
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163161975779 | jq -e '.run_id==52719666114 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18226209896 | jq -e '.digest=="sha256:b4482d44b328e12330aefb61630d30c9bf3f0254b4a8512e90e50daefd947469" and .workflow_run.id==52719666114 and .workflow_run.head_sha=="1c57b497b8236dd57e50cadfdbaf46bd9e6c8786" and .expired==false' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18226209896/zip > "$RUNNER_TEMP/visual.zip"
+          printf '%s  %s\n' b4482d44b328e12330aefb61630d30c9bf3f0254b4a8512e90e50daefd947469 "$RUNNER_TEMP/visual.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import os,pathlib,zipfile,base64,json
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'visual.zip';raw=p.read_bytes()
+          expected={f'{a}-{w}.png' for a in ('A-recibida','A-exceso-cancelado','B-cancelada') for w in (320,390,768,1280)}|{'result.json'}
+          with zipfile.ZipFile(p) as z:
+              assert set(z.namelist())==expected and len(z.namelist())==13,z.namelist()
+              r=json.loads(z.read('result.json'))
+              assert r['auth']==2 and r['views']==12 and r['negative']==2 and r['noMutations'] and len(r['documents'])==3,r
+              for n in expected:
+                  if n.endswith('.png'): assert z.read(n).startswith(b'\x89PNG\r\n\x1a\n') and len(z.read(n))>12000
+              print('AUD07_VISUAL_FILES='+json.dumps(sorted(expected)))
+          # Fixed chunks partitioned into 4 jobs. Every job verifies the whole artifact.
+          for i in range(int(os.environ['PARTE'])*1536,len(raw),4*1536):
+              print('AUD07_FINAL_CHUNK='+str(i)+':'+base64.b64encode(raw[i:i+1536]).decode())
+          print('AUD07_EVIDENCE_BYTES='+str(len(raw)))
+          PY
