@@ -100,6 +100,11 @@ jobs:
             test "$(git rev-parse HEAD^)" = "33ed921369ed38d7ee25add0653dda72adf007ec"
             test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-ux04-config-transiciones.yml
             git diff --exit-code d6b45339a4f7bcab578d1dfc4886b0691e5e75f2 HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml ops
+          elif [ "$GITHUB_EVENT_BEFORE" = "64843df6a2cf5b9f8c567ae08ff4cba67f2db9c0" ]; then
+            # Diagnóstico 52752043376 acreditó dependencia de proveedor retirado en el arnés local.
+            test "$(git rev-parse HEAD^)" = "64843df6a2cf5b9f8c567ae08ff4cba67f2db9c0"
+            diff -u <(printf '%s\n' '.github/qa/qa-aud09/NoExternalMediaStorage.cs' '.github/workflows/qa-ux04-config-transiciones.yml' | sort) <(git diff --name-only HEAD^ HEAD | sort)
+            git diff --exit-code d6b45339a4f7bcab578d1dfc4886b0691e5e75f2 HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml ops
           else
             git diff --quiet 3105d4067f7da870745f8b006b9fd6f26a43ca22 HEAD -- backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
           fi
@@ -120,6 +125,28 @@ jobs:
           echo "::add-mask::$pass"
           echo "::add-mask::$jwt"
           printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
+      - name: Adaptador local no externo, sin alterar el producto
+        if: github.event.before == '64843df6a2cf5b9f8c567ae08ff4cba67f2db9c0'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF:$ASPNETCORE_ENVIRONMENT" = 'true:solqaryn/Solqaryn:refs/heads/qa:Development'
+          test "$(git rev-parse HEAD:backend/src/API/Program.cs)" = 14ff98313098234f79f499caec765a60b9e96353
+          test "$(git hash-object '.github/qa/qa-aud09/NoExternalMediaStorage.cs')" = 17eb665305b36662c064e4efb025d00bf23a8fd5
+          test "$PHASE7_API_URL" = http://127.0.0.1:5005
+          cp '.github/qa/qa-aud09/NoExternalMediaStorage.cs' backend/src/Infrastructure/Services/QaAud09NoExternalMediaStorage.cs
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('backend/src/API/Program.cs')
+          s=p.read_text()
+          for a,b in [('IImageStorageService, CloudinaryImageStorageService','IImageStorageService, QaAud09NoExternalMediaStorage'),('IPerfilImagenStorageService, CloudinaryPerfilImagenStorageService','IPerfilImagenStorageService, QaAud09NoExternalMediaStorage'),('ICompraDocumentoStorageService, CloudinaryCompraDocumentoStorageService','ICompraDocumentoStorageService, QaAud09NoExternalMediaStorage')]:
+              assert s.count(a)==1
+              s=s.replace(a,b)
+          p.write_text(s)
+          PY
+          test "$(git diff --name-only)" = backend/src/API/Program.cs
+          git diff --check
+          echo QA_AUD09_ISOLATED_NO_EXTERNAL_MEDIA=PASS
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.401'
