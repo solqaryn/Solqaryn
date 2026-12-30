@@ -51,7 +51,9 @@ print('QA_AUD02_NATIVE_ZOOM_KEYBOARD=3/3')
 for x in record['historical']['groups']:
     x={**x,'run':record['historical']['run']}
     job(x,'success')
-    logs=gh('actions/jobs/'+str(x['job'])+'/logs').decode()
+    # Capture logs in Python, never emit untrusted terminal escapes. The CLI
+    # requires explicit permission for raw ANSI bytes even when stdout is a pipe.
+    logs=subprocess.check_output(['gh','api','--allow-escape-sequences','repos/solqaryn/Solqaryn/actions/jobs/'+str(x['job'])+'/logs']).decode(errors='replace')
     assert '153 passed' in logs
     with acquire(x) as z: assert z.namelist()
 assert len(record['historical']['groups'])==4

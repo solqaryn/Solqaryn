@@ -22,13 +22,14 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/qa
-          test "$(git rev-parse HEAD^)" = 761894129635e5962aca3f6b4090be84296d346c
+          test "$(git rev-parse HEAD^)" = 50ec088ac186ac65aba9a711d3131a21493a4d12
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          diff -u <(printf '%s\n' .github/workflows/qa-aud02-close.yml docs/evidencias/QA_AUD_02_ACTA_CIERRE_2026-12-29.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          diff -u <(printf '%s\n' .github/workflows/qa-aud02-close.yml .github/qa/qa-aud02-close.py | sort) <(git diff --name-only HEAD^ HEAD | sort)
           git diff --exit-code HEAD^ HEAD -- backend frontend/src frontend/package.json frontend/package-lock.json
           diff -u <(printf '%s\n' frontend/src/app/features/configuracion/configuracion.component.ts frontend/src/app/features/configuracion/configuracion.component.html | sort) <(git diff --name-only ece9b55f103345f5368c6afba3a6207babef0e76 HEAD -- backend frontend/src frontend/package.json frontend/package-lock.json | sort)
           gh api repos/solqaryn/Solqaryn/actions/jobs/162910631353 | jq -e '.run_id==52643433643 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162911443954 | jq -e '.run_id==52643674694 and .conclusion=="failure"' >/dev/null
           python3 .github/qa/qa-aud02-close.py
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
