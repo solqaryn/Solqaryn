@@ -1,0 +1,71 @@
+name: QA - AUD07 cierre documental exacto
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud07-close.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  close:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock, evidencia y equivalencia de aplicación
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 3a58caa1ce23cba8790d3d8828b975607e318210
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-aud07-close.yml docs/evidencias/QA_AUD_07_ACTA_CIERRE_2026-12-30.md docs/evidencias/QA_AUD_07_CONCILIACION_CIERRE_2026-12-30.json | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git hash-object docs/evidencias/QA_AUD_07_ACTA_CIERRE_2026-12-30.md)" = c20b8da749b7c2b992ab535adf4ad211614006ea
+          test "$(git hash-object docs/evidencias/QA_AUD_07_CONCILIACION_CIERRE_2026-12-30.json)" = 44a5a0a3933ce2c9487f50b0d5124b412c389ffc
+          git diff --exit-code cdbc5132ba5b43c5555e81c059b652c852916534 HEAD -- backend/src
+          git diff --exit-code 7b6b02ebc8be71a0ca56dc01c492e2ba3404c4d8 HEAD -- frontend
+          test "$(git hash-object backend/src/Application/Services/TransferenciaInventarioMovimientoService.cs)" = 4ec690c53f435576b8999ef3c6ef7751790f172e
+          test "$(git hash-object backend/tests/Solqaryn.Tests/QaAud07TransferenciaResidualMySqlTests.cs)" = e78241ad0658ac036f0c8bd4f2efec65a1250e36
+          python3 - <<'PY'
+          import json,subprocess
+          p='docs/evidencias/QA_AUD_07_CONCILIACION_CIERRE_2026-12-30.json'
+          e=json.load(open(p));repo='repos/solqaryn/Solqaryn/actions/'
+          def api(path):return json.loads(subprocess.check_output(['gh','api',repo+path],text=True))
+          for j in e['jobs']:
+              r=api('runs/'+str(j['run']));assert r['head_sha']==j['sha'] and r['conclusion']=='success'
+              o=api('jobs/'+str(j['job']));assert o['run_id']==j['run'] and o['conclusion']=='success'
+              a=api('artifacts/'+str(j['artifact']));assert a['digest']=='sha256:'+j['digest'] and a['workflow_run']['id']==j['run'] and not a['expired']
+          v=e['visualReadback'];r=api('runs/'+str(v['run']));assert r['head_sha']==v['sha'] and r['conclusion']=='success'
+          for job in v['jobs']:
+              j=api('jobs/'+str(job));assert j['run_id']==v['run'] and j['conclusion']=='success'
+          for k in ('priorLote33','priorPhy04'):
+              x=e['history'][k];o=api('jobs/'+str(x['job']));assert o['run_id']==x['run'] and o['conclusion']=='success'
+          assert e['qaOnly'] and not e['production'] and not e['sourceChanged']
+          assert e['cleanup']=={'revoked':5,'archived':2,'permissions':0,'leases':0,'timers':0,'temporarySecrets':0}
+          assert v['captures']==12 and v['manual']
+          h=e['history'];assert h['movements']==6 and h['transfers']==3 and h['financial']==h['reserved']==h['transit']==0
+          print('QA_AUD07_EVIDENCE=PASS; CAUSAL=PASS; LIVE=PASS; HISTORICOS=PASS; SQL_CLEAN=PASS; VISUAL=12; READONLY')
+          PY
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+      - name: QA exacta, base conectada y acceso anónimo denegado
+        run: |
+          node <<'JS'
+          const assert=require('node:assert/strict');
+          const admin='https://solqarynqa-nu.vercel.app',backend='https://solqaryn.onrender.com',publicQa='https://solqarynqapublica.vercel.app';
+          const opts={redirect:'manual',cache:'no-store',headers:{'User-Agent':'Solqaryn-QA-Authorized-Verification/1.0'},signal:AbortSignal.timeout(85000)};
+          (async()=>{
+            const ready=await fetch(backend+'/health/ready',opts);assert.equal(ready.status,200);const body=await ready.json();assert.equal(body.status,'ready');assert.equal(body.database,'connected');
+            const h=await fetch(admin+'/api/health',opts);assert.equal(h.status,200);assert.equal(h.headers.get('x-solqaryn-backend-commit'),'cdbc5132ba5b43c5555e81c059b652c852916534');assert.equal(h.headers.get('x-solqaryn-frontend-commit'),'7b6b02ebc8be71a0ca56dc01c492e2ba3404c4d8');
+            assert.equal((await fetch(admin+'/api/transferencias-inventario',opts)).status,401);
+            assert.equal((await fetch(publicQa+'/inventario/transferencias',opts)).status,404);
+            assert.equal((await fetch(admin+'/login',opts)).status,200);
+            console.log('QA_AUD07_CLOSURE=PASS; READY_DB=PASS; EXACT_SHA=PASS; ANON=DENIED; PUBLIC_PRIVATE=404');
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS

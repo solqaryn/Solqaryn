@@ -1,0 +1,72 @@
+{
+  "punto": "AUD-07",
+  "qaOnly": true,
+  "headFunctional": "26eaca7a01e6ef2288ad30e851d3eebe29e8caee",
+  "backend": "cdbc5132ba5b43c5555e81c059b652c852916534",
+  "frontend": "7b6b02ebc8be71a0ca56dc01c492e2ba3404c4d8",
+  "jobs": [
+    {
+      "run": 52715447160,
+      "job": 163147785867,
+      "sha": "03a56153df768184aaa116f28628d4ee816b2556",
+      "artifact": 18224834314,
+      "digest": "b0221db0876ec84adfc401ec6f16f7ae9688fca8bb7ce2a3de64c2d353bae67c"
+    },
+    {
+      "run": 52716792939,
+      "job": 163152366493,
+      "sha": "26eaca7a01e6ef2288ad30e851d3eebe29e8caee",
+      "artifact": 18227690325,
+      "digest": "8b2ffdb1644e6d65e5e06863fcf2a6b26c991261b93cee0e7949ae6ff216a424"
+    },
+    {
+      "run": 52719666114,
+      "job": 163161975779,
+      "sha": "1c57b497b8236dd57e50cadfdbaf46bd9e6c8786",
+      "artifact": 18226209896,
+      "digest": "b4482d44b328e12330aefb61630d30c9bf3f0254b4a8512e90e50daefd947469"
+    }
+  ],
+  "visualReadback": {
+    "run": 52720425252,
+    "sha": "3a58caa1ce23cba8790d3d8828b975607e318210",
+    "jobs": [
+      163164529585,
+      163164529844,
+      163164530135,
+      163164530269
+    ],
+    "captures": 12,
+    "manual": true,
+    "firstPackageLoadingOnly": true
+  },
+  "history": {
+    "priorLote33": {
+      "run": 49291771830,
+      "job": 151660857018
+    },
+    "priorPhy04": {
+      "run": 52459594142,
+      "job": 162284996910,
+      "artifact": 18119592986,
+      "digest": "86df0204deb3573899f401988c74e0451c49ee873f136876c14cd0331c9a62bf"
+    },
+    "fingerprint": "a86d6078e3a0948d433350f4843ecc0215aed4ffe267ee253a54eedf961b284e",
+    "sqlAudit": "8c22ca65dd001a2a3d02b013a7ffe751e5ead05f845087e62082a7b092a4cd8e",
+    "movements": 6,
+    "transfers": 3,
+    "financial": 0,
+    "reserved": 0,
+    "transit": 0
+  },
+  "cleanup": {
+    "revoked": 5,
+    "archived": 2,
+    "permissions": 0,
+    "leases": 0,
+    "timers": 0,
+    "temporarySecrets": 0
+  },
+  "sourceChanged": false,
+  "production": false
+}
