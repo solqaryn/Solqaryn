@@ -1,0 +1,217 @@
+{
+  "matrix": {
+    "from": 63,
+    "to": 64,
+    "total": 83,
+    "deferred": 9,
+    "active": 10
+  },
+  "geometry": [
+    {
+      "run": 52637045953,
+      "job": 162889304539,
+      "artifact": 18192184944,
+      "sha": "6dfb4c65f18b1bc361a5cd97d8078a55434269237a0a661c7550651a4f96524e",
+      "selected": [
+        "activo-"
+      ],
+      "counts": 48,
+      "junit": [
+        "AUD02 activos:"
+      ]
+    },
+    {
+      "run": 52638995394,
+      "job": 162895797658,
+      "artifact": 18193348641,
+      "sha": "b3bc6273dddba7c20f1f1d60dc7f006c14fb1f97621795e8447b44e8cb7cda1a",
+      "selected": [
+        "plataforma-",
+        "lote-",
+        "serie-"
+      ],
+      "counts": 144,
+      "junit": [
+        "AUD02 plataforma:",
+        "AUD02 expediente lote:",
+        "AUD02 expediente serie:"
+      ]
+    },
+    {
+      "run": 52639962692,
+      "job": 162899029972,
+      "artifact": 18194323072,
+      "sha": "2fd491edc1ee1097f5a0099404fad35f762c08a8872542c10811418e8711a7ae",
+      "selected": [
+        "documentos-",
+        "telefonia-",
+        "monedas-",
+        "fiscal-",
+        "fx-",
+        "geo-"
+      ],
+      "counts": 288,
+      "junit": [
+        "AUD02 catálogo documentos:",
+        "AUD02 catálogo telefonia:",
+        "AUD02 catálogo monedas:",
+        "AUD02 catálogo fiscal:",
+        "AUD02 catálogo fx:",
+        "AUD02 búsqueda geográfica:"
+      ]
+    }
+  ],
+  "native": [
+    {
+      "run": 52639962783,
+      "job": 162899030238,
+      "artifact": 18194717180,
+      "sha": "890229e5c83f477b30c53a64ace45d22ec1b6601f2066d9ba3e615b95f1944ea",
+      "title": "AUD02 native zoom 200: roles",
+      "proof": "roles-zoom.json",
+      "captures": [
+        "roles-focus-retry.png",
+        "roles-focus-cerrar.png"
+      ]
+    },
+    {
+      "run": 52642488337,
+      "job": 162907473807,
+      "artifact": 18194719245,
+      "sha": "91c077c1e7e253a98ed27694a067bdae450b5dc3e6105bb7975af0318cfc2056",
+      "title": "AUD02 native zoom 200: editor geográfico",
+      "proof": "editor-geo-zoom.json",
+      "captures": [
+        "geografico-focus-retry.png",
+        "geografico-focus-cancelar.png",
+        "geografico-focus-cerrar.png",
+        "geografico-focus-retorno.png"
+      ]
+    },
+    {
+      "run": 52642488337,
+      "job": 162907473807,
+      "artifact": 18194719245,
+      "sha": "91c077c1e7e253a98ed27694a067bdae450b5dc3e6105bb7975af0318cfc2056",
+      "title": "AUD02 native zoom 200: retorno de catálogo empresarial",
+      "proof": "geografico-empresa-zoom.json",
+      "captures": [
+        "geografico-empresa-focus-retorno.png"
+      ]
+    }
+  ],
+  "historical": {
+    "run": 51992639631,
+    "groups": [
+      {
+        "job": 160754405456,
+        "artifact": 17928899954,
+        "sha": "b734bc11d884f9413e0cc59df0b8c7e4dae9ace8be624c545150a8e0a2187dde",
+        "widths": [
+          320,
+          360,
+          375,
+          390
+        ]
+      },
+      {
+        "job": 160754405429,
+        "artifact": 17931067002,
+        "sha": "4f74f130c7775eeac8d6b00e4f52d0ee461df97ad7b19f7f20f85488c75de584",
+        "widths": [
+          412,
+          414,
+          430,
+          480
+        ]
+      },
+      {
+        "job": 160754405402,
+        "artifact": 17930401608,
+        "sha": "2431c4c0b7c9fe222cb873aca457fb02333d75345f2f713648287fffc7d2449c",
+        "widths": [
+          768,
+          1024,
+          1280,
+          1440
+        ]
+      },
+      {
+        "job": 160754405465,
+        "artifact": 17930580443,
+        "sha": "26e4b1abfc09acc989a7d4cbeb73a4f17744b2fafa238ad4c229a2baa4a142a0",
+        "widths": [
+          1920,
+          2048,
+          2400,
+          2560
+        ]
+      }
+    ],
+    "checks": 612
+  },
+  "scope": {
+    "runtimeChanges": 1,
+    "prod": 0,
+    "db": 0,
+    "secret": 0,
+    "realLogin": false,
+    "limits": "Chromium local con datos sintéticos; acceso real AUD-11 bloqueado por Hostinger; no WCAG integral.",
+    "frontendProductPaths": [
+      "frontend/src/app/features/configuracion/configuracion.component.ts",
+      "frontend/src/app/features/configuracion/configuracion.component.html"
+    ],
+    "frontendSha": "a7b6b213ea9c441e46ec49ad4863f478cc0429ef",
+    "backendSha": "63003d3426dc0f894c005c1eca7f01899cd6102d",
+    "vercelQADeployment": "dpl_FsBDUThQjTMNpnpeGu2nYoBGRii2",
+    "acts": "Retorno foco local; API, BD, IAM, theme intactos. Login histórico sigue 401; Hostinger 429.",
+    "vercelReady": true,
+    "vercelAliases": [
+      "solqarynqa-nu.vercel.app",
+      "solqarynqa-solqaryn-platform.vercel.app",
+      "solqarynqa-git-qa-solqaryn-platform.vercel.app"
+    ],
+    "vercelReadback": "READY; rama qa; SHA a7b6b213ea9c441e46ec49ad4863f478cc0429ef; aliasError=null"
+  },
+  "widths": [
+    320,
+    360,
+    375,
+    390,
+    412,
+    414,
+    430,
+    480,
+    768,
+    1024,
+    1280,
+    1440,
+    1920,
+    2048,
+    2400,
+    2560
+  ],
+  "aud01": {
+    "sha": "ece9b55f103345f5368c6afba3a6207babef0e76",
+    "job": 162883489725,
+    "run": 52635307551
+  },
+  "regressions": [
+    {
+      "run": 52642488337,
+      "job": 162907473807
+    },
+    {
+      "run": 52642488322,
+      "job": 162907474480
+    },
+    {
+      "run": 52642488294,
+      "job": 162907474076
+    },
+    {
+      "run": 52642488294,
+      "job": 162907474517
+    }
+  ]
+}

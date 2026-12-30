@@ -1,3 +1,7 @@
+## QA AUD-02 — evidencia completa y gate de cierre
+
+- 480/480 combinaciones residuales, 612/612 históricas preservadas y 3/3 recorridos zoom nativo/teclado; candidato a7b6b213 validado en plataforma y empresa, build y regresiones aprobadas. Vercel administrativo QA dpl_FsBDUThQjTMNpnpeGu2nYoBGRii2 READY exacto; no cambio backend, portal público, MySQL, R2 ni producción. Acta y auditoría con ZIPs exactos; gate documental concilia pruebas y smoke anónimo, no autentica ni concede permisos. AUD11 fixture autorizado pero Hostinger 429, no activado. Tras PASS 64/83; no certificar antes.
+
 ## QA AUD-02 — restituir foco a la entrada de catálogo tras lazy-load
 
 - Run 52641691111: 7 focos visibles y no cubiertos, tooltip confirmado (2), Escape cerró el catálogo, pero el disparador quedó inactivo. Causa: `abriendoCatalogoGeo` deshabilita la entrada antes de cargar y abrir el modal, por lo que Material pierde el foco original; después de cerrar, el botón se habilita sin restituirlo. Se captura exclusivamente el botón del evento y se restaura después del render, sólo si sesión, contexto, permiso, conexión y estado vigente lo permiten; no se roba foco a otro diálogo. No cambia API, datos, RBAC, tema, estilos, composición ni permisos. Compilar candidato QA y acreditar cierre real de interfaz a zoom 200% en plataforma y consulta empresarial sin autoridad global; conservar 480 combinaciones y Roles por equivalencia causal de geometría. No desplegar hasta controles verdes.
