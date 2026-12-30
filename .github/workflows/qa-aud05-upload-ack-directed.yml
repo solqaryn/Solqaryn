@@ -1,0 +1,51 @@
+name: QA - AUD05 acuse ambiguo de carga R2
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud05-upload-ack-directed.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  ack:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock y control de pruebas verdes previas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 33bb5fc9d273ff779dd1c49ff4e6bed63605a2b3
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-aud05-upload-ack-directed.yml backend/tests/Solqaryn.Tests/Application/Storage/QaAud05R2UploadAckTests.cs docs/evidencias/QA_AUD_05_R2_ACUSE_PENDIENTE_2026-12-29.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code HEAD^ HEAD -- backend/src frontend backend/ops
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162972485437 | jq -e '.run_id==52662038113 and .conclusion=="success"' >/dev/null
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Acuse de carga, preservación y residual explícito -- sin servicios reales
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/aud05-ack"
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaAud05R2UploadAckTests' --logger 'trx;LogFileName=aud05-ack.trx' --results-directory "$RUNNER_TEMP/aud05-ack"
+          python3 - <<'PY'
+          import os,xml.etree.ElementTree as E,pathlib
+          c=E.parse(pathlib.Path(os.environ['RUNNER_TEMP'])/'aud05-ack/aud05-ack.trx').find('.//{*}Counters').attrib
+          assert c['total']==c['executed']==c['passed']=='3' and c['failed']=='0' and c['notExecuted']=='0'
+          print('AUD05_ACK=3/3; MOCK_ONLY; DURABLE_RECONCILIATION_RESIDUAL_OPEN; LIVE_PENDING')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud05-ack-directed
+          path: ${{ runner.temp }}/aud05-ack/
+          if-no-files-found: warn
+          retention-days: 14
