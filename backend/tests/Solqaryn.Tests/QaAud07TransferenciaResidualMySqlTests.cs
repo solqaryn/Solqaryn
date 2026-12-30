@@ -8,6 +8,7 @@ using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Application.Services;
+using Solqaryn.Domain.Common;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Domain.Enums;
 using Solqaryn.Infrastructure.Persistence;

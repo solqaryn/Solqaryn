@@ -38,11 +38,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = a1ff220ceb324e140fb15e847ff2b38bfaf20e2b
+          test "$(git rev-parse HEAD^)" = 9dfad94f72c8b0edaff64ebc8e699440b983d4d4
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           diff -u <(printf '%s\n' .github/workflows/qa-aud07-causal.yml backend/tests/Solqaryn.Tests/QaAud07TransferenciaResidualMySqlTests.cs | sort) <(git diff --name-only HEAD^ HEAD | sort)
-          test "$(git hash-object backend/tests/Solqaryn.Tests/QaAud07TransferenciaResidualMySqlTests.cs)" = 04312fa06dd6a44dc9b3f2ffdb0a76de60a1943f
+          test "$(git hash-object backend/tests/Solqaryn.Tests/QaAud07TransferenciaResidualMySqlTests.cs)" = e78241ad0658ac036f0c8bd4f2efec65a1250e36
           test "$(git hash-object backend/src/Application/Services/TransferenciaInventarioMovimientoService.cs)" = 4ec690c53f435576b8999ef3c6ef7751790f172e
           gh api repos/solqaryn/Solqaryn/actions/jobs/163143776433 | jq -e '.run_id==52714250707 and .conclusion=="success"' >/dev/null
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
