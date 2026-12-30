@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 jobs:
-  inventory:
+  catalogo:
     if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
     runs-on: ubuntu-24.04
     timeout-minutes: 4
@@ -21,7 +21,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 490824891f768e885f9ed2da6acf57b382f77a5d
+          test "$(git rev-parse HEAD^)" = 569a93edb33cb36e6528a2790e5f208b5a5550e5
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-aud07-inventario-lectura.yml
