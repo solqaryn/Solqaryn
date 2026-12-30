@@ -1,0 +1,70 @@
+name: QA - AUD10 recorrido comercial real en tres modalidades
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud10-live.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-aud10-live-exclusive
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance exacto QA, evidencia anterior y bloqueo de rutas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 6d536bd5b34601fe5dc3274ee46a3bf68d07d19f
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code 9a636bb7c76b278c1d6f0c8004c10f935a24b5c5 HEAD -- backend frontend
+          diff -u <(printf '%s\n' .github/workflows/qa-aud10-live.yml .github/qa/qa-aud10-live/aud10-live.spec.ts .github/qa/qa-aud10-live/route-guard.mjs .github/qa/qa-aud10-live/route-guard.test.mjs .github/qa/qa-aud10-live/playwright.qa-aud10-live.config.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git hash-object .github/qa/qa-aud10-live/aud10-live.spec.ts)" = b0d61e8f6fac3e153ec9f66da5733ce9fe5091c6
+          test "$(git hash-object .github/qa/qa-aud10-live/route-guard.mjs)" = f2ff523f19818e7e07c1f68838e98344d54e55e3
+          test "$(git hash-object .github/qa/qa-aud10-live/route-guard.test.mjs)" = 5c5b8f5e07aaeec8588786964c7d62a73153bb5b
+          test "$(git hash-object .github/qa/qa-aud10-live/playwright.qa-aud10-live.config.ts)" = ad1326307939822cb36ea5d537deae613d9bd573
+          node --test .github/qa/qa-aud10-live/route-guard.test.mjs
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163321919992 | jq -e '.run_id==52767031174 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18247634233/zip > "$RUNNER_TEMP/aud10-isolated.zip"
+          printf '%s  %s\n' af8227cf0b6c6e63f6ee50f67bf53f2f6d9d6f650553ed988544a6fa9a8f3cbd "$RUNNER_TEMP/aud10-isolated.zip" | sha256sum -c -
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Chromium exacto y prueba dirigida
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          if command -v google-chrome >/dev/null; then echo "QA_AUD10_CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"; else npx playwright install chromium; echo "QA_AUD10_CHROME=$(node -e "console.log(require('playwright').chromium.executablePath())")" >> "$GITHUB_ENV"; fi
+          mkdir -p .qa-aud10-live
+          cp ../.github/qa/qa-aud10-live/{aud10-live.spec.ts,route-guard.mjs,playwright.qa-aud10-live.config.ts} .qa-aud10-live/
+      - name: Validar recorrido completo autenticado de dos tenants sinteticos
+        working-directory: frontend
+        env:
+          QA_AUD10_EPHEMERAL: ${{ secrets.QA_AUD10_EPHEMERAL }}
+          QA_EXPECT_BACKEND_SHA: '6d536bd5b34601fe5dc3274ee46a3bf68d07d19f'
+        run: |
+          set -euo pipefail
+          test -n "$QA_AUD10_EPHEMERAL"
+          npx playwright test --config .qa-aud10-live/playwright.qa-aud10-live.config.ts --retries=0 --fail-on-flaky-tests
+          jq -e '.result=="PASS" and (.addressModes|length)==3 and .negatives==2 and .reconciled.externalMoney==0 and (.reconciled.order|type)=="number" and (.reconciled.invoice|type)=="number" and (.reconciled.payment|type)=="number"' "$RUNNER_TEMP/qa-aud10-live/result.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud10-live-sin-pii
+          path: ${{ runner.temp }}/qa-aud10-live/
+          retention-days: 14
+          if-no-files-found: warn

@@ -1,0 +1,3 @@
+import {defineConfig} from '@playwright/test';
+if(process.env.CI!=='true'||process.env.GITHUB_REPOSITORY!=='solqaryn/Solqaryn'||process.env.GITHUB_REF!=='refs/heads/qa'||process.env.GITHUB_RUN_ATTEMPT!=='1') throw Error('AUD10 QA only, fresh attempt only');
+export default defineConfig({testDir:'.',testMatch:'aud10-live.spec.ts',timeout:600000,expect:{timeout:30000},fullyParallel:false,forbidOnly:true,retries:0,workers:1,reporter:'dot',outputDir:'test-results',preserveOutput:'never',use:{browserName:'chromium',trace:'off',video:'off',screenshot:'off', launchOptions:process.env.QA_AUD10_CHROME?{executablePath:process.env.QA_AUD10_CHROME}:undefined}});
