@@ -75,9 +75,9 @@ jobs:
           test "$GITHUB_WORKFLOW" = 'QA - AUD10 recorrido comercial único aislado'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git diff --check HEAD^ HEAD
-          test "$(git rev-parse HEAD^)" = 515aee1459c2adb2ef9df4e2002e6679e2521a55
+          test "$(git rev-parse HEAD^)" = 4ec7659d0da0beac9a0974520fec039cd726e88c
           diff -u <(printf '%s\n' '.github/qa/qa-aud10/qa-aud10-flow.qa.ts' '.github/workflows/qa-aud10-flow-isolated.yml' | sort) <(git diff --name-only HEAD^ HEAD | sort)
-          git diff --exit-code 515aee1459c2adb2ef9df4e2002e6679e2521a55 HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml ops
+          git diff --exit-code 4ec7659d0da0beac9a0974520fec039cd726e88c HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml ops
           test "$GITHUB_RUN_ATTEMPT" = 1
           test "$PHASE7_API_URL" = http://127.0.0.1:5005
           test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
