@@ -19,13 +19,13 @@ const sql=(q:string)=>execFileSync('mysql',['--protocol=tcp','-h','127.0.0.1','-
 const report:any={scope:'isolated-local-real-API-browser-mysql',sha:process.env.GITHUB_SHA,result:'FAIL',events:[],addressModes:[],negatives:0};
 async function localFetch(url:URL,o:RequestInit){if(new URL(url).origin!==api)throw Error('outside local API');return fetch(url,o);}
 function modeRoutes(e:typeof entities[number]){return [['slug','https://'+root,'/'+e.slug],['subdominio','https://'+e.slug+'.'+root,''],['dominio','https://'+e.host,'']];}
-async function attachPublic(ctx:any,origin:string,allowOrder=false){await ctx.route('**/*',async rt=>{
+async function attachPublic(ctx:any,origin:string,allowOrder=false){ctx.setDefaultTimeout(30000);ctx.setDefaultNavigationTimeout(45000);await ctx.route('**/*',async rt=>{
       const r=rt.request(),u=new URL(r.url());if(u.origin!==origin)return rt.abort('blockedbyclient');
       const input={headers:{...r.headers(),host:u.hostname},method:r.method(),path:u.pathname,query:Object.fromEntries(u.searchParams)};
       if(u.pathname==='/servicio-publicacion-direccion'){const v=await dispatch(input,{binding,customHosts,fetchImpl:localFetch});return rt.fulfill({status:v.status,contentType:'application/json',body:JSON.stringify(v)});}
       if(u.pathname.startsWith('/servicio-publico/')){
        const op=u.pathname.slice('/servicio-publico/'.length);
-       if(r.method()!=='GET'&&!(r.method()==='POST'&&['catalogo/productos/contexto','catalogo/checkout/validar','cuenta/registrar','cuenta/login','cuenta/logout','cuenta/pedidos/checkout'].includes(op)))return rt.abort('blockedbyclient');
+       if(r.method()!=='GET'&&!(r.method()==='POST'&&['catalogo/productos/contexto','catalogo/checkout/validar','cuenta/registrar','cuenta/acceso','cuenta/logout','cuenta/pedidos/checkout'].includes(op)))return rt.abort('blockedbyclient');
        if(op==='cuenta/pedidos/checkout'&&(!allowOrder||r.method()!=='POST'))return rt.abort('blockedbyclient');
        const v=await dispatchJourneyApi({...input,query:{...input.query,operacion:op},body:r.method()==='POST'?r.postDataJSON():undefined},{binding,customHosts,fetchImpl:localFetch});
        return rt.fulfill({status:v.status,contentType:'application/json',body:JSON.stringify(v.body)});
@@ -35,7 +35,7 @@ async function attachPublic(ctx:any,origin:string,allowOrder=false){await ctx.ro
       if(await stat(f).then(s=>s.isFile(),()=>false)){const m:Record<string,string>={'.js':'application/javascript','.css':'text/css','.html':'text/html','.woff2':'font/woff2','.svg':'image/svg+xml'};return rt.fulfill({status:200,contentType:m[extname(f)]||'application/octet-stream',body:await readFile(f)});}
       const v=await dispatch(input,{binding,customHosts,fetchImpl:localFetch});return rt.fulfill({status:v.status,contentType:'text/html',body:v.status===200?await readFile(resolve(dist,'index.html')):''});
      });}
-async function attachErp(ctx:any){await ctx.route('**/*',(rt:any)=>{const u=new URL(rt.request().url());return [front,api,'http://localhost:5005'].includes(u.origin)||['blob:','data:'].includes(u.protocol)?rt.continue():rt.abort('blockedbyclient');});}
+async function attachErp(ctx:any){ctx.setDefaultTimeout(30000);ctx.setDefaultNavigationTimeout(45000);await ctx.route('**/*',(rt:any)=>{const u=new URL(rt.request().url());return [front,api,'http://localhost:5005'].includes(u.origin)||['blob:','data:'].includes(u.protocol)?rt.continue():rt.abort('blockedbyclient');});}
 async function prepareCheckoutFixture(){
   const auth=await fetch(api+'/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({nombreUsuario:process.env.SeedAdmin__Username,password:process.env.SeedAdmin__Password,accesoDirecto:true})});
   expect(auth.status,'plataforma fixture login').toBe(200);const session=(await auth.json()).data;expect(session.sesionPlataforma).toBe(true);expect(session.empresaEntradaId??null).toBeNull();
@@ -192,14 +192,14 @@ test('AUD10 recorrido comercial único con MySQL descartable A/B',async({browser
       const c=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});try{
         await attachPublic(c,o);const cp=await c.newPage();await cp.goto(o+b+'/cuenta');const login=cp.locator('form').filter({has:cp.locator('[formcontrolname="clave"]')});
         await login.locator('[formcontrolname="correo"]').fill(email);await login.locator('[formcontrolname="clave"]').fill(password);
-        const lr=cp.waitForResponse((r:any)=>endpoint(r)==='/servicio-publico/cuenta/login'&&r.request().method()==='POST');await login.getByRole('button',{name:'Iniciar sesión',exact:true}).click();await unwrap(await lr,'same account via '+m);
+        const lr=cp.waitForResponse((r:any)=>endpoint(r)==='/servicio-publico/cuenta/acceso'&&r.request().method()==='POST');await login.getByRole('button',{name:'Iniciar sesión',exact:true}).click();const sesion=await unwrap(await lr,'same account via '+m);expect(sesion.tipo).toBe('cliente');
         await expect(cp.locator('.orders-list summary').filter({hasText:'Pedido #'+order.order})).toBeVisible({timeout:45000});
-        await cp.screenshot({path:resolve(out,'A-account-'+m+'.png'),fullPage:true});report.addressModes.push({mode:m,order:order.order});
+        await cp.screenshot({path:resolve(out,'A-account-'+m+'.png'),fullPage:true});report.addressModes.push({mode:m,order:order.order});console.log('QA_AUD10_FLOW_STAGE=SAME_ORDER_'+m.toUpperCase()+'_PASS');
       }finally{await c.close();}
     }
     const b=entities[1], [,bo,bb]=modeRoutes(b)[0],other=await browser.newContext({serviceWorkers:'block'});try{
       await attachPublic(other,bo);const bp=await other.newPage();await bp.goto(bo+bb+'/cuenta');const login=bp.locator('form').filter({has:bp.locator('[formcontrolname="clave"]')});
-      await login.locator('[formcontrolname="correo"]').fill(email);await login.locator('[formcontrolname="clave"]').fill(password);const lr=bp.waitForResponse((r:any)=>endpoint(r)==='/servicio-publico/cuenta/login'&&r.request().method()==='POST');await login.getByRole('button',{name:'Iniciar sesión',exact:true}).click();expect((await lr).status()).toBe(401);report.negatives++;
+      await login.locator('[formcontrolname="correo"]').fill(email);await login.locator('[formcontrolname="clave"]').fill(password);const lr=bp.waitForResponse((r:any)=>endpoint(r)==='/servicio-publico/cuenta/acceso'&&r.request().method()==='POST');await login.getByRole('button',{name:'Iniciar sesión',exact:true}).click();expect((await lr).status()).toBe(401);report.negatives++;console.log('QA_AUD10_FLOW_STAGE=FOREIGN_ACCOUNT_DENIED');
     }finally{await other.close();}
     // Independent final DB reconciliation scoped to synthetic A/B only.
     expect(sql("SELECT COUNT(*) FROM Facturas WHERE EmpresaId=1 AND Id="+erp.invoice+" AND TotalPagado="+erp.paid+" AND SaldoPendiente=Total-"+erp.paid)).toBe('1');
