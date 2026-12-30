@@ -1,0 +1,47 @@
+name: QA - AUD07 evidencia visual por hash exacto
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud07-evidence-readback.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  readback:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verificar alcance y evidencia sintética aprobada
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 26eaca7a01e6ef2288ad30e851d3eebe29e8caee
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-aud07-evidence-readback.yml
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163152366493 | jq -e '.run_id==52716792939 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18227690325 | jq -e '.digest=="sha256:8b2ffdb1644e6d65e5e06863fcf2a6b26c991261b93cee0e7949ae6ff216a424" and .workflow_run.id==52716792939 and .workflow_run.head_sha=="26eaca7a01e6ef2288ad30e851d3eebe29e8caee" and .expired==false' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18227690325/zip > "$RUNNER_TEMP/visual.zip"
+          printf '%s  %s\n' 8b2ffdb1644e6d65e5e06863fcf2a6b26c991261b93cee0e7949ae6ff216a424 "$RUNNER_TEMP/visual.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import os, pathlib, zipfile, base64, json
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'visual.zip'
+          raw=p.read_bytes()
+          expected={f'{a}-{w}.png' for a in ('A-transito-lector','A-recibida','B-cancelada') for w in (320,1280)}|{'result.json'}
+          with zipfile.ZipFile(p) as z:
+              assert set(z.namelist())==expected and len(z.namelist())==7,z.namelist()
+              r=json.loads(z.read('result.json'))
+              assert all(r[k]==v for k,v in {'preflight':True,'postflight':True,'auth':3,'negatives':8,'receipts':2,'discrepancy':True,'cancel':True,'replays':2,'reader':True,'visual':6}.items()),r
+              for n in expected:
+                  if n.endswith('.png'): assert z.read(n).startswith(b'\x89PNG\r\n\x1a\n')
+              print('AUD07_VISUAL_FILES='+json.dumps(sorted(expected)))
+          for i in range(0,len(raw),1536):
+              print('AUD07_ZIP_CHUNK='+str(i)+':'+base64.b64encode(raw[i:i+1536]).decode())
+          print('AUD07_EVIDENCE_BYTES='+str(len(raw)))
+          PY
