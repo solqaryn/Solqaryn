@@ -1,0 +1,109 @@
+name: QA - AUD06 recibo backend exacto y fixture inverso
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud06-recibo-back.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cuenta:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Scope Lock y alcance aislado exacto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 1b094ea1fe07e9e2a9262f484692abaa44aca9e1
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-aud06/recibo-back.patch.b64 .github/workflows/qa-aud06-recibo-back.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code HEAD^ HEAD -- backend frontend
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163041584957 | jq -e '.run_id==52683062582 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18212811964 | jq -e '.digest=="sha256:146e87280017434548ee454dc3644ff23660df98d957c47c0671e293a10accf4"' >/dev/null
+          base64 -d .github/qa/qa-aud06/cuenta-moneda.patch.b64 > "$RUNNER_TEMP/cuenta.patch"
+          echo "a3851735ac7f4dcb87928fa0bf1d480d138cdae6c9c28d4562a68079a34b8e8a  $RUNNER_TEMP/cuenta.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/cuenta.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/cuenta.patch"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163045867972 | jq -e '.run_id==52684372947 and .conclusion=="failure"' >/dev/null
+          base64 -d .github/qa/qa-aud06/cuenta-refinement.patch.b64 > "$RUNNER_TEMP/cuenta-refinement.patch"
+          echo "382ed4b059bf16efdf6c597e3b3ff3054463379f7f668c71a2d1666dd01f3f80  $RUNNER_TEMP/cuenta-refinement.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/cuenta-refinement.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/cuenta-refinement.patch"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163047570608 | jq -e '.run_id==52684900154 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163050049006 | jq -e '.run_id==52685665550 and .conclusion=="success"' >/dev/null
+          base64 -d .github/qa/qa-aud06/liquidacion-registro.patch.b64 > "$RUNNER_TEMP/registro.patch"
+          echo "dec0048ab901a459dc0a0b027c0009ab81333da18a3a2a75a7a3fbee07eef137  $RUNNER_TEMP/registro.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/registro.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/registro.patch"
+          base64 -d .github/qa/qa-aud06/liquidacion-schema.patch.gz.b64 | gzip -d > "$RUNNER_TEMP/schema.patch"
+          echo "184c5794709748ec22cabe6fee3ce04bec55cc009adfed4aacc834de22160f87  $RUNNER_TEMP/schema.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/schema.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/schema.patch"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163052492212 | jq -e '.run_id==52686413947 and .conclusion=="success"' >/dev/null
+          base64 -d .github/qa/qa-aud06/transferencia-fx.patch.gz.b64 | gzip -d > "$RUNNER_TEMP/transferencia.patch"
+          echo "602f1a2628d6b627f4152012af6a7ed99f9a617872ceb20455c4b104971e971d  $RUNNER_TEMP/transferencia.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/transferencia.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/transferencia.patch"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163054309594 | jq -e '.run_id==52686962532 and .conclusion=="failure"' >/dev/null
+          base64 -d .github/qa/qa-aud06/transferencia-fixture.patch.b64 > "$RUNNER_TEMP/fixture.patch"
+          echo "bd6a222e0659f03c1466cc32b49072163362525bc1f6c5c46cdfcbdc9369e113  $RUNNER_TEMP/fixture.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/fixture.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/fixture.patch"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163055967577 | jq -e '.run_id==52687470162 and .conclusion=="success"' >/dev/null
+          base64 -d .github/qa/qa-aud06/documentos-fx.patch.gz.b64 | gzip -d > "$RUNNER_TEMP/documentos.patch"
+          echo "368e3904630181f79fa9b61a493abb15d43f5fa180922304d1625c603a2946a3  $RUNNER_TEMP/documentos.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/documentos.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/documentos.patch"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163058119721 | jq -e '.run_id==52688135873 and .conclusion=="success"' >/dev/null
+          base64 -d .github/qa/qa-aud06/base-y-lectura.patch.gz.b64 | gzip -d > "$RUNNER_TEMP/base-lectura.patch"
+          echo "793291630d7b96f01e43fe1d5926035bc121c29c21fc77b0488e98e7a311743e  $RUNNER_TEMP/base-lectura.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/base-lectura.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/base-lectura.patch"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163062784671 | jq -e '.run_id==52689553493 and .conclusion=="failure"' >/dev/null
+          base64 -d .github/qa/qa-aud06/recibo-back.patch.b64 > "$RUNNER_TEMP/recibo-back.patch"
+          echo "e3ef012be661f28ad571013e7d0ce0caf5f65deeb4da19b78269867d5599fddc  $RUNNER_TEMP/recibo-back.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/recibo-back.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/recibo-back.patch"
+          git diff --check
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Documentos cuatro direcciones y recibo exacto obtenido por clave
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/aud06-cuenta"
+          dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj -c Release --filter "FullyQualifiedName~AUD06_documentos_multimoneda_y_conciliacion_nativa_AB" --logger "trx;LogFileName=aud06-cuenta.trx" --results-directory "$RUNNER_TEMP/aud06-cuenta"
+          python3 - <<'PY'
+          import os,pathlib,xml.etree.ElementTree as E
+          root=E.parse(pathlib.Path(os.environ['RUNNER_TEMP'],'aud06-cuenta','aud06-cuenta.trx'))
+          c=root.find('.//{*}Counters').attrib
+          assert c['total']==c['executed']==c['passed']=='2' and c['failed']==c['notExecuted']=='0',c
+          print('AUD06_RECIBO_BACK=PASS; CANDIDATO; MYSQL DESCARTABLE; SIN DESPLIEGUE LIVE')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud06-recibo-back
+          path: ${{ runner.temp }}/aud06-cuenta/
+          if-no-files-found: warn
+          retention-days: 14
