@@ -100,6 +100,13 @@ table {
     table-layout: auto;
   }
 
+  .bank-account-table > tbody {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    min-width: 0;
+  }
+
   .bank-account-table .mat-mdc-header-row {
     position: absolute;
     width: 1px;

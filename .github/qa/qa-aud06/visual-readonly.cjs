@@ -65,11 +65,11 @@ async function layout(a,w){
   const labels=[...t.querySelectorAll('.bank-mobile-label')];
   const mobileLabels=labels.every(e=>getComputedStyle(e).display!=='none'&&rect(e).width>=45&&rect(e).height<70);
   const desktopLabels=labels.every(e=>getComputedStyle(e).display==='none');
-  return {rows:rows.length,valueOK,actions,switchFit,mobileLabels,desktopLabels,stacked:rows.every(e=>getComputedStyle(e).display==='grid'),docFit:document.documentElement.scrollWidth<=innerWidth+1,tableFit:t.scrollWidth<=t.clientWidth+1,icons:[...t.querySelectorAll('mat-icon')].every(e=>e.scrollWidth<=e.clientWidth+1),dimensions:{table:[t.clientWidth,t.scrollWidth,cr.width],row:rows.map(e=>[rect(e).width,rect(e).height,getComputedStyle(e).display]),values:[...t.querySelectorAll('.bank-cell-value')].map(e=>[rect(e).width,rect(e).height,e.clientWidth,e.scrollWidth,rect(e).right-cr.right]),buttons:[...t.querySelectorAll('button[aria-label]')].map(e=>{const c=getComputedStyle(e);return {w:rect(e).width,h:rect(e).height,left:rect(e).left-cr.left,right:rect(e).right-cr.right,cls:e.className,inline:c.inlineSize,minInline:c.minInlineSize,maxInline:c.maxInlineSize,width:c.width,minWidth:c.minWidth,flex:c.flex,transform:c.transform,scale:c.scale,actionRule:e.matches('.bank-account-actions button.action-view')}}),icons:[...t.querySelectorAll('mat-icon')].map(e=>[e.clientWidth,e.scrollWidth]),window:[innerWidth,document.documentElement.scrollWidth]}};
+  return {rows:rows.length,rowFit:rows.every(e=>Math.abs(rect(e).width-cr.width)<=2),valueOK,actions,switchFit,mobileLabels,desktopLabels,stacked:rows.every(e=>getComputedStyle(e).display==='grid'),docFit:document.documentElement.scrollWidth<=innerWidth+1,tableFit:t.scrollWidth<=t.clientWidth+1,icons:[...t.querySelectorAll('mat-icon')].every(e=>e.scrollWidth<=e.clientWidth+1),dimensions:{table:[t.clientWidth,t.scrollWidth,cr.width],row:rows.map(e=>[rect(e).width,rect(e).height,getComputedStyle(e).display]),values:[...t.querySelectorAll('.bank-cell-value')].map(e=>[rect(e).width,rect(e).height,e.clientWidth,e.scrollWidth,rect(e).right-cr.right]),buttons:[...t.querySelectorAll('button[aria-label]')].map(e=>{const c=getComputedStyle(e);return {w:rect(e).width,h:rect(e).height,left:rect(e).left-cr.left,right:rect(e).right-cr.right,cls:e.className,inline:c.inlineSize,minInline:c.minInlineSize,maxInline:c.maxInlineSize,width:c.width,minWidth:c.minWidth,flex:c.flex,transform:c.transform,scale:c.scale,actionRule:e.matches('.bank-account-actions button.action-view')}}),icons:[...t.querySelectorAll('mat-icon')].map(e=>[e.clientWidth,e.scrollWidth]),window:[innerWidth,document.documentElement.scrollWidth]}};
  });
  console.log('AUD06_VISUAL_GEOMETRY '+JSON.stringify(res));
  await p.mouse.move(0,0);await table.screenshot({path:out+'/'+a.k+'-table-'+w+'.png'});
- must(res.rows===2&&res.valueOK&&res.actions&&res.switchFit&&res.docFit&&res.tableFit&&res.icons,'READABLE_TABLE_'+w);
+ must(res.rows===2&&res.rowFit&&res.valueOK&&res.actions&&res.switchFit&&res.docFit&&res.tableFit&&res.icons,'READABLE_TABLE_'+w);
  must(w<=900?res.stacked&&res.mobileLabels:!res.stacked&&res.desktopLabels,'RESPONSIVE_LABELS_'+w);
  const view=table.getByRole('button',{name:'Ver cuenta '+a.base.nombre});must(await view.isVisible(),'READABLE_ACTION');
  await view.focus();must(await view.evaluate(e=>document.activeElement===e),'KEYBOARD_ACTION');
@@ -78,20 +78,20 @@ async function layout(a,w){
 async function quote(a,from,to,amount,expected,baseAmount,label,w){
  stage(a.k+'_'+label+'_'+w);const ref='AUD06 LOCAL VISUAL '+a.k+' '+label;
  a.state.expected={origen:from.id,destino:to.id,monto:amount};
- const p=a.p;await p.setViewportSize({width:w,height:900});await p.goto(C,{waitUntil:'domcontentloaded'});await fonts(p);
+ const p=a.p,at=s=>stage(a.k+'_'+label+'_'+w+'_'+s);at('NAV');await p.setViewportSize({width:w,height:900});await p.goto(C,{waitUntil:'domcontentloaded'});await fonts(p);at('OPEN');
  await p.getByRole('button',{name:'Registrar transferencia interna',exact:true}).click();
  const form=p.locator('section[aria-labelledby="transferencia-titulo"]');
- await form.getByRole('combobox').nth(0).click();await p.getByRole('option',{name:from.nombre+' · '+from.moneda,exact:true}).click();
- await form.getByRole('combobox').nth(1).click();await p.getByRole('option',{name:to.nombre+' · '+to.moneda,exact:true}).click();
- await form.locator('input[type=number]').fill(String(amount));await form.locator('input[maxlength="120"]').fill(ref);
+ at('ORIGIN_OPEN');await form.getByRole('combobox').nth(0).click();at('ORIGIN_SELECT');await p.getByRole('option',{name:from.nombre+' · '+from.moneda,exact:true}).click();
+ at('DEST_OPEN');await form.getByRole('combobox').nth(1).click();at('DEST_SELECT');await p.getByRole('option',{name:to.nombre+' · '+to.moneda,exact:true}).click();
+ at('AMOUNT');await form.locator('input[type=number]').fill(String(amount));await form.locator('input[maxlength="120"]').fill(ref);
  const submit=form.getByRole('button',{name:'Registrar transferencia',exact:true}),qButton=form.getByRole('button',{name:'Cotizar transferencia',exact:true});must(!(await submit.isEnabled()),'QUOTE_REQUIRED');
- const wr=p.waitForResponse(r=>new URL(r.url()).origin===API&&new URL(r.url()).pathname===O+'/transferencia/cotizar'&&r.request().method()==='POST');
+ at('QUOTE_REQUEST');const wr=p.waitForResponse(r=>new URL(r.url()).origin===API&&new URL(r.url()).pathname===O+'/transferencia/cotizar'&&r.request().method()==='POST');
  await qButton.click();const q=await data(await wr);
  must(q.codigoOrigen===from.moneda&&q.codigoDestino===to.moneda&&Number(q.importeOrigen)===amount&&Number(q.importeDestino)===expected&&Number(q.importeBase)===baseAmount&&positive(q.tasaId)&&positive(q.revision),'QUOTE_EXACT');
- const status=form.getByRole('status').filter({hasText:'Destino:'});await status.waitFor();must((await status.innerText()).includes(q.importeDestino+' '+to.moneda)&&await submit.isEnabled(),'QUOTE_VISIBLE');
- await qButton.hover();const tip=p.getByRole('tooltip').filter({hasText:'Cotizar transferencia'});await tip.waitFor({state:'visible'});
+ at('QUOTE_DISPLAY');const status=form.getByRole('status').filter({hasText:'Destino:'});await status.waitFor();must((await status.innerText()).includes(q.importeDestino+' '+to.moneda)&&await submit.isEnabled(),'QUOTE_VISIBLE');
+ at('TOOLTIP');await p.mouse.move(0,0);await qButton.blur();await qButton.hover();const tip=p.locator('.mat-mdc-tooltip').filter({hasText:'Cotizar transferencia'});await tip.waitFor({state:'visible'});
  const [tr,sr]=await Promise.all([tip.boundingBox(),status.boundingBox()]);must(tr&&sr&&(tr.x+tr.width<=sr.x||sr.x+sr.width<=tr.x||tr.y+tr.height<=sr.y||sr.y+sr.height<=tr.y),'TOOLTIP_NO_OVERLAP');
- result.tooltipChecks++;await p.mouse.move(0,0);await qButton.blur();await tip.waitFor({state:'hidden'});await fonts(p);
+ result.tooltipChecks++;at('CAPTURE');await p.mouse.move(0,0);await qButton.blur();await tip.waitFor({state:'hidden'});await fonts(p);
  must(await form.evaluate(e=>document.documentElement.scrollWidth<=innerWidth+1&&e.scrollWidth<=e.clientWidth+1&&[...e.querySelectorAll('mat-icon')].every(i=>i.scrollWidth<=i.clientWidth+1)),'FORM_VISUAL');
  await form.screenshot({path:out+'/'+a.k+'-quote-'+label+'-'+w+'.png'});result.visual++;result.quotes++;a.state.expected=null;persist();
 }
@@ -99,7 +99,7 @@ async function quote(a,from,to,amount,expected,baseAmount,label,w){
  browser=await chromium.launch();const A=await login(browser,'A'),B=await login(browser,'B');
  for(const a of [A,B]){a.base=await account(a,a.t.baseCode,a.k==='A'?500:80);a.usd=await account(a,'USD',0);
  for(const w of [320,390,768,1280])await layout(a,w);
- const n=a.k==='A'?100:80,z=a.k==='A'?4:10;await quote(a,a.base,a.usd,n,z,n,'BASE-USD',320);await quote(a,a.base,a.usd,n,z,n,'BASE-USD',1280);
+ const n=a.k==='A'?100:80,z=a.k==='A'?4:10;for(const w of [320,1280]){try{await quote(a,a.base,a.usd,n,z,n,'BASE-USD',w)}catch(e){const f=a.p.locator('section[aria-labelledby="transferencia-titulo"]');if(await f.isVisible()){await f.screenshot({path:out+'/'+a.k+'-quote-failure-'+w+'.png',timeout:5000}).catch(()=>{})}throw e}}
  const rows=await data(await req(a,'GET','/finanzas/movimientos'));must(rows.length===0,'NO_FINANCIAL_OPERATIONS');
  }
  stage('PASS');
