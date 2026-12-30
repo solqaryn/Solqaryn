@@ -21,11 +21,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 3dc6685645c253483196f457e07c6a0ec5384bdf
+          test "$(git rev-parse HEAD^)" = 50cbd1d4c59187df4957633e296f32a51eef93c1
           node scripts/verify-project-scope.mjs
-          git diff --check HEAD^ HEAD
-          diff -u <(printf '%s\n' .github/workflows/qa-aud04-editorial-directed.yml CHANGELOG_AI.md frontend/e2e/qa-aud04-residual.qa.ts frontend/playwright.qa-aud04.config.ts frontend/public-qa/test/aud04-editorial-browser.cjs frontend/public-qa/test/public-journey-api.test.js frontend/server/public-journey-api.js frontend/src/app/features/storefront/storefront-checkout.component.ts frontend/src/app/features/storefront/storefront-cuenta.component.ts frontend/src/app/shared/textos/mensajes-visibles-qa.spec.ts frontend/src/app/shared/textos/mensajes-visibles-qa.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
-          git diff --exit-code HEAD^ HEAD -- backend frontend/package.json frontend/package-lock.json frontend/angular.json AGENTS.md .agents
+          git diff --check 3dc6685645c253483196f457e07c6a0ec5384bdf HEAD
+          git diff --exit-code HEAD^ HEAD -- frontend/src frontend/server backend
+          diff -u <(printf '%s\n' .github/workflows/qa-aud04-editorial-directed.yml CHANGELOG_AI.md frontend/e2e/qa-aud04-residual.qa.ts frontend/playwright.qa-aud04.config.ts frontend/public-qa/test/aud04-editorial-browser.cjs frontend/public-qa/test/public-journey-api.test.js frontend/server/public-journey-api.js frontend/src/app/features/storefront/storefront-checkout.component.ts frontend/src/app/features/storefront/storefront-cuenta.component.ts frontend/src/app/shared/textos/mensajes-visibles-qa.spec.ts frontend/src/app/shared/textos/mensajes-visibles-qa.ts | sort) <(git diff --name-only 3dc6685645c253483196f457e07c6a0ec5384bdf HEAD | sort)
+          git diff --exit-code 3dc6685645c253483196f457e07c6a0ec5384bdf HEAD -- backend frontend/package.json frontend/package-lock.json frontend/angular.json AGENTS.md .agents
           gh api repos/solqaryn/Solqaryn/actions/jobs/162929597550 | jq -e '.run_id==52649077722 and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/artifacts/18197842991/zip > "$RUNNER_TEMP/aud04-baseline.zip"
           echo "75bf8dc7f18f50253cc660c9ea0c84b5195c9e2694d59ee53c9af539e3da78f5  $RUNNER_TEMP/aud04-baseline.zip" | sha256sum -c -
@@ -74,11 +75,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 3dc6685645c253483196f457e07c6a0ec5384bdf
+          test "$(git rev-parse HEAD^)" = 50cbd1d4c59187df4957633e296f32a51eef93c1
           node scripts/verify-project-scope.mjs
-          git diff --check HEAD^ HEAD
-          diff -u <(printf '%s\n' .github/workflows/qa-aud04-editorial-directed.yml CHANGELOG_AI.md frontend/e2e/qa-aud04-residual.qa.ts frontend/playwright.qa-aud04.config.ts frontend/public-qa/test/aud04-editorial-browser.cjs frontend/public-qa/test/public-journey-api.test.js frontend/server/public-journey-api.js frontend/src/app/features/storefront/storefront-checkout.component.ts frontend/src/app/features/storefront/storefront-cuenta.component.ts frontend/src/app/shared/textos/mensajes-visibles-qa.spec.ts frontend/src/app/shared/textos/mensajes-visibles-qa.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
-          git diff --exit-code HEAD^ HEAD -- backend frontend/package.json frontend/package-lock.json frontend/angular.json AGENTS.md .agents
+          git diff --check 3dc6685645c253483196f457e07c6a0ec5384bdf HEAD
+          git diff --exit-code HEAD^ HEAD -- frontend/src frontend/server backend
+          diff -u <(printf '%s\n' .github/workflows/qa-aud04-editorial-directed.yml CHANGELOG_AI.md frontend/e2e/qa-aud04-residual.qa.ts frontend/playwright.qa-aud04.config.ts frontend/public-qa/test/aud04-editorial-browser.cjs frontend/public-qa/test/public-journey-api.test.js frontend/server/public-journey-api.js frontend/src/app/features/storefront/storefront-checkout.component.ts frontend/src/app/features/storefront/storefront-cuenta.component.ts frontend/src/app/shared/textos/mensajes-visibles-qa.spec.ts frontend/src/app/shared/textos/mensajes-visibles-qa.ts | sort) <(git diff --name-only 3dc6685645c253483196f457e07c6a0ec5384bdf HEAD | sort)
+          git diff --exit-code 3dc6685645c253483196f457e07c6a0ec5384bdf HEAD -- backend frontend/package.json frontend/package-lock.json frontend/angular.json AGENTS.md .agents
           gh api repos/solqaryn/Solqaryn/actions/jobs/162929597550 | jq -e '.run_id==52649077722 and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/artifacts/18197842991/zip > "$RUNNER_TEMP/aud04-baseline.zip"
           echo "75bf8dc7f18f50253cc660c9ea0c84b5195c9e2694d59ee53c9af539e3da78f5  $RUNNER_TEMP/aud04-baseline.zip" | sha256sum -c -
