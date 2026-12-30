@@ -1,0 +1,43 @@
+name: QA - AUD06 selector monetario de cuentas
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud06-cuenta-ui.yml']
+permissions:
+  contents: read
+jobs:
+  frontend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Scope Lock y alcance aislado exacto
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 9aa85f52d88c4871842571ae54e3c47775eb50d0
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-aud06/cuenta-ui.patch.b64 .github/workflows/qa-aud06-cuenta-ui.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code HEAD^ HEAD -- backend frontend
+          base64 -d .github/qa/qa-aud06/cuenta-ui.patch.b64 > "$RUNNER_TEMP/cuenta-ui.patch"
+          echo "eb2d1152d0b601f7067eca06873ef4285ba10be3807003b61acc865e2425169c  $RUNNER_TEMP/cuenta-ui.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/cuenta-ui.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/cuenta-ui.patch"
+          git diff --check
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Contratos UI, base y cuenta secundaria
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run test:unit -- --include=src/app/features/cuentas-bancarias/cuentas-bancarias.component.spec.ts
+          npm run build:prod
+          echo 'AUD06_CUENTA_UI=PASS; OVERLAY; SIN MUTACIONES LIVE'
