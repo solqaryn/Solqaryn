@@ -1,0 +1,173 @@
+name: QA - AUD09 diagnóstico autoridad global aislada
+
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud09-plataforma-diagnostico.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: qa-aud09-platform-diagnostic-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  editores:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    name: Diagnóstico API global
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-fixture-only
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      SOLQARYN_QA_SWEEP_DEVOLUCION_FIXTURE: '1'
+      PORT: '5005'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=qa-local-fixture-only;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      Database__ApplyMigrationsOnStartup: 'true'
+      Jwt__Issuer: 'Solqaryn.API'
+      Jwt__Audience: 'Solqaryn.Frontend'
+      Jwt__ExpiraMinutos: '120'
+      Security__LoginRateLimitPerMinute: '300'
+      SeedAdmin__Username: 'qa_platform_master'
+      PHASE7_ADMIN_USERNAME: 'e2e_admin'
+      PHASE7_BROWSER_ADMIN_USERNAME: 'e2e_admin_browser'
+      PHASE7_API_URL: 'http://127.0.0.1:5005'
+      PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
+      E2E_TENANT_ID: '1'
+      QA_RESPONSIVE_WIDTHS: '320,412,768,1920'
+      Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
+      Cors__AllowedOrigins__1: 'http://localhost:4200'
+      AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
+      AppSettings__LogoPublicUrl: 'https://qa-route-audit.invalid/logo.png'
+      Smtp__Host: '127.0.0.1'
+      Smtp__Port: '1'
+      Smtp__UsuarioSmtp: 'qa@example.invalid'
+      Smtp__OAuth2ClientId: 'qa-local-placeholder'
+      Smtp__OAuth2RefreshToken: 'qa-local-placeholder'
+      Smtp__RequiereAutenticacion: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Scope y credenciales desechables
+        env:
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF:$GITHUB_EVENT_NAME" = 'true:solqaryn/Solqaryn:refs/heads/qa:push'
+          test "$GITHUB_WORKFLOW" = 'QA - AUD09 diagnóstico autoridad global aislada'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --check HEAD^ HEAD
+          test "$(git rev-parse HEAD^)" = 6220b0a7c84933ab39d5a92fd10ecc8aefc47df3
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-aud09-plataforma-diagnostico.yml
+          git diff --exit-code d6b45339a4f7bcab578d1dfc4886b0691e5e75f2 HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml ops
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$PHASE7_API_URL" = http://127.0.0.1:5005
+          test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
+          # El servicio MySQL del runner anuncia TLS; no habilitar recuperacion RSA insegura.
+          case "$ConnectionStrings__DefaultConnection" in
+            "Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;"*"SslMode=Required;") ;;
+            *) echo "Conexion no autorizada para el barrido local." >&2; exit 1 ;;
+          esac
+          case "$ConnectionStrings__DefaultConnection" in
+            *AllowPublicKeyRetrieval*) echo "Recuperacion RSA no permitida." >&2; exit 1 ;;
+          esac
+          node scripts/verify-project-scope.mjs
+          pass="Aa1!$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          echo "::add-mask::$pass"
+          echo "::add-mask::$jwt"
+          printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: backend/**/*.csproj
+      - name: Preparar API y MySQL aislado
+        working-directory: backend
+        shell: bash
+        env:
+          SOLQARYN_DATABASE_BOOTSTRAP_MODE: fresh
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore
+          dotnet run --project tools/Solqaryn.DatabaseBootstrap/Solqaryn.DatabaseBootstrap.csproj --configuration Release --no-build
+          log="$RUNNER_TEMP/qa-route-api.log"
+          # Este recorrido de configuración no utiliza archivos, galerías ni proveedores externos.
+          # Mantener aislada la API local; no habilitar proveedores retirados.
+          nohup dotnet run --project src/API/Solqaryn.API.csproj --configuration Release --no-build --no-launch-profile > "$log" 2>&1 &
+          api_pid=$!
+          for attempt in $(seq 1 90); do
+            if ! kill -0 "$api_pid" 2>/dev/null; then
+              echo 'La API local terminó antes de readiness.' >&2
+              grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+              exit 1
+            fi
+            if curl --fail --silent --max-time 3 http://127.0.0.1:5005/health > /dev/null && curl --fail --silent --max-time 3 http://127.0.0.1:5005/health/ready > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          echo 'La API local no alcanzó readiness.' >&2
+          grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
+          kill "$api_pid" 2>/dev/null || true
+          exit 1
+      - name: Diagnosticar respuesta exacta de capacidades sin mutaciones
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,os,urllib.request,urllib.error,re
+          base='http://127.0.0.1:5005'
+          password=os.environ['PHASE7_ADMIN_PASSWORD']
+          user=os.environ['SeedAdmin__Username']
+          b=json.dumps({'nombreUsuario':user,'password':password,'accesoDirecto':True}).encode()
+          with urllib.request.urlopen(urllib.request.Request(base+'/auth/login',data=b,headers={'Content-Type':'application/json'},method='POST'),timeout=30) as r:
+              envelope=json.load(r)
+          item=envelope.get('data') or {}
+          assert envelope.get('success') is True and item.get('sesionPlataforma') is True and item.get('empresaEntradaId') is None
+          token=item.get('token');assert isinstance(token,str) and len(token)>0
+          del password,b,item,envelope
+          path='/empresa-configuracion/plataforma/capacidades'
+          def probe(headers,label):
+              req=urllib.request.Request(base+path,headers={'Authorization':'Bearer '+token,**headers})
+              try:
+                  with urllib.request.urlopen(req,timeout=30) as r:
+                      status=r.status; raw=r.read()
+              except urllib.error.HTTPError as e:status=e.code;raw=e.read()
+              print(f'AUD09_GLOBAL_{label}_STATUS={status}')
+              try: obj=json.loads(raw)
+              except Exception: print('AUD09_GLOBAL_RESPONSE=NOT_JSON');return status
+              if status==200:
+                  d=obj.get('data') or {};assert obj.get('success') is True and all(d.get(k) is True for k in ('ver','crear','editar','activar','desactivar'))
+                  print('AUD09_GLOBAL_CAPS=PASS')
+              else:
+                  # Isolated synthetic fixture only. Log diagnostic model-state keys and sanitized API message, never headers or credentials.
+                  for k in ('title','message','detail'):
+                      if isinstance(obj.get(k),str):
+                          msg=obj[k]
+                          if token in msg or os.environ['PHASE7_ADMIN_PASSWORD'] in msg:msg='REDACTED'
+                          print('AUD09_GLOBAL_'+k.upper()+'='+re.sub(r'[^\w\sáéíóúñ¿?.,:_-]','',msg)[:200])
+                  errors=obj.get('errors')
+                  if isinstance(errors,dict):print('AUD09_GLOBAL_ERROR_KEYS='+','.join(sorted(str(x)[:80] for x in errors)))
+              return status
+          a=probe({},'DIRECT')
+          b=probe({'Origin':'http://127.0.0.1:4200','Referer':'http://127.0.0.1:4200/plataforma'},'BROWSER_HEADERS')
+          print('AUD09_GLOBAL_DIAGNOSTIC_COMPLETE')
+          PY
