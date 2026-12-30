@@ -1,4 +1,8 @@
 
+## 2026-12-29 — QA AUD-04: alcance editorial y bloqueo LIVE separado
+
+- Se concilia exclusivamente el alcance editorial de AUD-04, aprobado por la evidencia dirigida. Se preserva el resultado FALLIDO 502 de raíz pública en la recuperación LIVE, con incidencia abierta para AUD-11 (identidad final, dominio/noindex y autenticación). Ningún cambio al proxy, DNS, credenciales, datos u otros entornos. Se verifica negativa anónima administrativa pendiente sin repetir controles verdes.
+
 ## 2026-12-29 — QA AUD-04: conciliación de cierre editorial
 
 - 377 señales conciliadas, 247 residuales, cero UTF-8 inválido o corrupción; 70/70 contratos, 47/47 unitarias, 10/10 ERP (60 comprobaciones) y 12/12 público (24 capturas). Ambos proyectos Vercel QA READY en candidato exacto de redacción. Gate sólo lectura y negativas anónimas; autenticación real reservada a AUD-11, sin cambios de datos, infraestructura ni otros entornos.

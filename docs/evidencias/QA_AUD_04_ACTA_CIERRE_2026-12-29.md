@@ -1,6 +1,6 @@
 # AUD-04 — Acta técnica de claridad y textos dinámicos
 
-**29 de diciembre de 2026 (HN). Cierre del alcance residual en QA; sujeto al gate final.**
+**29 de diciembre de 2026 (HN). Cierre del alcance editorial residual QA, no certificación de acceso público LIVE.**
 
 ## Resultado y alcance
 
@@ -23,4 +23,10 @@
 
 Vercel QA exclusivamente: administrativo `dpl_26h1vj4yZLjfr4FJs8dN7MUtyidK`, público `dpl_HgMmvKbRSAktWwuFcZmz3BwXsYms`, READY en `c536eb6903fda8aa42cde3246768358d97d71550` rama qa, alias QA previamente acreditados. Ventana compartida administrativa mostró login tras recarga, sin intento de autenticación. Render backend permanece en `63003d3426dc0f894c005c1eca7f01899cd6102d`. No se realizaron cambios de MySQL, Hostinger, R2, DNS, DEV, MAIN ni producción.
 
-**Límites:** el navegador dirigido es aislado, no acredita todos los mensajes dinámicos futuros ni datos históricos individuales. La autenticación real y el fixture mínimo se mantienen para AUD-11; disponibilidad y negativas anónimas no equivalen a prueba autenticada. Sin compras. Si el gate final pasa, matriz 66/83 (79,52%), 9 diferidos, 8 activos; siguiente AUD-05.
+**Límites:** el navegador dirigido es aislado, no acredita todos los mensajes dinámicos futuros ni datos históricos individuales. La autenticación real y el fixture mínimo se mantienen para AUD-11; disponibilidad y negativas anónimas no equivalen a prueba autenticada. Sin compras. Si el control de conciliación editorial pasa, matriz 66/83 (79,52%), 9 diferidos, 8 activos; siguiente AUD-05. AUD-11 permanece pendiente y su control de dominio público no está aprobado.
+
+## Disposición del control LIVE (no se oculta el fallo)
+
+El control documental exacto [52651745079, paso de conciliación](https://github.com/solqaryn/Solqaryn/actions/runs/52651745079/job/162938420615) aprobó la evidencia de contenido: 377/377 disposiciones, ERP 10/10/60 y público 12/12/24. El smoke de ese run falló en el recurso robots del alias técnico. La [recuperación 52652009984](https://github.com/solqaryn/Solqaryn/actions/runs/52652009984/job/162939305211) **FALLÓ**, HTTP 502 en la raíz canónica QA; meta noindex presente en la respuesta de error, no demuestra contenido servido ni SHA. Alias técnico negó acceso a ruta administrativa; API/ERP exactos y MySQL conectada. Sin autenticación real.
+
+La incidencia está registrada en [AUD-11, dominio público e identidad final](QA_AUD_04_INCIDENCIA_PUBLICA_AUD11_2026-12-29.md), que por matriz exige dominios públicos, noindex y prueba autenticada real. No se altera el workflow fallido ni se declara verde. AUD-04 audita mensajes, grafías, formatos, textos dinámicos y estados; su control editorial dirigido y publicación son acreditados por separado. Se conserva la incidencia roja, prohibida la salida a producción; la recuperación requiere origen y recurso versionado verificados, y autorización separada para cualquier cambio DNS.

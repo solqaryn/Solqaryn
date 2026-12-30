@@ -1,0 +1,64 @@
+name: QA - AUD04 conciliación del alcance editorial
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud04-editorial-scope.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  alcance:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock y preservar exactamente el resultado FALLIDO público
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 20d91a769871422889fba9e3f37dc70bef7ceec5
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-aud04-editorial-admin.cjs .github/workflows/qa-aud04-editorial-scope.yml CHANGELOG_AI.md docs/evidencias/QA_AUD_04_ACTA_CIERRE_2026-12-29.md docs/evidencias/QA_AUD_04_INCIDENCIA_PUBLICA_AUD11_2026-12-29.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code c536eb6903fda8aa42cde3246768358d97d71550 HEAD -- backend frontend/src frontend/server frontend/package.json frontend/package-lock.json
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162938420615 | jq -e '.run_id==52651745079 and .conclusion=="failure" and any(.steps[]; .name=="Scope Lock, integridad histórica y evidencia causal" and .conclusion=="success")' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162939305211 | jq -e '.run_id==52652009984 and .conclusion=="failure" and any(.steps[]; .name=="Verificar dirección institucional noindex y negativas sin credenciales" and .conclusion=="failure")' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18200230754/zip > "$RUNNER_TEMP/aud04-live-rojo.zip"
+          echo "1c459140e8aee5c06bec16d521410e77f48f25ae3c4100b4505c6782fb4e7ce3  $RUNNER_TEMP/aud04-live-rojo.zip" | sha256sum -c -
+          python3 - "$RUNNER_TEMP/aud04-live-rojo.zip" <<'PY'
+          import json,sys,zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              j=json.loads(z.read('live-readonly.json'))
+          assert j['ready'] and j['database'] and j['publicDenied']
+          assert j['publicCanonical']['status']==502 and j['publicCanonical']['noindexMeta']
+          assert j['robotsAlias']['status']==404
+          assert not j['publicNoindex'] and not j['authAttempt'] and j['businessOperations']==0
+          print('AUD04_DOCUMENTAL=PASS; AUD11_PUBLIC_CANONICAL=FAIL_502_PRESERVED; AUTH=AUD11_PENDING')
+          PY
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Dependencias
+        working-directory: frontend
+        run: |
+          npm ci
+          if command -v google-chrome >/dev/null; then echo "QA_AUD04_CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"; else npx playwright install chromium; fi
+      - name: Acreditar negativa anónima administrativa pendiente sin declarar LIVE público
+        run: |
+          set -euo pipefail
+          node .github/qa/qa-aud04-editorial-admin.cjs
+          echo 'AUD04_EDITORIAL_SCOPE=PASS; AUD11_PUBLIC_CANONICAL=FAIL_502; NOT_PRODUCTION'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud04-editorial-scope
+          path: ${{ runner.temp }}/aud04-editorial-scope/
+          if-no-files-found: warn
+          retention-days: 14
