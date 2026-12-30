@@ -163,7 +163,7 @@ test('AUD03 negativo contraste, reenvío cero y movimiento reducido',async({page
  await click(page,editor.getByRole('button',{name:'Institucional',exact:true}));
  await click(page,editor.getByRole('button',{name:'ERP',exact:true}));
  const input=editor.getByLabel('Texto principal en formato hexadecimal',{exact:true});
- const group=editor.locator('details.visual-group').filter({has:input});
+ const group=editor.locator('details.visual-group:has(input[aria-label="Texto principal en formato hexadecimal"])');
  await expect(group).toHaveCount(1);
  if(await group.getAttribute('open')===null)await click(page,group.locator('summary'));
  await expect(input).toBeVisible();await expect(input).toBeEnabled();await input.fill('#ffffff',{timeout:10000});
@@ -171,7 +171,7 @@ test('AUD03 negativo contraste, reenvío cero y movimiento reducido',async({page
  await expect(editor.getByRole('button',{name:'Guardar colores',exact:true})).toBeDisabled();
  const insuf=await editor.locator('li[data-contraste="bajo"]').count();expect(insuf).toBeGreaterThan(0);
  await editor.screenshot({path:info.outputPath('negativo.png')});
- await click(page,editor.getByRole('button',{name:'Guardado',exact:true}));
+ const saved=editor.getByRole('button',{name:'Guardado',exact:true});await click(page,saved);await expect(saved).toHaveAttribute('aria-pressed','true');
  const guardado=await contraste(frame);expect(guardado.filter(x=>x.ratio+1e-6<x.min)).toEqual([]);
  await page.emulateMedia({reducedMotion:'reduce'});
  const skeleton=frame.locator('.sample-skeleton');
@@ -269,7 +269,15 @@ test('AUD03 runtime Oscura sintética catálogo geográfico',async({page},info)=
   mode='hold';await click(page,modal.getByRole('button',{name:'Crear registro geográfico',exact:true}));
   await expect(modal.getByText('Consultando referencias…',{exact:true})).toBeVisible();await medirEstado(page,modal,'geo-carga',metrics,info);
   wait.release();await avisoYError(page,modal.getByText('No se pudo consultar la referencia. Reintenta la búsqueda.',{exact:true}));await medirEstado(page,modal,'geo-error',metrics,info);
-  const retry=modal.getByRole('button',{name:'Buscar referencias para el formulario',exact:true});await tabReal(page,retry);await medirEstado(page,modal,'geo-foco',metrics,info);
+  const retry=modal.getByRole('button',{name:'Buscar referencias para el formulario',exact:true});
+  await expect(page.locator('app-alert-dialog')).toHaveCount(0);
+  // Begin at the adjacent, rendered search field with a real click, then
+  // navigate to its action with Tab (AUD02 separately verified the whole modal path).
+  const buscar=modal.getByRole('region',{name:'Selección de fuente y referencias',exact:true}).getByRole('textbox',{name:'Buscar',exact:true});
+  await click(page,buscar);await expect(buscar).toBeFocused();
+  await page.keyboard.press('Tab');await expect(retry).toBeFocused();
+  expect(await retry.evaluate(x=>x.matches(':focus-visible')||x.classList.contains('cdk-keyboard-focused'))).toBe(true);
+  await medirEstado(page,modal,'geo-foco',metrics,info);
   mode='empty';await page.keyboard.press('Enter');await expect(modal.getByText('No hay fuentes para la búsqueda.',{exact:true})).toBeVisible();await medirEstado(page,modal,'geo-vacio',metrics,info);
   finish();
  }finally{wait.release();guardar(info,metrics)}

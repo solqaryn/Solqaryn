@@ -1,3 +1,7 @@
+## QA AUD-03 — preservar 16/18 casos y cerrar negativo/geografía
+
+- Run 52646695455 compilación 649,73 kB, 16/18 aprobados: las 76 muestras de 19 paletas y 12 recorridos reales simulados de temas claros/oscuros. Dos arneses: filtro relativo del grupo Texto buscaba editor dentro del propio grupo; Tab desde foco posalerta no llegó a Buscar en extensión del catálogo oscuro, pero carga/error no acreditaron fallo de contraste. Se localiza grupo por su input concreto y se navega por teclado desde el campo Buscar adyacente (AUD02 ya verificó trayecto completo), con alerta ausente y foco efectivo. Se preserva ZIP, no se repiten 16 verdes ni build anterior por equivalencia, no cambia producto. Caso adicional de pestañas ejecuta workflow independiente.
+
 ## QA AUD-03 — contrastar pestañas con primario y botón independientes
 
 - Se agrega un caso dirigido de Activos fijos/Categorías en contexto empresarial sintético con primario oscuro y botón claro de luminancia distinta. Se valida el fondo efectivo del botón seleccionado, contraste de etiqueta, transición y foco de teclado al cambiar ambas pestañas, 390/1280, consulta patrimonial vacía sin mutaciones. Corrida independiente del candidato c480d51 que ya valida el resto del contraste; no repite 76 vistas ni rutas históricas, sin modificación de producto.

@@ -24,10 +24,10 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/qa
-          test "$(git rev-parse HEAD^)" = 74f4a9f4b883fd3cfc6924191e01903b35bc411c
+          test "$(git rev-parse HEAD^)" = d78a7d3514c7a43c271dc8f3cab04156084af302
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          diff -u <(printf '%s\n' .github/workflows/qa-aud03-residual.yml CHANGELOG_AI.md frontend/e2e/qa-aud03-residual.qa.ts frontend/src/styles.scss frontend/src/app/features/activos-fijos/activos-fijos.component.scss | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          diff -u <(printf '%s\n' .github/workflows/qa-aud03-residual.yml CHANGELOG_AI.md frontend/e2e/qa-aud03-residual.qa.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
           gh api repos/solqaryn/Solqaryn/actions/jobs/162912543359 | jq -e '.run_id==52644000183 and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/162916850131 | jq -e '.run_id==52645278129 and .conclusion=="failure"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/artifacts/18197133473/zip > "$RUNNER_TEMP/aud03-baseline.zip"
@@ -42,8 +42,32 @@ jobs:
               print('AUD03_BASELINE_GREEN=5')
               print('AUD03_BASELINE_FAILED=12')
           PY
-          git diff --exit-code HEAD^ HEAD -- backend frontend/package.json frontend/package-lock.json
-          diff -u <(printf '%s\n' frontend/src/styles.scss frontend/src/app/features/activos-fijos/activos-fijos.component.scss | sort) <(git diff --name-only HEAD^ HEAD -- frontend/src | sort)
+          git diff --exit-code HEAD^ HEAD -- backend frontend/src frontend/package.json frontend/package-lock.json
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162921626258 | jq -e '.run_id==52646695455 and .conclusion=="failure" and any(.steps[]; .name=="Compilar candidato QA" and .conclusion=="success")' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18197927274/zip > "$RUNNER_TEMP/aud03-recovery.zip"
+          echo "affcccba366ed47dac89b9c535a7de2b3039cc6921629d11363c5b22837ff1b6  $RUNNER_TEMP/aud03-recovery.zip" | sha256sum -c -
+          python3 - "$RUNNER_TEMP/aud03-recovery.zip" <<'PY'
+          import json,sys,zipfile,xml.etree.ElementTree as ET
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              root=ET.fromstring(z.read(next(p for p in z.namelist() if p.endswith('/aud03-junit.xml'))))
+              cs=list(root.iter('testcase'))
+              green=[x for x in cs if not any(list(x.iter(k)) for k in ('failure','error','skipped'))]
+              assert len(cs)==18 and len(green)==16
+              assert sum('paletas renderizadas' in x.attrib['name'] for x in green)==4
+              assert sum('runtime' in x.attrib['name'] for x in green)==12
+              preview=[];runtime=[]
+              for p in z.namelist():
+                  if not p.endswith('/contrast.json'):continue
+                  data=json.loads(z.read(p))
+                  if not isinstance(data,list):continue
+                  if 'paletas-renderizadas' in p:preview.extend(data)
+                  elif 'catálogo-geográfico' not in p:runtime.extend(data)
+              assert len(preview)==76 and len({(x['name'], x['width'], x['surface']) for x in preview})==76
+              assert all(not x['bad'] for x in preview)
+              # Catalog partial metrics are not credited by the JUnit.
+              assert all(not x['bad'] for x in runtime)
+              print('AUD03_16_GREEN_PRESERVED=PASS; PREVIEW=76')
+          PY
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.21.0'
@@ -60,9 +84,6 @@ jobs:
           else
             npx playwright install chromium
           fi
-      - name: Compilar candidato QA
-        working-directory: frontend
-        run: npm run build:prod
       - name: Medir 19 paletas, estados, foco y movimiento reducido sin servidor de negocio
         working-directory: frontend
         run: |
@@ -76,12 +97,12 @@ jobs:
             sleep 1
           done
           curl -fsS --max-time 5 "$PLAYWRIGHT_TEST_BASE_URL/login" >/dev/null
-          npx playwright test --config playwright.qa-aud03.config.ts --retries=0 --fail-on-flaky-tests
+          npx playwright test --config playwright.qa-aud03.config.ts --grep 'AUD03 negativo contraste|AUD03 runtime Oscura sintética catálogo geográfico' --retries=0 --fail-on-flaky-tests
           echo QA_AUD03_RESIDUAL_CONTRAST=PASS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: qa-aud03-recovery
+          name: qa-aud03-negative-geo-recovery
           path: |
             frontend/test-results/aud03
             frontend/test-results/aud03-junit.xml
