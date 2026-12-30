@@ -1,4 +1,8 @@
 
+## 2026-12-29 — QA AUD-04: conciliación de cierre editorial
+
+- 377 señales conciliadas, 247 residuales, cero UTF-8 inválido o corrupción; 70/70 contratos, 47/47 unitarias, 10/10 ERP (60 comprobaciones) y 12/12 público (24 capturas). Ambos proyectos Vercel QA READY en candidato exacto de redacción. Gate sólo lectura y negativas anónimas; autenticación real reservada a AUD-11, sin cambios de datos, infraestructura ni otros entornos.
+
 ## 2026-12-29 — QA AUD-04: fuente institucional en evidencia visual
 
 - La lectura de 60 estados se aprobó, pero el interceptor del verificador bloqueaba la fuente Material Icons declarada por el frontend. Se permite exclusivamente la hoja institucional y recursos de fuente de su host, se exige la fuente cargada antes de capturar y se conservan bloqueados otros orígenes. No cambia la aplicación ni se accede a datos de negocio.

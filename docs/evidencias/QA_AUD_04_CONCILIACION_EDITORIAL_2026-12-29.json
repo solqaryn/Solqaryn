@@ -1,0 +1,3426 @@
+{
+  "base": "1c1c716946243b4447c08c8f8c69f0b272353682",
+  "inventory": "3dc6685645c253483196f457e07c6a0ec5384bdf",
+  "artifact": 18197842991,
+  "artifactDigest": "sha256:75bf8dc7f18f50253cc660c9ea0c84b5195c9e2694d59ee53c9af539e3da78f5",
+  "candidates": 377,
+  "residual": 247,
+  "counts": {
+    "corregido_fachada": 5,
+    "interno": 32,
+    "contrato_conservado": 22,
+    "no_defecto": 167,
+    "termino_erp_admitido": 93,
+    "mapeo_historico": 42,
+    "aviso_local": 6,
+    "termino_admitido": 7,
+    "compatibilidad": 1,
+    "normalizacion_publica": 2
+  },
+  "entries": [
+    {
+      "path": "backend/src/API/Controllers/TiendaCuentaController.Checkout.cs",
+      "line": 29,
+      "sourceBlob": "50ed71c8971109cc79d3769deb2a4d61b68e64a4",
+      "residual": true,
+      "label": "publico_revisar_tienda",
+      "estado": "corregido_fachada",
+      "razon": "Contrato 403 conserva autoridad y código: la fachada traduce literalmente el aviso a empresa solicitada, sin duplicar empresa; cuenta y compra muestran texto seguro."
+    },
+    {
+      "path": "backend/src/API/Controllers/TiendaCuentaController.Checkout.cs",
+      "line": 174,
+      "sourceBlob": "50ed71c8971109cc79d3769deb2a4d61b68e64a4",
+      "residual": true,
+      "label": "publico_revisar_tienda",
+      "estado": "corregido_fachada",
+      "razon": "Contrato 403 conserva autoridad y código: la fachada traduce literalmente el aviso a empresa solicitada, sin duplicar empresa; cuenta y compra muestran texto seguro."
+    },
+    {
+      "path": "backend/src/Application/Interfaces/StorageTenantContext.cs",
+      "line": 59,
+      "sourceBlob": "39bed106fc834620e0db33ec6bc71233e965537c",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/Application/Interfaces/StorageTenantContext.cs",
+      "line": 65,
+      "sourceBlob": "39bed106fc834620e0db33ec6bc71233e965537c",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/Application/Interfaces/StorageTenantContext.cs",
+      "line": 82,
+      "sourceBlob": "39bed106fc834620e0db33ec6bc71233e965537c",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/Application/Interfaces/StorageTenantContext.cs",
+      "line": 88,
+      "sourceBlob": "39bed106fc834620e0db33ec6bc71233e965537c",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/Application/Interfaces/StorageTenantContext.cs",
+      "line": 109,
+      "sourceBlob": "39bed106fc834620e0db33ec6bc71233e965537c",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/Application/Interfaces/StorageTenantContext.cs",
+      "line": 130,
+      "sourceBlob": "39bed106fc834620e0db33ec6bc71233e965537c",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/Application/Interfaces/StorageTenantContext.cs",
+      "line": 157,
+      "sourceBlob": "39bed106fc834620e0db33ec6bc71233e965537c",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/API/Controllers/TiendaController.cs",
+      "line": 119,
+      "sourceBlob": "6308bb803efc9fe12de3abcf25ad19c87658548f",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "corregido_fachada",
+      "razon": "La respuesta pública 404 conserva estado y añade tilde a Categoría en el mensaje, no modifica datos."
+    },
+    {
+      "path": "backend/src/API/Controllers/TiendaController.cs",
+      "line": 125,
+      "sourceBlob": "6308bb803efc9fe12de3abcf25ad19c87658548f",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "corregido_fachada",
+      "razon": "La respuesta pública 404 conserva estado y añade tilde a Categoría en el mensaje, no modifica datos."
+    },
+    {
+      "path": "backend/src/API/Controllers/TenantContextController.cs",
+      "line": 52,
+      "sourceBlob": "d9d1517a136d526d0a58c91e461b2f50f7ec73bc",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "contrato_conservado",
+      "razon": "Respuesta de éxito de API; consumidores de configuración/selector presentan aviso local o usan datos. Preservación glosario QA-UI-04."
+    },
+    {
+      "path": "backend/src/Application/Interfaces/IImageStorageService.cs",
+      "line": 49,
+      "sourceBlob": "c887d077b21b315695a04b3d990a95884250198d",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/Application/Interfaces/IImageStorageService.cs",
+      "line": 64,
+      "sourceBlob": "c887d077b21b315695a04b3d990a95884250198d",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/Application/Interfaces/IImageStorageService.cs",
+      "line": 82,
+      "sourceBlob": "c887d077b21b315695a04b3d990a95884250198d",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/Application/Interfaces/IImageStorageService.cs",
+      "line": 100,
+      "sourceBlob": "c887d077b21b315695a04b3d990a95884250198d",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/API/Controllers/TiendaCuentaController.cs",
+      "line": 44,
+      "sourceBlob": "24a9ffa3084edb9d1969864473ad23553532c77d",
+      "residual": true,
+      "label": "publico_revisar_tienda",
+      "estado": "corregido_fachada",
+      "razon": "Contrato 403 conserva autoridad y código: la fachada traduce literalmente el aviso a empresa solicitada, sin duplicar empresa; cuenta y compra muestran texto seguro."
+    },
+    {
+      "path": "backend/src/API/Controllers/FacturasController.cs",
+      "line": 135,
+      "sourceBlob": "e1842c0a93b2d11f7dec6a5ec6826ff750c6416b",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/API/Controllers/RecepcionesCompraController.cs",
+      "line": 98,
+      "sourceBlob": "6c2e4e3dc6a7405ba02e7d193ecf48aba3d3bef5",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/API/Controllers/RecepcionesCompraController.cs",
+      "line": 106,
+      "sourceBlob": "6c2e4e3dc6a7405ba02e7d193ecf48aba3d3bef5",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/API/Controllers/TransferenciasInventarioController.cs",
+      "line": 69,
+      "sourceBlob": "3d05c753532f2814daf3c598794c4a0f4ae38a0e",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/API/Controllers/TransferenciasInventarioController.cs",
+      "line": 89,
+      "sourceBlob": "3d05c753532f2814daf3c598794c4a0f4ae38a0e",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/API/Controllers/TransferenciasInventarioController.cs",
+      "line": 106,
+      "sourceBlob": "3d05c753532f2814daf3c598794c4a0f4ae38a0e",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/API/Controllers/TransferenciasInventarioController.cs",
+      "line": 123,
+      "sourceBlob": "3d05c753532f2814daf3c598794c4a0f4ae38a0e",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/API/Controllers/TransferenciasInventarioController.cs",
+      "line": 140,
+      "sourceBlob": "3d05c753532f2814daf3c598794c4a0f4ae38a0e",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/API/Controllers/TransferenciasInventarioController.cs",
+      "line": 157,
+      "sourceBlob": "3d05c753532f2814daf3c598794c4a0f4ae38a0e",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/API/Controllers/TransferenciasInventarioController.cs",
+      "line": 174,
+      "sourceBlob": "3d05c753532f2814daf3c598794c4a0f4ae38a0e",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/API/Controllers/EmpresaConfiguracionController.cs",
+      "line": 49,
+      "sourceBlob": "4b943b027ba583cfcd54fd4959b2bf44a5267d49",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "contrato_conservado",
+      "razon": "Mensaje de éxito del API, tarjeta ERP emite aviso local; no alterar el contrato histórico."
+    },
+    {
+      "path": "backend/src/API/Controllers/EmpresaConfiguracionController.cs",
+      "line": 112,
+      "sourceBlob": "4b943b027ba583cfcd54fd4959b2bf44a5267d49",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "contrato_conservado",
+      "razon": "Respuesta de éxito de API; consumidores de configuración/selector presentan aviso local o usan datos. Preservación glosario QA-UI-04."
+    },
+    {
+      "path": "backend/src/API/Controllers/EmpresaConfiguracionController.cs",
+      "line": 125,
+      "sourceBlob": "4b943b027ba583cfcd54fd4959b2bf44a5267d49",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "contrato_conservado",
+      "razon": "Respuesta de éxito de API; consumidores de configuración/selector presentan aviso local o usan datos. Preservación glosario QA-UI-04."
+    },
+    {
+      "path": "backend/src/API/Controllers/EmpresaConfiguracionController.cs",
+      "line": 134,
+      "sourceBlob": "4b943b027ba583cfcd54fd4959b2bf44a5267d49",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "contrato_conservado",
+      "razon": "Respuesta de éxito de API; consumidores de configuración/selector presentan aviso local o usan datos. Preservación glosario QA-UI-04."
+    },
+    {
+      "path": "backend/src/API/Controllers/EmpresaConfiguracionController.cs",
+      "line": 151,
+      "sourceBlob": "4b943b027ba583cfcd54fd4959b2bf44a5267d49",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "contrato_conservado",
+      "razon": "Respuesta de éxito de API; consumidores de configuración/selector presentan aviso local o usan datos. Preservación glosario QA-UI-04."
+    },
+    {
+      "path": "backend/src/API/Controllers/EmpresaConfiguracionController.cs",
+      "line": 168,
+      "sourceBlob": "4b943b027ba583cfcd54fd4959b2bf44a5267d49",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "contrato_conservado",
+      "razon": "Respuesta de éxito de API; consumidores de configuración/selector presentan aviso local o usan datos. Preservación glosario QA-UI-04."
+    },
+    {
+      "path": "backend/src/Application/Services/CalculoService.cs",
+      "line": 52,
+      "sourceBlob": "4198755e5e6e47812b767f17581f3479cae9c6bb",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Texto de negocio atendido por el diccionario previo o, si auditoría/log/invalid operation, contrato preservado; sin modificar semántica."
+    },
+    {
+      "path": "backend/src/Application/Services/CalculoService.cs",
+      "line": 326,
+      "sourceBlob": "4198755e5e6e47812b767f17581f3479cae9c6bb",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Texto de negocio atendido por el diccionario previo o, si auditoría/log/invalid operation, contrato preservado; sin modificar semántica."
+    },
+    {
+      "path": "backend/src/Application/Services/DevolucionProveedorService.cs",
+      "line": 267,
+      "sourceBlob": "86ac15ab40f7ea048319f2198588c0c2d8978855",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "aviso_local",
+      "razon": "Consumidor de devolución, nota o reserva presenta error/reintento local según estado; no muestra literal técnico. Historial y contratos intactos."
+    },
+    {
+      "path": "backend/src/Application/Services/DevolucionProveedorService.cs",
+      "line": 314,
+      "sourceBlob": "86ac15ab40f7ea048319f2198588c0c2d8978855",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "aviso_local",
+      "razon": "Consumidor de devolución, nota o reserva presenta error/reintento local según estado; no muestra literal técnico. Historial y contratos intactos."
+    },
+    {
+      "path": "backend/src/Application/Services/DevolucionProveedorService.cs",
+      "line": 363,
+      "sourceBlob": "86ac15ab40f7ea048319f2198588c0c2d8978855",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "aviso_local",
+      "razon": "Consumidor de devolución, nota o reserva presenta error/reintento local según estado; no muestra literal técnico. Historial y contratos intactos."
+    },
+    {
+      "path": "backend/src/Application/Services/DevolucionProveedorKardexRegistrar.cs",
+      "line": 20,
+      "sourceBlob": "2e0a2c24b81e055ee23c6e7d844eadf978621f10",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/CajaService.cs",
+      "line": 291,
+      "sourceBlob": "b9b196829991ded7c9efafb9a9311e993367020f",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/CajaService.cs",
+      "line": 331,
+      "sourceBlob": "b9b196829991ded7c9efafb9a9311e993367020f",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/CajaService.cs",
+      "line": 357,
+      "sourceBlob": "b9b196829991ded7c9efafb9a9311e993367020f",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/CajaService.cs",
+      "line": 388,
+      "sourceBlob": "b9b196829991ded7c9efafb9a9311e993367020f",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/ConciliacionBancariaService.cs",
+      "line": 397,
+      "sourceBlob": "6ebcfdc25aae939655617fcf4345ad024dc05d23",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "termino_admitido",
+      "razon": "Periodo y período son formas válidas; conservan significado, sin intervenir registros históricos."
+    },
+    {
+      "path": "backend/src/Application/Services/ConciliacionBancariaService.cs",
+      "line": 424,
+      "sourceBlob": "6ebcfdc25aae939655617fcf4345ad024dc05d23",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "termino_admitido",
+      "razon": "Periodo y período son formas válidas; conservan significado, sin intervenir registros históricos."
+    },
+    {
+      "path": "backend/src/Application/Services/ConciliacionBancariaService.cs",
+      "line": 451,
+      "sourceBlob": "6ebcfdc25aae939655617fcf4345ad024dc05d23",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "termino_admitido",
+      "razon": "Periodo y período son formas válidas; conservan significado, sin intervenir registros históricos."
+    },
+    {
+      "path": "backend/src/Application/Services/ConciliacionBancariaService.cs",
+      "line": 478,
+      "sourceBlob": "6ebcfdc25aae939655617fcf4345ad024dc05d23",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "termino_admitido",
+      "razon": "Periodo y período son formas válidas; conservan significado, sin intervenir registros históricos."
+    },
+    {
+      "path": "backend/src/Application/Services/ConciliacionBancariaService.cs",
+      "line": 496,
+      "sourceBlob": "6ebcfdc25aae939655617fcf4345ad024dc05d23",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "termino_admitido",
+      "razon": "Periodo y período son formas válidas; conservan significado, sin intervenir registros históricos."
+    },
+    {
+      "path": "backend/src/Application/Services/ConciliacionBancariaService.cs",
+      "line": 524,
+      "sourceBlob": "6ebcfdc25aae939655617fcf4345ad024dc05d23",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "termino_admitido",
+      "razon": "Periodo y período son formas válidas; conservan significado, sin intervenir registros históricos."
+    },
+    {
+      "path": "backend/src/Application/Services/AuditoriaService.cs",
+      "line": 36,
+      "sourceBlob": "1ab2b9e137a3385b7c25f567f0872a4095ca5163",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/CuentaContableService.cs",
+      "line": 52,
+      "sourceBlob": "3f13598a67dc063419e99857a5418d158e722b51",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/CuentaContableService.cs",
+      "line": 86,
+      "sourceBlob": "3f13598a67dc063419e99857a5418d158e722b51",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/DevolucionClienteStockKardex.cs",
+      "line": 74,
+      "sourceBlob": "9b5b9a800c26e295f5776fe55038fa1ee9cbae7a",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/DevolucionClienteStockKardex.cs",
+      "line": 90,
+      "sourceBlob": "9b5b9a800c26e295f5776fe55038fa1ee9cbae7a",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "aviso_local",
+      "razon": "Consumidor de devolución, nota o reserva presenta error/reintento local según estado; no muestra literal técnico. Historial y contratos intactos."
+    },
+    {
+      "path": "backend/src/Application/Services/CompraService.cs",
+      "line": 384,
+      "sourceBlob": "65ca742d99545c400e49cf2f1d5ce0234ef2fcd4",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/CompraService.cs",
+      "line": 555,
+      "sourceBlob": "65ca742d99545c400e49cf2f1d5ce0234ef2fcd4",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/CostoEnvioService.cs",
+      "line": 133,
+      "sourceBlob": "57ba27754a92b8c5867ae1ab8eb84a4cff20f0f8",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/LimiteNotaCreditoDevolucion.cs",
+      "line": 33,
+      "sourceBlob": "4857b0e3887e6cac9fef7cc0cec234d73543b5ac",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "aviso_local",
+      "razon": "Consumidor de devolución, nota o reserva presenta error/reintento local según estado; no muestra literal técnico. Historial y contratos intactos."
+    },
+    {
+      "path": "backend/src/Application/Services/ReservaInventarioService.cs",
+      "line": 294,
+      "sourceBlob": "f296e62f0478339a8306e358ddd40fcf1648ab6c",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "aviso_local",
+      "razon": "Consumidor de devolución, nota o reserva presenta error/reintento local según estado; no muestra literal técnico. Historial y contratos intactos."
+    },
+    {
+      "path": "backend/src/Application/Services/TiendaBootstrapService.cs",
+      "line": 212,
+      "sourceBlob": "1219f5e4b2b59cac7abdc97541d9759fd52b4580",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/TrazabilidadInventarioService.cs",
+      "line": 81,
+      "sourceBlob": "6e4058ec03bccecfd2ad6b4b4c132df6cf2b4ae5",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Texto de negocio atendido por el diccionario previo o, si auditoría/log/invalid operation, contrato preservado; sin modificar semántica."
+    },
+    {
+      "path": "backend/src/Application/Services/EmpresaConfiguracionService.cs",
+      "line": 438,
+      "sourceBlob": "f806b9384480cd2b2859d16f97dee1f5fcbd4bfe",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Texto de negocio atendido por el diccionario previo o, si auditoría/log/invalid operation, contrato preservado; sin modificar semántica."
+    },
+    {
+      "path": "backend/src/Application/Services/EmpresaConfiguracionService.cs",
+      "line": 444,
+      "sourceBlob": "f806b9384480cd2b2859d16f97dee1f5fcbd4bfe",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Texto de negocio atendido por el diccionario previo o, si auditoría/log/invalid operation, contrato preservado; sin modificar semántica."
+    },
+    {
+      "path": "backend/src/Application/Services/EmpresaConfiguracionService.cs",
+      "line": 470,
+      "sourceBlob": "f806b9384480cd2b2859d16f97dee1f5fcbd4bfe",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Texto de negocio atendido por el diccionario previo o, si auditoría/log/invalid operation, contrato preservado; sin modificar semántica."
+    },
+    {
+      "path": "backend/src/Application/Services/EmpresaConfiguracionService.cs",
+      "line": 478,
+      "sourceBlob": "f806b9384480cd2b2859d16f97dee1f5fcbd4bfe",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Texto de negocio atendido por el diccionario previo o, si auditoría/log/invalid operation, contrato preservado; sin modificar semántica."
+    },
+    {
+      "path": "backend/src/Application/Services/EmpresaConfiguracionService.cs",
+      "line": 498,
+      "sourceBlob": "f806b9384480cd2b2859d16f97dee1f5fcbd4bfe",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Texto de negocio atendido por el diccionario previo o, si auditoría/log/invalid operation, contrato preservado; sin modificar semántica."
+    },
+    {
+      "path": "backend/src/Application/Services/EmpresaConfiguracionService.cs",
+      "line": 506,
+      "sourceBlob": "f806b9384480cd2b2859d16f97dee1f5fcbd4bfe",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Texto de negocio atendido por el diccionario previo o, si auditoría/log/invalid operation, contrato preservado; sin modificar semántica."
+    },
+    {
+      "path": "backend/src/Application/Services/EmpresaConfiguracionService.cs",
+      "line": 548,
+      "sourceBlob": "f806b9384480cd2b2859d16f97dee1f5fcbd4bfe",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Texto de negocio atendido por el diccionario previo o, si auditoría/log/invalid operation, contrato preservado; sin modificar semántica."
+    },
+    {
+      "path": "backend/src/Application/Services/EmpresaConfiguracionService.cs",
+      "line": 583,
+      "sourceBlob": "f806b9384480cd2b2859d16f97dee1f5fcbd4bfe",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Texto de negocio atendido por el diccionario previo o, si auditoría/log/invalid operation, contrato preservado; sin modificar semántica."
+    },
+    {
+      "path": "backend/src/Application/Services/EmpresaConfiguracionService.cs",
+      "line": 617,
+      "sourceBlob": "f806b9384480cd2b2859d16f97dee1f5fcbd4bfe",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Texto de negocio atendido por el diccionario previo o, si auditoría/log/invalid operation, contrato preservado; sin modificar semántica."
+    },
+    {
+      "path": "backend/src/Application/Services/EmpresaConfiguracionService.cs",
+      "line": 732,
+      "sourceBlob": "f806b9384480cd2b2859d16f97dee1f5fcbd4bfe",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/Application/Services/RecepcionCompraService.cs",
+      "line": 328,
+      "sourceBlob": "f36fbbd45b834dc0a8c52259d58b76307be89f78",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Services/RecepcionCompraService.cs",
+      "line": 395,
+      "sourceBlob": "f36fbbd45b834dc0a8c52259d58b76307be89f78",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/RecepcionCompraService.cs",
+      "line": 397,
+      "sourceBlob": "f36fbbd45b834dc0a8c52259d58b76307be89f78",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/SucursalService.cs",
+      "line": 279,
+      "sourceBlob": "6954946648527905baeb3f2ad916b8ea6930bf4e",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Texto de negocio atendido por el diccionario previo o, si auditoría/log/invalid operation, contrato preservado; sin modificar semántica."
+    },
+    {
+      "path": "backend/src/Application/Services/SucursalService.cs",
+      "line": 288,
+      "sourceBlob": "6954946648527905baeb3f2ad916b8ea6930bf4e",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Texto de negocio atendido por el diccionario previo o, si auditoría/log/invalid operation, contrato preservado; sin modificar semántica."
+    },
+    {
+      "path": "backend/src/Application/Services/MensajeOutboxService.cs",
+      "line": 40,
+      "sourceBlob": "cc9cb617897a97470f478864ab7b411727e02bfe",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/Application/Services/FacturaCompartirService.cs",
+      "line": 364,
+      "sourceBlob": "9e9b9e9560615b589cde7c3367413c7d03de0574",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/NormalizacionDocumentoPais.cs",
+      "line": 37,
+      "sourceBlob": "ec95e7449714eaea09d1014bef0cdf31f9881066",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/VentaService.PedidoFacturacion.cs",
+      "line": 34,
+      "sourceBlob": "031098e2a364dd157ec5c38aab71ac25db3f88c0",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/Application/Services/VentaService.PedidoFacturacion.cs",
+      "line": 104,
+      "sourceBlob": "031098e2a364dd157ec5c38aab71ac25db3f88c0",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Texto de negocio atendido por el diccionario previo o, si auditoría/log/invalid operation, contrato preservado; sin modificar semántica."
+    },
+    {
+      "path": "frontend/src/app/features/categorias/categorias-list.component.ts",
+      "line": 105,
+      "sourceBlob": "0723a697ca78924a44239ea7f4dfcc3ba2c6e372",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/app.component.ts",
+      "line": 47,
+      "sourceBlob": "56beaf8dd36fb28ebc6ded349c64601ff00a61ec",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/app.component.ts",
+      "line": 68,
+      "sourceBlob": "56beaf8dd36fb28ebc6ded349c64601ff00a61ec",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/app.component.ts",
+      "line": 114,
+      "sourceBlob": "56beaf8dd36fb28ebc6ded349c64601ff00a61ec",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/compras/compra-detail.component.html",
+      "line": 15,
+      "sourceBlob": "f0b845a7fe23b6363718dad2ebaeb5e632595c21",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/server/public-journey-api.js",
+      "line": 21,
+      "sourceBlob": "39f8401af9ac30f733f45bed07b5cf19e97f5299",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "frontend/server/public-journey-api.js",
+      "line": 30,
+      "sourceBlob": "39f8401af9ac30f733f45bed07b5cf19e97f5299",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/Application/Services/UsuarioService.cs",
+      "line": 413,
+      "sourceBlob": "de720898b93a6b00f7fc9c9eca82efd9c5e1119c",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/core/auth/tenant-context.service.ts",
+      "line": 66,
+      "sourceBlob": "2807bae74602e270394a976390c65d0e97d701b5",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "contrato_conservado",
+      "razon": "Candidato de contrato/identificador/diagnóstico del ERP; glosario histórico o consumidor de consulta maneja error de contexto/local; no cambio de autoridad."
+    },
+    {
+      "path": "frontend/api/entrada-empresa.js",
+      "line": 44,
+      "sourceBlob": "4da4ae67607cbe7bbec652d508a057970aabefd9",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/centros-costo/centros-costo.component.ts",
+      "line": 124,
+      "sourceBlob": "ddf24d24e9ecee9d9e1d607b1aa8e2e21e88cfdd",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/centros-costo/centros-costo.component.ts",
+      "line": 183,
+      "sourceBlob": "ddf24d24e9ecee9d9e1d607b1aa8e2e21e88cfdd",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/VentaService.cs",
+      "line": 368,
+      "sourceBlob": "c8eec7e95ce8850c253fb5b788078e3500bc4664",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/compras/compra-detail.component.ts",
+      "line": 56,
+      "sourceBlob": "87b6a312fc0377fd739a2a821ce5cb0a1c9762b9",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/compras/compra-detail.component.ts",
+      "line": 57,
+      "sourceBlob": "87b6a312fc0377fd739a2a821ce5cb0a1c9762b9",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/compras/compra-detail.component.ts",
+      "line": 58,
+      "sourceBlob": "87b6a312fc0377fd739a2a821ce5cb0a1c9762b9",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/compras/compra-detail.component.ts",
+      "line": 59,
+      "sourceBlob": "87b6a312fc0377fd739a2a821ce5cb0a1c9762b9",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/compras/compra-detail.component.ts",
+      "line": 60,
+      "sourceBlob": "87b6a312fc0377fd739a2a821ce5cb0a1c9762b9",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/compras/compra-detail.component.ts",
+      "line": 160,
+      "sourceBlob": "87b6a312fc0377fd739a2a821ce5cb0a1c9762b9",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/compras/evaluaciones-proveedor/evaluaciones-proveedor.component.ts",
+      "line": 88,
+      "sourceBlob": "bd4fb1b07c370950f642774bd04c90b98ae2565e",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/compras/compra-form.component.html",
+      "line": 62,
+      "sourceBlob": "98e09ea750791492de7fdb612ab28e254c3ae3ab",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/compras/compra-form.component.html",
+      "line": 88,
+      "sourceBlob": "98e09ea750791492de7fdb612ab28e254c3ae3ab",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/compras/notas-credito-proveedor/notas-credito-proveedor.components.ts",
+      "line": 64,
+      "sourceBlob": "938461ea75bd11a058678eca707a68e529a694aa",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/compras/compra-form.component.ts",
+      "line": 294,
+      "sourceBlob": "5bdd21ea05836f8b218a52f2e3600b57b0194b88",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/automatizacion-configuracion-card.component.ts",
+      "line": 47,
+      "sourceBlob": "3ea15a2b81b47ec3b9d4f1904db86d6d9adb15f0",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/compras/facturas-proveedor/facturas-proveedor.components.ts",
+      "line": 38,
+      "sourceBlob": "6ca6fb62c2278fedcd9e4c97703e055f4fe12d2f",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/compras/compra-form.component.scss",
+      "line": 17,
+      "sourceBlob": "f8b6882f8c649a355dc7283441c29e431ecc6079",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/compras/compra-form.component.scss",
+      "line": 18,
+      "sourceBlob": "f8b6882f8c649a355dc7283441c29e431ecc6079",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/catalogo-fiscal-regional-dialog.component.ts",
+      "line": 73,
+      "sourceBlob": "8d9a38766f7c55fae186ee579d36dafa214fc128",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/catalogo-documentos-dialog.component.ts",
+      "line": 70,
+      "sourceBlob": "d29d73a665a22566a6ac858822a1fa6b666589f9",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/catalogo-documentos-dialog.component.ts",
+      "line": 71,
+      "sourceBlob": "d29d73a665a22566a6ac858822a1fa6b666589f9",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/catalogo-documentos-dialog.component.ts",
+      "line": 77,
+      "sourceBlob": "d29d73a665a22566a6ac858822a1fa6b666589f9",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/catalogo-telefonia-dialog.component.ts",
+      "line": 54,
+      "sourceBlob": "ebfc928dacb5fafd738e006a5019e2282137bd96",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/catalogo-telefonia-dialog.component.ts",
+      "line": 72,
+      "sourceBlob": "ebfc928dacb5fafd738e006a5019e2282137bd96",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/costos-envio/costos-envio.component.ts",
+      "line": 269,
+      "sourceBlob": "543a1b58053d558737668badce4bfd6c19c69f88",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/costos-envio/costos-envio.component.ts",
+      "line": 381,
+      "sourceBlob": "543a1b58053d558737668badce4bfd6c19c69f88",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/email-empresarial-card.component.ts",
+      "line": 70,
+      "sourceBlob": "894e8509c687c446e16e0d3251a94a673c73fbd4",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "no_defecto",
+      "razon": "Identificador de HTML, clase, icono o validador técnico; no traducción de texto."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/email-empresarial-card.component.ts",
+      "line": 78,
+      "sourceBlob": "894e8509c687c446e16e0d3251a94a673c73fbd4",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/email-empresarial-card.component.ts",
+      "line": 205,
+      "sourceBlob": "894e8509c687c446e16e0d3251a94a673c73fbd4",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/email-empresarial-card.component.ts",
+      "line": 205,
+      "sourceBlob": "894e8509c687c446e16e0d3251a94a673c73fbd4",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/email-empresarial-card.component.ts",
+      "line": 207,
+      "sourceBlob": "894e8509c687c446e16e0d3251a94a673c73fbd4",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/email-empresarial-card.component.ts",
+      "line": 207,
+      "sourceBlob": "894e8509c687c446e16e0d3251a94a673c73fbd4",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/whatsapp-business-card.component.ts",
+      "line": 99,
+      "sourceBlob": "2b9fa96e9c97a9f4c1859afc4adbece15c65c0e3",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts",
+      "line": 48,
+      "sourceBlob": "387bebe5e1a3c1cdcaf64a288f715c38217f6b28",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "no_defecto",
+      "razon": "Identificador de HTML, clase, icono o validador técnico; no traducción de texto."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts",
+      "line": 54,
+      "sourceBlob": "387bebe5e1a3c1cdcaf64a288f715c38217f6b28",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts",
+      "line": 115,
+      "sourceBlob": "387bebe5e1a3c1cdcaf64a288f715c38217f6b28",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "no_defecto",
+      "razon": "Identificador de HTML, clase, icono o validador técnico; no traducción de texto."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts",
+      "line": 195,
+      "sourceBlob": "387bebe5e1a3c1cdcaf64a288f715c38217f6b28",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/empresa-configuracion-plantillas-tenant-card.component.ts",
+      "line": 44,
+      "sourceBlob": "998eab84e40a3ac856bcdaacf64ff551f6508f94",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/catalogo-monedas-dialog.component.ts",
+      "line": 63,
+      "sourceBlob": "1dd2fc4a0ed6d0ec344467368b95873b7ba2fbaa",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/secuencia-documento-card.component.ts",
+      "line": 66,
+      "sourceBlob": "873fb95b2d3788439515504a57859ecd01ad7d92",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/secuencia-documento-card.component.ts",
+      "line": 85,
+      "sourceBlob": "873fb95b2d3788439515504a57859ecd01ad7d92",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/empresa-administracion-card.component.ts",
+      "line": 67,
+      "sourceBlob": "8b436e2425c4d6a35771eb0d01787fd4a2e21ea7",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/empresa-administracion-card.component.ts",
+      "line": 81,
+      "sourceBlob": "8b436e2425c4d6a35771eb0d01787fd4a2e21ea7",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/empresa-administracion-card.component.ts",
+      "line": 255,
+      "sourceBlob": "8b436e2425c4d6a35771eb0d01787fd4a2e21ea7",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "no_defecto",
+      "razon": "Identificador de HTML, clase, icono o validador técnico; no traducción de texto."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/empresa-administracion-card.component.ts",
+      "line": 255,
+      "sourceBlob": "8b436e2425c4d6a35771eb0d01787fd4a2e21ea7",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/configuracion/catalogo-tipo-cambio-dialog.component.ts",
+      "line": 81,
+      "sourceBlob": "2aabdb3abc6f84a5e85d562c4393c8c6b1a80117",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/dashboard/dashboard.component.html",
+      "line": 2,
+      "sourceBlob": "28864877cef9698c242bd99fd111ce0bae052f84",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "no_defecto",
+      "razon": "Identificador de HTML, clase, icono o validador técnico; no traducción de texto."
+    },
+    {
+      "path": "frontend/src/app/features/dashboard/dashboard.component.html",
+      "line": 8,
+      "sourceBlob": "28864877cef9698c242bd99fd111ce0bae052f84",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/dashboard/dashboard.component.html",
+      "line": 64,
+      "sourceBlob": "28864877cef9698c242bd99fd111ce0bae052f84",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "no_defecto",
+      "razon": "Identificador de HTML, clase, icono o validador técnico; no traducción de texto."
+    },
+    {
+      "path": "frontend/src/app/features/dashboard/dashboard.component.html",
+      "line": 80,
+      "sourceBlob": "28864877cef9698c242bd99fd111ce0bae052f84",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/dashboard/dashboard.component.html",
+      "line": 82,
+      "sourceBlob": "28864877cef9698c242bd99fd111ce0bae052f84",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/dashboard/dashboard.component.html",
+      "line": 110,
+      "sourceBlob": "28864877cef9698c242bd99fd111ce0bae052f84",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "no_defecto",
+      "razon": "Identificador de HTML, clase, icono o validador técnico; no traducción de texto."
+    },
+    {
+      "path": "frontend/src/app/features/dashboard/dashboard.component.html",
+      "line": 137,
+      "sourceBlob": "28864877cef9698c242bd99fd111ce0bae052f84",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/conteo-inventario-detail.component.ts",
+      "line": 230,
+      "sourceBlob": "370774f21142db7fd0498c5d4b0a086f90f9e35c",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/conteo-inventario-detail.component.ts",
+      "line": 245,
+      "sourceBlob": "370774f21142db7fd0498c5d4b0a086f90f9e35c",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/cuentas-por-cobrar/cuentas-por-cobrar.component.ts",
+      "line": 27,
+      "sourceBlob": "c86ca01fa5b9e49078ee9218e27db94c4cfa2fd1",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/cotizaciones/cotizaciones.components.ts",
+      "line": 36,
+      "sourceBlob": "d60c70ccad88d10bf4e5bbd664f60aad8c580fc9",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/cotizaciones/cotizaciones.components.ts",
+      "line": 252,
+      "sourceBlob": "d60c70ccad88d10bf4e5bbd664f60aad8c580fc9",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "termino_admitido",
+      "razon": "Seleccioná, revisá y válidos son voseo y acentuación correctos."
+    },
+    {
+      "path": "frontend/src/app/features/cotizaciones/cotizaciones.components.ts",
+      "line": 312,
+      "sourceBlob": "d60c70ccad88d10bf4e5bbd664f60aad8c580fc9",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/cotizaciones/cotizaciones.components.ts",
+      "line": 312,
+      "sourceBlob": "d60c70ccad88d10bf4e5bbd664f60aad8c580fc9",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/finanzas/cuentas-por-pagar/cuentas-por-pagar.component.ts",
+      "line": 60,
+      "sourceBlob": "3a43b01a3a949fdb50950b5183f8e139763859be",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/finanzas/cuentas-por-pagar/cuentas-por-pagar.component.ts",
+      "line": 85,
+      "sourceBlob": "3a43b01a3a949fdb50950b5183f8e139763859be",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/finanzas/cuentas-por-pagar/cuentas-por-pagar.component.ts",
+      "line": 119,
+      "sourceBlob": "3a43b01a3a949fdb50950b5183f8e139763859be",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/finanzas/cuentas-por-pagar/cuentas-por-pagar.component.ts",
+      "line": 120,
+      "sourceBlob": "3a43b01a3a949fdb50950b5183f8e139763859be",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/finanzas/cuentas-por-pagar/cuentas-por-pagar.component.ts",
+      "line": 207,
+      "sourceBlob": "3a43b01a3a949fdb50950b5183f8e139763859be",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/ajustes-list.component.ts",
+      "line": 54,
+      "sourceBlob": "4452fa631ab8842d8c4ecf9fc12c37351fb53b7c",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/facturas/factura-view.component.ts",
+      "line": 38,
+      "sourceBlob": "4cd748f02de4ca1586af173e7f51a1e68c7911b3",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/facturas/factura-view.component.ts",
+      "line": 42,
+      "sourceBlob": "4cd748f02de4ca1586af173e7f51a1e68c7911b3",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/dashboard/dashboard.component.ts",
+      "line": 293,
+      "sourceBlob": "0c7d1910562858fe298c0a6fbffbda287c969677",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/finanzas/finanzas.component.ts",
+      "line": 337,
+      "sourceBlob": "b4644d02cfe583bda7bce69bfce42116c29ff11b",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/finanzas/finanzas.component.ts",
+      "line": 601,
+      "sourceBlob": "b4644d02cfe583bda7bce69bfce42116c29ff11b",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/facturas/factura-view.component.html",
+      "line": 82,
+      "sourceBlob": "e7629ea3e05e291fb98b62b63aecb3542e13254c",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "no_defecto",
+      "razon": "Identificador de HTML, clase, icono o validador técnico; no traducción de texto."
+    },
+    {
+      "path": "frontend/src/app/features/facturas/factura-view.component.html",
+      "line": 111,
+      "sourceBlob": "e7629ea3e05e291fb98b62b63aecb3542e13254c",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "no_defecto",
+      "razon": "Identificador de HTML, clase, icono o validador técnico; no traducción de texto."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/existencias-variante-list.component.ts",
+      "line": 38,
+      "sourceBlob": "9acfc07f6fca42997c636daa36202c23b9252ba7",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/existencias-variante-list.component.ts",
+      "line": 95,
+      "sourceBlob": "9acfc07f6fca42997c636daa36202c23b9252ba7",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "no_defecto",
+      "razon": "Identificador de HTML, clase, icono o validador técnico; no traducción de texto."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/existencias-variante-list.component.ts",
+      "line": 100,
+      "sourceBlob": "9acfc07f6fca42997c636daa36202c23b9252ba7",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/existencias-variante-list.component.ts",
+      "line": 167,
+      "sourceBlob": "9acfc07f6fca42997c636daa36202c23b9252ba7",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/transferencia-detail.component.ts",
+      "line": 366,
+      "sourceBlob": "210a95f0eb20f509482f7e08b7ff772dbd3f145b",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/movimientos-list.component.html",
+      "line": 146,
+      "sourceBlob": "506c1eebcedbec23c68623857dc5c32e9b3dfc25",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/conteos-inventario-list.component.ts",
+      "line": 42,
+      "sourceBlob": "5d6b14b87953cfe141967cb467ec47138de430b5",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/existencia-variante-form.component.ts",
+      "line": 99,
+      "sourceBlob": "fc42ea6c08c4a548daa61eb54285bfdc16e2ffd3",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/existencia-variante-form.component.ts",
+      "line": 100,
+      "sourceBlob": "fc42ea6c08c4a548daa61eb54285bfdc16e2ffd3",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/existencia-variante-form.component.ts",
+      "line": 111,
+      "sourceBlob": "fc42ea6c08c4a548daa61eb54285bfdc16e2ffd3",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/existencia-variante-form.component.ts",
+      "line": 275,
+      "sourceBlob": "fc42ea6c08c4a548daa61eb54285bfdc16e2ffd3",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/existencia-variante-form.component.ts",
+      "line": 279,
+      "sourceBlob": "fc42ea6c08c4a548daa61eb54285bfdc16e2ffd3",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/reserva-inventario-detail.component.ts",
+      "line": 144,
+      "sourceBlob": "e643f982d8345306246280c35554fa01d68ad074",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/reserva-inventario-detail.component.ts",
+      "line": 170,
+      "sourceBlob": "e643f982d8345306246280c35554fa01d68ad074",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/reserva-inventario-detail.component.ts",
+      "line": 181,
+      "sourceBlob": "e643f982d8345306246280c35554fa01d68ad074",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/reservas-inventario-list.component.ts",
+      "line": 34,
+      "sourceBlob": "ff3b8f46d991ba447af4bf454177e3b9e403c7f1",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/reserva-inventario-form.component.ts",
+      "line": 161,
+      "sourceBlob": "bc55c254977f1dfc0d6950eb673152653f61f008",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/reserva-inventario-form.component.ts",
+      "line": 223,
+      "sourceBlob": "bc55c254977f1dfc0d6950eb673152653f61f008",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/reserva-inventario-form.component.ts",
+      "line": 312,
+      "sourceBlob": "bc55c254977f1dfc0d6950eb673152653f61f008",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/transferencia-form.component.ts",
+      "line": 268,
+      "sourceBlob": "474891a65d542b5502bfe9c97287fba785f1937e",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/costeo-inventario.component.ts",
+      "line": 57,
+      "sourceBlob": "ced79d22191ef42be1aab1d67791c71860365181",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/productos/producto-variantes.component.html",
+      "line": 25,
+      "sourceBlob": "800ebd4645aa8e8686a175a897dfd7cb671e30b9",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/productos/producto-variantes.component.html",
+      "line": 66,
+      "sourceBlob": "800ebd4645aa8e8686a175a897dfd7cb671e30b9",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/productos/producto-variantes.component.html",
+      "line": 68,
+      "sourceBlob": "800ebd4645aa8e8686a175a897dfd7cb671e30b9",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/productos/producto-variantes.component.html",
+      "line": 80,
+      "sourceBlob": "800ebd4645aa8e8686a175a897dfd7cb671e30b9",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/productos/producto-variantes.component.html",
+      "line": 85,
+      "sourceBlob": "800ebd4645aa8e8686a175a897dfd7cb671e30b9",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/productos/producto-variantes.component.html",
+      "line": 95,
+      "sourceBlob": "800ebd4645aa8e8686a175a897dfd7cb671e30b9",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/productos/producto-variantes.component.html",
+      "line": 141,
+      "sourceBlob": "800ebd4645aa8e8686a175a897dfd7cb671e30b9",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/productos/producto-variantes.component.html",
+      "line": 149,
+      "sourceBlob": "800ebd4645aa8e8686a175a897dfd7cb671e30b9",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/productos/producto-combination-generator.component.html",
+      "line": 60,
+      "sourceBlob": "57397be1057f8f0808a8a59e13b84115713e1016",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/productos/producto-combination-generator.component.html",
+      "line": 86,
+      "sourceBlob": "57397be1057f8f0808a8a59e13b84115713e1016",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/preparaciones-pedido-venta/preparaciones-pedido-venta.component.ts",
+      "line": 45,
+      "sourceBlob": "bd4acca56ca003109657d42fe4f24351e35e3dc8",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/plataforma/plataforma.component.html",
+      "line": 9,
+      "sourceBlob": "6892c4530096cbe7bd9ad21419b19af0218aba22",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "no_defecto",
+      "razon": "Identificador de HTML, clase, icono o validador técnico; no traducción de texto."
+    },
+    {
+      "path": "frontend/src/app/features/plan-cuentas/plan-cuentas.component.ts",
+      "line": 50,
+      "sourceBlob": "a70ce6d0ed7cf6fb208a31004affbcd2a88652a0",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/plan-cuentas/plan-cuentas.component.ts",
+      "line": 117,
+      "sourceBlob": "a70ce6d0ed7cf6fb208a31004affbcd2a88652a0",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/plan-cuentas/plan-cuentas.component.ts",
+      "line": 140,
+      "sourceBlob": "a70ce6d0ed7cf6fb208a31004affbcd2a88652a0",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/plan-cuentas/plan-cuentas.component.ts",
+      "line": 278,
+      "sourceBlob": "a70ce6d0ed7cf6fb208a31004affbcd2a88652a0",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/productos/producto-form.component.ts",
+      "line": 582,
+      "sourceBlob": "de58df1bcef0efb079e1c3b510cc82645dabe4a5",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/productos/producto-form.component.html",
+      "line": 80,
+      "sourceBlob": "37381ab47912b5eca4b952c45fa0e298b2a84450",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/productos/producto-form.component.html",
+      "line": 83,
+      "sourceBlob": "37381ab47912b5eca4b952c45fa0e298b2a84450",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/productos/producto-form.component.html",
+      "line": 125,
+      "sourceBlob": "37381ab47912b5eca4b952c45fa0e298b2a84450",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/productos/producto-form.component.html",
+      "line": 129,
+      "sourceBlob": "37381ab47912b5eca4b952c45fa0e298b2a84450",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/inventario/transferencias-list.component.ts",
+      "line": 39,
+      "sourceBlob": "bb5bb3fa0ac84d79e393603898213b103181b404",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/productos/producto-detail.component.html",
+      "line": 32,
+      "sourceBlob": "119291e87662047165eff52396e0b08f97506c3b",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "no_defecto",
+      "razon": "Identificador de HTML, clase, icono o validador técnico; no traducción de texto."
+    },
+    {
+      "path": "frontend/src/app/features/productos/producto-detail.component.html",
+      "line": 65,
+      "sourceBlob": "119291e87662047165eff52396e0b08f97506c3b",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/productos/producto-detail.component.html",
+      "line": 76,
+      "sourceBlob": "119291e87662047165eff52396e0b08f97506c3b",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/pedidos-venta/pedidos-venta.components.ts",
+      "line": 33,
+      "sourceBlob": "05803c98af7bf7882ec71899adb75300608c3e48",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/pedidos-venta/pedidos-venta.components.ts",
+      "line": 266,
+      "sourceBlob": "05803c98af7bf7882ec71899adb75300608c3e48",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/productos/trazabilidad-variante-panel.component.ts",
+      "line": 53,
+      "sourceBlob": "98868fb80b2e9248a4e2ea2eddc107f6c39dda4c",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/storefront/storefront-cuenta.component.ts",
+      "line": 197,
+      "sourceBlob": "8a4c2af2531c28cf66a8018327ada06abf211757",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/reportes-inventario/kardex/kardex.component.ts",
+      "line": 8,
+      "sourceBlob": "ab7e94311ed8a5a8a4594bb103759f472797f9ae",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/roles/rol-form.component.ts",
+      "line": 240,
+      "sourceBlob": "484bff66069c562717debac23400d61174bdae17",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/reportes-inventario/reconciliacion/reconciliacion.component.ts",
+      "line": 8,
+      "sourceBlob": "63fcd9ed4f05ae00ede150bacec1691ceb4d39ab",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "no_defecto",
+      "razon": "Identificador de HTML, clase, icono o validador técnico; no traducción de texto."
+    },
+    {
+      "path": "frontend/src/app/features/reportes-inventario/reconciliacion/reconciliacion.component.ts",
+      "line": 8,
+      "sourceBlob": "63fcd9ed4f05ae00ede150bacec1691ceb4d39ab",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/solicitudes-compra/solicitudes-compra-shell.component.html",
+      "line": 163,
+      "sourceBlob": "559da05bbb0be3c2fe4a31e510a4e579da42b982",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/reportes-inventario/stock-health/stock-health.component.ts",
+      "line": 8,
+      "sourceBlob": "271f3ff23cb31b3f77668f8c5a45a796331d0db4",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/reportes-inventario/stock-health/stock-health.component.ts",
+      "line": 8,
+      "sourceBlob": "271f3ff23cb31b3f77668f8c5a45a796331d0db4",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/features/proveedores/proveedor-form.component.ts",
+      "line": 185,
+      "sourceBlob": "790b91cc95d6332f9820c39b665150f2d110595e",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/productos/productos-list.component.html",
+      "line": 117,
+      "sourceBlob": "4942c91bd7cf949d65a2bd9628a61cfa228ca599",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "no_defecto",
+      "razon": "Identificador de HTML, clase, icono o validador técnico; no traducción de texto."
+    },
+    {
+      "path": "frontend/src/app/features/recepciones-compra/recepcion-trazable-dialog.component.ts",
+      "line": 71,
+      "sourceBlob": "35d3b235ce6b7f4e767647bb6d8a02189d258f9c",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/ubicaciones-almacen/ubicaciones-almacen-list.component.ts",
+      "line": 287,
+      "sourceBlob": "b07e62b15b2d5e4183004be1ade888eb546de901",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/ubicaciones-almacen/ubicaciones-almacen-list.component.ts",
+      "line": 310,
+      "sourceBlob": "b07e62b15b2d5e4183004be1ade888eb546de901",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/ubicaciones-almacen/ubicaciones-almacen-list.component.ts",
+      "line": 331,
+      "sourceBlob": "b07e62b15b2d5e4183004be1ade888eb546de901",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/ventas/venta-form.component.scss",
+      "line": 29,
+      "sourceBlob": "c9e4c6a7c13948b9119967c3b2a0b70c3c7f6fe2",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/ventas/venta-form.component.scss",
+      "line": 36,
+      "sourceBlob": "c9e4c6a7c13948b9119967c3b2a0b70c3c7f6fe2",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/services/empresa-identidad.service.ts",
+      "line": 149,
+      "sourceBlob": "2c00cd14b80e535db158b57faead1e4795ce68d1",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "compatibilidad",
+      "razon": "Comparación con variante histórica sin tilde para neutralizar identidad anterior, no salida visible."
+    },
+    {
+      "path": "frontend/src/app/features/storefront/storefront.catalog.ts",
+      "line": 41,
+      "sourceBlob": "7f19d6cd89d1f4bee3ac60c4a2b5351dd3aa0b3e",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "normalizacion_publica",
+      "razon": "Conversión de enum/etiqueta del ERP y propiedad SKU del producto; salida pública mapea disponibilidad y conserva datos, no expone ruta interna."
+    },
+    {
+      "path": "frontend/src/app/features/storefront/storefront.catalog.ts",
+      "line": 87,
+      "sourceBlob": "7f19d6cd89d1f4bee3ac60c4a2b5351dd3aa0b3e",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "normalizacion_publica",
+      "razon": "Conversión de enum/etiqueta del ERP y propiedad SKU del producto; salida pública mapea disponibilidad y conserva datos, no expone ruta interna."
+    },
+    {
+      "path": "frontend/src/app/features/storefront/storefront-directorio.public-qa.component.ts",
+      "line": 23,
+      "sourceBlob": "c87f4c52f7834770d9e6f4733552383bf5d20723",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/ventas/venta-detail.component.ts",
+      "line": 55,
+      "sourceBlob": "7b199df9622d7cb8efd00e6e4a0c8602abdaea71",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/ventas/venta-detail.component.ts",
+      "line": 56,
+      "sourceBlob": "7b199df9622d7cb8efd00e6e4a0c8602abdaea71",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/ventas/venta-detail.component.ts",
+      "line": 57,
+      "sourceBlob": "7b199df9622d7cb8efd00e6e4a0c8602abdaea71",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/ventas/venta-detail.component.ts",
+      "line": 58,
+      "sourceBlob": "7b199df9622d7cb8efd00e6e4a0c8602abdaea71",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/features/ventas/venta-detail.component.ts",
+      "line": 124,
+      "sourceBlob": "7b199df9622d7cb8efd00e6e4a0c8602abdaea71",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/ventas/venta-form.component.ts",
+      "line": 311,
+      "sourceBlob": "4f08020ed9009a8d8184aefbd2c28afe8e8b3b88",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/vitrina-comercial/vitrina-comercial.component.html",
+      "line": 2,
+      "sourceBlob": "2f623e22cc1edf403678af8e0b75ff0ed61bb58f",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/ventas/venta-detail.component.html",
+      "line": 15,
+      "sourceBlob": "9542e1ebb42813542c689a5fa923e3fe1d1aedaf",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/ventas/venta-form.component.html",
+      "line": 68,
+      "sourceBlob": "73d342c3295c1c41cb1d20b0b2c16da8892ba83e",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/features/ventas/venta-form.component.html",
+      "line": 104,
+      "sourceBlob": "73d342c3295c1c41cb1d20b0b2c16da8892ba83e",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/shared/metodo-pago-select/metodo-pago-select.component.ts",
+      "line": 26,
+      "sourceBlob": "69822431739780aaffd33d11f6933f6544cb6bd7",
+      "residual": true,
+      "label": "posible_texto_ingles",
+      "estado": "no_defecto",
+      "razon": "Loading/detalleLoading es un identificador de estado, expresión Angular o clase CSS; el aviso renderizado está en español."
+    },
+    {
+      "path": "frontend/src/app/shared/codigo-scanner-input/codigo-scanner-input.component.ts",
+      "line": 44,
+      "sourceBlob": "9e5833d2f98503e4ec0edafd3b3919f38c6114fc",
+      "residual": true,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/shared/historial-comercial/historial-comercial-dialog.component.ts",
+      "line": 129,
+      "sourceBlob": "74ff770354ac2d8c8bcc38e2422af57f9dae45c6",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "frontend/src/app/shared/historial-comercial/historial-comercial-dialog.component.ts",
+      "line": 131,
+      "sourceBlob": "74ff770354ac2d8c8bcc38e2422af57f9dae45c6",
+      "residual": true,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/API/Controllers/MensajesOutboxController.cs",
+      "line": 62,
+      "sourceBlob": "b6d3fa67c9ecdb35072fa59dad1e71c1e351be81",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/API/Controllers/MensajesOutboxController.cs",
+      "line": 71,
+      "sourceBlob": "b6d3fa67c9ecdb35072fa59dad1e71c1e351be81",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/API/Controllers/MensajesOutboxController.cs",
+      "line": 72,
+      "sourceBlob": "b6d3fa67c9ecdb35072fa59dad1e71c1e351be81",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/API/Controllers/MensajesOutboxController.cs",
+      "line": 122,
+      "sourceBlob": "b6d3fa67c9ecdb35072fa59dad1e71c1e351be81",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/API/Controllers/ReportesInventarioStockHealthController.cs",
+      "line": 40,
+      "sourceBlob": "9185e41d50555955109912a5676aafd43910fcf8",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "contrato_conservado",
+      "razon": "Candidato de contrato/identificador/diagnóstico del ERP; glosario histórico o consumidor de consulta maneja error de contexto/local; no cambio de autoridad."
+    },
+    {
+      "path": "backend/src/API/Controllers/ReportesInventarioStockHealthController.cs",
+      "line": 51,
+      "sourceBlob": "9185e41d50555955109912a5676aafd43910fcf8",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "contrato_conservado",
+      "razon": "Candidato de contrato/identificador/diagnóstico del ERP; glosario histórico o consumidor de consulta maneja error de contexto/local; no cambio de autoridad."
+    },
+    {
+      "path": "backend/src/API/Controllers/EmailEmpresarialController.cs",
+      "line": 51,
+      "sourceBlob": "e7acfb132c9aedf0e22be9cb3acd6e86e4718833",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "contrato_conservado",
+      "razon": "Candidato de contrato/identificador/diagnóstico del ERP; glosario histórico o consumidor de consulta maneja error de contexto/local; no cambio de autoridad."
+    },
+    {
+      "path": "backend/src/API/Controllers/EmailEmpresarialController.cs",
+      "line": 71,
+      "sourceBlob": "e7acfb132c9aedf0e22be9cb3acd6e86e4718833",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "contrato_conservado",
+      "razon": "Candidato de contrato/identificador/diagnóstico del ERP; glosario histórico o consumidor de consulta maneja error de contexto/local; no cambio de autoridad."
+    },
+    {
+      "path": "backend/src/API/Controllers/EmailEmpresarialController.cs",
+      "line": 91,
+      "sourceBlob": "e7acfb132c9aedf0e22be9cb3acd6e86e4718833",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "contrato_conservado",
+      "razon": "Candidato de contrato/identificador/diagnóstico del ERP; glosario histórico o consumidor de consulta maneja error de contexto/local; no cambio de autoridad."
+    },
+    {
+      "path": "backend/src/API/Controllers/EmailEmpresarialController.cs",
+      "line": 97,
+      "sourceBlob": "e7acfb132c9aedf0e22be9cb3acd6e86e4718833",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "contrato_conservado",
+      "razon": "Candidato de contrato/identificador/diagnóstico del ERP; glosario histórico o consumidor de consulta maneja error de contexto/local; no cambio de autoridad."
+    },
+    {
+      "path": "backend/src/API/Controllers/EmailEmpresarialController.cs",
+      "line": 102,
+      "sourceBlob": "e7acfb132c9aedf0e22be9cb3acd6e86e4718833",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "contrato_conservado",
+      "razon": "Candidato de contrato/identificador/diagnóstico del ERP; glosario histórico o consumidor de consulta maneja error de contexto/local; no cambio de autoridad."
+    },
+    {
+      "path": "backend/src/API/Controllers/EmailEmpresarialController.cs",
+      "line": 117,
+      "sourceBlob": "e7acfb132c9aedf0e22be9cb3acd6e86e4718833",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "contrato_conservado",
+      "razon": "Candidato de contrato/identificador/diagnóstico del ERP; glosario histórico o consumidor de consulta maneja error de contexto/local; no cambio de autoridad."
+    },
+    {
+      "path": "backend/src/API/Controllers/EmailEmpresarialController.cs",
+      "line": 132,
+      "sourceBlob": "e7acfb132c9aedf0e22be9cb3acd6e86e4718833",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "contrato_conservado",
+      "razon": "Candidato de contrato/identificador/diagnóstico del ERP; glosario histórico o consumidor de consulta maneja error de contexto/local; no cambio de autoridad."
+    },
+    {
+      "path": "backend/src/API/Controllers/ComprasController.cs",
+      "line": 116,
+      "sourceBlob": "2d20e3e41009ec3f08e1f0e6b6a8381d302b345a",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/API/Controllers/ComprasController.cs",
+      "line": 125,
+      "sourceBlob": "2d20e3e41009ec3f08e1f0e6b6a8381d302b345a",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/API/Controllers/InsumosAdministrativosController.cs",
+      "line": 67,
+      "sourceBlob": "c91e218a1fa003a569c8cad232394380dd1aa8f1",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/API/Controllers/InsumosAdministrativosController.cs",
+      "line": 77,
+      "sourceBlob": "c91e218a1fa003a569c8cad232394380dd1aa8f1",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/API/Controllers/StockInicialProducto.cs",
+      "line": 22,
+      "sourceBlob": "8492b7bbcf35ff7d488173eb4b3f2eac81ebaa3b",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/API/Controllers/StockInicialProducto.cs",
+      "line": 29,
+      "sourceBlob": "8492b7bbcf35ff7d488173eb4b3f2eac81ebaa3b",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/API/Controllers/InboundWebhooksController.cs",
+      "line": 45,
+      "sourceBlob": "05bc86051f32c2de75b68877b79bf70b82c07078",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/API/Controllers/InboundWebhooksController.cs",
+      "line": 52,
+      "sourceBlob": "05bc86051f32c2de75b68877b79bf70b82c07078",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/API/Controllers/InboundWebhooksController.cs",
+      "line": 165,
+      "sourceBlob": "05bc86051f32c2de75b68877b79bf70b82c07078",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/API/Controllers/WhatsAppController.cs",
+      "line": 151,
+      "sourceBlob": "de4eb0b74ef835d14256e63968336b23445d3a09",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/API/Controllers/VentasController.cs",
+      "line": 125,
+      "sourceBlob": "217b60e5d03d3be4b053b9143ef7b00a4a4f7735",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/API/Controllers/VentasController.cs",
+      "line": 134,
+      "sourceBlob": "217b60e5d03d3be4b053b9143ef7b00a4a4f7735",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/API/Controllers/ProductosController.cs",
+      "line": 211,
+      "sourceBlob": "80e43bcaf0a8a5826db01e2bd10091a5daf5298e",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/API/Controllers/ProductosController.cs",
+      "line": 225,
+      "sourceBlob": "80e43bcaf0a8a5826db01e2bd10091a5daf5298e",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/API/Controllers/ProductosController.cs",
+      "line": 350,
+      "sourceBlob": "80e43bcaf0a8a5826db01e2bd10091a5daf5298e",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Services/AlmacenService.cs",
+      "line": 106,
+      "sourceBlob": "564bfec199654288b38080dc79bf0fa139c8900b",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/AlmacenService.cs",
+      "line": 146,
+      "sourceBlob": "564bfec199654288b38080dc79bf0fa139c8900b",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/AlmacenService.cs",
+      "line": 205,
+      "sourceBlob": "564bfec199654288b38080dc79bf0fa139c8900b",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Mappings/ProductoMapper.cs",
+      "line": 66,
+      "sourceBlob": "94d10887191a72969ee78c04c3836f9565ddbdbd",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Mappings/ProductoMapper.cs",
+      "line": 115,
+      "sourceBlob": "94d10887191a72969ee78c04c3836f9565ddbdbd",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Interfaces/ICompraDocumentoStorageService.cs",
+      "line": 41,
+      "sourceBlob": "454d588851ecc7db810259e63705852360172928",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/Application/Interfaces/ICompraDocumentoStorageService.cs",
+      "line": 62,
+      "sourceBlob": "454d588851ecc7db810259e63705852360172928",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/Application/Interfaces/ICompraDocumentoStorageService.cs",
+      "line": 80,
+      "sourceBlob": "454d588851ecc7db810259e63705852360172928",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/Application/Services/AjusteInventarioService.N14.Helpers.cs",
+      "line": 43,
+      "sourceBlob": "5d785bb13c24a13b040b2af8e107a5476603af93",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "contrato_conservado",
+      "razon": "Candidato de contrato/identificador/diagnóstico del ERP; glosario histórico o consumidor de consulta maneja error de contexto/local; no cambio de autoridad."
+    },
+    {
+      "path": "backend/src/Application/Services/AjusteInventarioService.N14.Helpers.cs",
+      "line": 55,
+      "sourceBlob": "5d785bb13c24a13b040b2af8e107a5476603af93",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "contrato_conservado",
+      "razon": "Candidato de contrato/identificador/diagnóstico del ERP; glosario histórico o consumidor de consulta maneja error de contexto/local; no cambio de autoridad."
+    },
+    {
+      "path": "backend/src/Application/Services/AjusteInventarioService.N14.Helpers.cs",
+      "line": 61,
+      "sourceBlob": "5d785bb13c24a13b040b2af8e107a5476603af93",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "contrato_conservado",
+      "razon": "Candidato de contrato/identificador/diagnóstico del ERP; glosario histórico o consumidor de consulta maneja error de contexto/local; no cambio de autoridad."
+    },
+    {
+      "path": "backend/src/Application/DTOs/DashboardKpiConfiguracionDto.cs",
+      "line": 68,
+      "sourceBlob": "bf189fbd0059e42f8c7d367242656fe25ab8427c",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "contrato_conservado",
+      "razon": "Candidato de contrato/identificador/diagnóstico del ERP; glosario histórico o consumidor de consulta maneja error de contexto/local; no cambio de autoridad."
+    },
+    {
+      "path": "backend/src/Application/Services/AjusteInventarioExistenciaCutoverService.cs",
+      "line": 57,
+      "sourceBlob": "723196cd0244fa4525d26c55fb064bd13fa15440",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Services/AjusteInventarioExistenciaStock.cs",
+      "line": 38,
+      "sourceBlob": "5756970f2e0ef0d418de31f43f3df82197dd1aff",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Services/AjusteInventarioExistenciaStock.cs",
+      "line": 50,
+      "sourceBlob": "5756970f2e0ef0d418de31f43f3df82197dd1aff",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Services/AjusteInventarioExistenciaStock.cs",
+      "line": 68,
+      "sourceBlob": "5756970f2e0ef0d418de31f43f3df82197dd1aff",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Services/AjusteInventarioExistenciaStock.cs",
+      "line": 82,
+      "sourceBlob": "5756970f2e0ef0d418de31f43f3df82197dd1aff",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Services/AjusteInventarioService.N14.Core.cs",
+      "line": 192,
+      "sourceBlob": "772488e6bf4c3e0153ba9be3e7c4331ec79a2d17",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/Application/Services/AjusteInventarioService.N14.Core.cs",
+      "line": 194,
+      "sourceBlob": "772488e6bf4c3e0153ba9be3e7c4331ec79a2d17",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "backend/src/Application/DTOs/FacturaFormatoPdf.cs",
+      "line": 29,
+      "sourceBlob": "620af57fba0f4aaca4e11e9fd8aab722ea71ff77",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/DTOs/FacturaFormatoPdf.cs",
+      "line": 33,
+      "sourceBlob": "620af57fba0f4aaca4e11e9fd8aab722ea71ff77",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Common/ReporteInventarioQueryRules.cs",
+      "line": 25,
+      "sourceBlob": "62c9168afdf3e080466abbd775483b819e2a3573",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "contrato_conservado",
+      "razon": "Nombre del parámetro técnico Dias; Salud de inventario rotula Días y maneja error de consulta propio, no expone literal."
+    },
+    {
+      "path": "backend/src/Application/Services/CategoriaService.cs",
+      "line": 57,
+      "sourceBlob": "64ff5040418f72a0a3a3f96c0f5a9cf06010bc5f",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/CategoriaService.cs",
+      "line": 80,
+      "sourceBlob": "64ff5040418f72a0a3a3f96c0f5a9cf06010bc5f",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/CategoriaService.cs",
+      "line": 123,
+      "sourceBlob": "64ff5040418f72a0a3a3f96c0f5a9cf06010bc5f",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/ExistenciaVarianteService.cs",
+      "line": 100,
+      "sourceBlob": "fca61d3d0103ad9dbe92aa50c4d8d9fe82facd7f",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/FacturaDetalleDistribuidor.cs",
+      "line": 46,
+      "sourceBlob": "e817a4e718eff608106514c463e236417d711f50",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Texto de negocio atendido por el diccionario previo o, si auditoría/log/invalid operation, contrato preservado; sin modificar semántica."
+    },
+    {
+      "path": "backend/src/Application/Services/MetodoPagoService.cs",
+      "line": 53,
+      "sourceBlob": "9dc5a81f19a2333a2306fc0daab40f05af1dd43f",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/MetodoPagoService.cs",
+      "line": 78,
+      "sourceBlob": "9dc5a81f19a2333a2306fc0daab40f05af1dd43f",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/MetodoPagoService.cs",
+      "line": 127,
+      "sourceBlob": "9dc5a81f19a2333a2306fc0daab40f05af1dd43f",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/CotizacionService.cs",
+      "line": 160,
+      "sourceBlob": "7c19585e8f1c54d1573886553d7dd32ef31274bb",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/ConteoInventarioService.cs",
+      "line": 274,
+      "sourceBlob": "523a6bc4e003ba66c86259ed9ae035f27b0bd57b",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/ConteoInventarioService.cs",
+      "line": 275,
+      "sourceBlob": "523a6bc4e003ba66c86259ed9ae035f27b0bd57b",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/PermisoCatalogoService.cs",
+      "line": 271,
+      "sourceBlob": "df53f2c1784cc8c60388ae230b6508eb4da4850e",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/CentroCostoService.cs",
+      "line": 70,
+      "sourceBlob": "674f31938b7c9de1fdfe3f28bf3d3b75d0326ce6",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/CentroCostoService.cs",
+      "line": 115,
+      "sourceBlob": "674f31938b7c9de1fdfe3f28bf3d3b75d0326ce6",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/CentroCostoService.cs",
+      "line": 163,
+      "sourceBlob": "674f31938b7c9de1fdfe3f28bf3d3b75d0326ce6",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/ConsumoInsumoService.cs",
+      "line": 245,
+      "sourceBlob": "62666cd193a0e23be95dbc56cd26a0a136c6af6f",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/ConsumoInsumoService.cs",
+      "line": 348,
+      "sourceBlob": "62666cd193a0e23be95dbc56cd26a0a136c6af6f",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/ConsumoInsumoService.cs",
+      "line": 386,
+      "sourceBlob": "62666cd193a0e23be95dbc56cd26a0a136c6af6f",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/CatalogoProductoService.cs",
+      "line": 237,
+      "sourceBlob": "53c67efcdef75332855cf2aaebc0142d7161cba1",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/ProductoVarianteImagenService.cs",
+      "line": 191,
+      "sourceBlob": "e05a3bfd97ba31783aec8dc4adc8ed25fd7c7437",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Texto de negocio atendido por el diccionario previo o, si auditoría/log/invalid operation, contrato preservado; sin modificar semántica."
+    },
+    {
+      "path": "backend/src/Application/Services/RecepcionCompraExistenciaMaterializador.cs",
+      "line": 65,
+      "sourceBlob": "482a0dc5a4820aeb5a7f623f5508c149419f538c",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Services/RecepcionCompraExistenciaMaterializador.cs",
+      "line": 67,
+      "sourceBlob": "482a0dc5a4820aeb5a7f623f5508c149419f538c",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Services/RecepcionCompraExistenciaMaterializador.cs",
+      "line": 94,
+      "sourceBlob": "482a0dc5a4820aeb5a7f623f5508c149419f538c",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Validators/CreateProductoValidator.cs",
+      "line": 20,
+      "sourceBlob": "4453155f8ac7a840d55a331c0989c637b8cbf5da",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Services/UbicacionAlmacenService.cs",
+      "line": 116,
+      "sourceBlob": "3dfc96b343fb73f6c763e651fe69ee53db72850f",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/UbicacionAlmacenService.cs",
+      "line": 178,
+      "sourceBlob": "3dfc96b343fb73f6c763e651fe69ee53db72850f",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/UbicacionAlmacenService.cs",
+      "line": 244,
+      "sourceBlob": "3dfc96b343fb73f6c763e651fe69ee53db72850f",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/TransferenciaKardexMovimientoRegistrar.cs",
+      "line": 38,
+      "sourceBlob": "b52c1d2444af8ac83946f5c28f3379f0c5d91778",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/TransferenciaKardexMovimientoRegistrar.cs",
+      "line": 55,
+      "sourceBlob": "b52c1d2444af8ac83946f5c28f3379f0c5d91778",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/TransferenciaKardexMovimientoRegistrar.cs",
+      "line": 72,
+      "sourceBlob": "b52c1d2444af8ac83946f5c28f3379f0c5d91778",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/ProductoEscanerService.cs",
+      "line": 63,
+      "sourceBlob": "ad0186a508fcbcad5d045e62ef58f2df397efc20",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Services/ProductoEscanerService.cs",
+      "line": 69,
+      "sourceBlob": "ad0186a508fcbcad5d045e62ef58f2df397efc20",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Services/SuscripcionesSaaSService.cs",
+      "line": 57,
+      "sourceBlob": "bb501285f11cd4b32709a58a2c51efa19c3664ea",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Texto de negocio atendido por el diccionario previo o, si auditoría/log/invalid operation, contrato preservado; sin modificar semántica."
+    },
+    {
+      "path": "backend/src/Application/Services/SuscripcionesSaaSService.cs",
+      "line": 77,
+      "sourceBlob": "bb501285f11cd4b32709a58a2c51efa19c3664ea",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/SuscripcionesSaaSService.cs",
+      "line": 123,
+      "sourceBlob": "bb501285f11cd4b32709a58a2c51efa19c3664ea",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Texto de negocio atendido por el diccionario previo o, si auditoría/log/invalid operation, contrato preservado; sin modificar semántica."
+    },
+    {
+      "path": "backend/src/Application/Services/SuscripcionesSaaSService.cs",
+      "line": 142,
+      "sourceBlob": "bb501285f11cd4b32709a58a2c51efa19c3664ea",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Texto de negocio atendido por el diccionario previo o, si auditoría/log/invalid operation, contrato preservado; sin modificar semántica."
+    },
+    {
+      "path": "backend/src/Application/Services/SuscripcionesSaaSService.cs",
+      "line": 241,
+      "sourceBlob": "bb501285f11cd4b32709a58a2c51efa19c3664ea",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Texto de negocio atendido por el diccionario previo o, si auditoría/log/invalid operation, contrato preservado; sin modificar semántica."
+    },
+    {
+      "path": "backend/src/Application/Services/SuscripcionesSaaSService.cs",
+      "line": 248,
+      "sourceBlob": "bb501285f11cd4b32709a58a2c51efa19c3664ea",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Texto de negocio atendido por el diccionario previo o, si auditoría/log/invalid operation, contrato preservado; sin modificar semántica."
+    },
+    {
+      "path": "backend/src/Application/Services/ProductoVarianteService.cs",
+      "line": 90,
+      "sourceBlob": "b2eb9fd253a980eea625970a1b20627c89969b6b",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Services/ProductoVarianteService.cs",
+      "line": 121,
+      "sourceBlob": "b2eb9fd253a980eea625970a1b20627c89969b6b",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Services/ProductoVarianteService.cs",
+      "line": 143,
+      "sourceBlob": "b2eb9fd253a980eea625970a1b20627c89969b6b",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Services/ProductoVarianteService.cs",
+      "line": 212,
+      "sourceBlob": "b2eb9fd253a980eea625970a1b20627c89969b6b",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Services/ProductoVarianteService.cs",
+      "line": 226,
+      "sourceBlob": "b2eb9fd253a980eea625970a1b20627c89969b6b",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Services/ProductoVarianteService.cs",
+      "line": 253,
+      "sourceBlob": "b2eb9fd253a980eea625970a1b20627c89969b6b",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Services/ProductoVarianteService.cs",
+      "line": 268,
+      "sourceBlob": "b2eb9fd253a980eea625970a1b20627c89969b6b",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Services/ProductoVarianteService.cs",
+      "line": 272,
+      "sourceBlob": "b2eb9fd253a980eea625970a1b20627c89969b6b",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Services/ProductoVarianteService.cs",
+      "line": 295,
+      "sourceBlob": "b2eb9fd253a980eea625970a1b20627c89969b6b",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Services/ProductoVarianteService.cs",
+      "line": 406,
+      "sourceBlob": "b2eb9fd253a980eea625970a1b20627c89969b6b",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Services/ProductoVarianteService.cs",
+      "line": 408,
+      "sourceBlob": "b2eb9fd253a980eea625970a1b20627c89969b6b",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Services/ProductoVarianteService.cs",
+      "line": 446,
+      "sourceBlob": "b2eb9fd253a980eea625970a1b20627c89969b6b",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Services/ProductoVarianteService.cs",
+      "line": 551,
+      "sourceBlob": "b2eb9fd253a980eea625970a1b20627c89969b6b",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Services/TipoClienteService.cs",
+      "line": 96,
+      "sourceBlob": "1cb37e6702b6cead84e8315fb84723b2006582ce",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/TipoClienteService.cs",
+      "line": 178,
+      "sourceBlob": "1cb37e6702b6cead84e8315fb84723b2006582ce",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/TipoClienteService.cs",
+      "line": 244,
+      "sourceBlob": "1cb37e6702b6cead84e8315fb84723b2006582ce",
+      "residual": false,
+      "label": "posibles_tildes_omitidas",
+      "estado": "no_defecto",
+      "razon": "Coincidencia en identificador/interpolación, propiedades, CSS, candidato regex cruzado o texto ya acentuado; no literal editorial sin tilde."
+    },
+    {
+      "path": "backend/src/Application/Services/TransferenciaInventarioExistenciaService.cs",
+      "line": 277,
+      "sourceBlob": "7ca85522daedf0b15017ce13651dd5deaddf08e3",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Services/TransferenciaInventarioExistenciaService.cs",
+      "line": 279,
+      "sourceBlob": "7ca85522daedf0b15017ce13651dd5deaddf08e3",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "backend/src/Application/Validators/UpdateProductoValidator.cs",
+      "line": 20,
+      "sourceBlob": "f0270617992f2d80f42646ed94313ccc90f4f648",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "termino_erp_admitido",
+      "razon": "Stock, SKU y dashboard admitidos institucionalmente en ERP y documentos de inventario; mantener consistencia sin cambiar datos ni términos públicos."
+    },
+    {
+      "path": "frontend/src/app/shared/textos/mensajes-visibles-qa.ts",
+      "line": 4,
+      "sourceBlob": "95256e6bf5e6552721da1c3872e4b5bbddfb09bb",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Clave exacta del diccionario editorial preexistente; el valor visible se ha aprobado y no se alteran códigos."
+    },
+    {
+      "path": "frontend/src/app/shared/textos/mensajes-visibles-qa.ts",
+      "line": 5,
+      "sourceBlob": "95256e6bf5e6552721da1c3872e4b5bbddfb09bb",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Clave exacta del diccionario editorial preexistente; el valor visible se ha aprobado y no se alteran códigos."
+    },
+    {
+      "path": "frontend/src/app/shared/textos/mensajes-visibles-qa.ts",
+      "line": 6,
+      "sourceBlob": "95256e6bf5e6552721da1c3872e4b5bbddfb09bb",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Clave exacta del diccionario editorial preexistente; el valor visible se ha aprobado y no se alteran códigos."
+    },
+    {
+      "path": "frontend/src/app/shared/textos/mensajes-visibles-qa.ts",
+      "line": 7,
+      "sourceBlob": "95256e6bf5e6552721da1c3872e4b5bbddfb09bb",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Clave exacta del diccionario editorial preexistente; el valor visible se ha aprobado y no se alteran códigos."
+    },
+    {
+      "path": "frontend/src/app/shared/textos/mensajes-visibles-qa.ts",
+      "line": 8,
+      "sourceBlob": "95256e6bf5e6552721da1c3872e4b5bbddfb09bb",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Clave exacta del diccionario editorial preexistente; el valor visible se ha aprobado y no se alteran códigos."
+    },
+    {
+      "path": "frontend/src/app/shared/textos/mensajes-visibles-qa.ts",
+      "line": 9,
+      "sourceBlob": "95256e6bf5e6552721da1c3872e4b5bbddfb09bb",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Clave exacta del diccionario editorial preexistente; el valor visible se ha aprobado y no se alteran códigos."
+    },
+    {
+      "path": "frontend/src/app/shared/textos/mensajes-visibles-qa.ts",
+      "line": 12,
+      "sourceBlob": "95256e6bf5e6552721da1c3872e4b5bbddfb09bb",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Clave exacta del diccionario editorial preexistente; el valor visible se ha aprobado y no se alteran códigos."
+    },
+    {
+      "path": "frontend/src/app/shared/textos/mensajes-visibles-qa.ts",
+      "line": 13,
+      "sourceBlob": "95256e6bf5e6552721da1c3872e4b5bbddfb09bb",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Clave exacta del diccionario editorial preexistente; el valor visible se ha aprobado y no se alteran códigos."
+    },
+    {
+      "path": "frontend/src/app/shared/textos/mensajes-visibles-qa.ts",
+      "line": 16,
+      "sourceBlob": "95256e6bf5e6552721da1c3872e4b5bbddfb09bb",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Clave exacta del diccionario editorial preexistente; el valor visible se ha aprobado y no se alteran códigos."
+    },
+    {
+      "path": "frontend/src/app/shared/textos/mensajes-visibles-qa.ts",
+      "line": 17,
+      "sourceBlob": "95256e6bf5e6552721da1c3872e4b5bbddfb09bb",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Clave exacta del diccionario editorial preexistente; el valor visible se ha aprobado y no se alteran códigos."
+    },
+    {
+      "path": "frontend/src/app/shared/textos/mensajes-visibles-qa.ts",
+      "line": 18,
+      "sourceBlob": "95256e6bf5e6552721da1c3872e4b5bbddfb09bb",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Clave exacta del diccionario editorial preexistente; el valor visible se ha aprobado y no se alteran códigos."
+    },
+    {
+      "path": "frontend/src/app/shared/textos/mensajes-visibles-qa.ts",
+      "line": 21,
+      "sourceBlob": "95256e6bf5e6552721da1c3872e4b5bbddfb09bb",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Clave exacta del diccionario editorial preexistente; el valor visible se ha aprobado y no se alteran códigos."
+    },
+    {
+      "path": "frontend/src/app/shared/textos/mensajes-visibles-qa.ts",
+      "line": 22,
+      "sourceBlob": "95256e6bf5e6552721da1c3872e4b5bbddfb09bb",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Clave exacta del diccionario editorial preexistente; el valor visible se ha aprobado y no se alteran códigos."
+    },
+    {
+      "path": "frontend/src/app/shared/textos/mensajes-visibles-qa.ts",
+      "line": 25,
+      "sourceBlob": "95256e6bf5e6552721da1c3872e4b5bbddfb09bb",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Clave exacta del diccionario editorial preexistente; el valor visible se ha aprobado y no se alteran códigos."
+    },
+    {
+      "path": "frontend/src/app/shared/textos/mensajes-visibles-qa.ts",
+      "line": 26,
+      "sourceBlob": "95256e6bf5e6552721da1c3872e4b5bbddfb09bb",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Clave exacta del diccionario editorial preexistente; el valor visible se ha aprobado y no se alteran códigos."
+    },
+    {
+      "path": "frontend/src/app/shared/textos/mensajes-visibles-qa.ts",
+      "line": 27,
+      "sourceBlob": "95256e6bf5e6552721da1c3872e4b5bbddfb09bb",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Clave exacta del diccionario editorial preexistente; el valor visible se ha aprobado y no se alteran códigos."
+    },
+    {
+      "path": "frontend/src/app/shared/textos/mensajes-visibles-qa.ts",
+      "line": 28,
+      "sourceBlob": "95256e6bf5e6552721da1c3872e4b5bbddfb09bb",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Clave exacta del diccionario editorial preexistente; el valor visible se ha aprobado y no se alteran códigos."
+    },
+    {
+      "path": "frontend/src/app/shared/textos/mensajes-visibles-qa.ts",
+      "line": 31,
+      "sourceBlob": "95256e6bf5e6552721da1c3872e4b5bbddfb09bb",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Clave exacta del diccionario editorial preexistente; el valor visible se ha aprobado y no se alteran códigos."
+    },
+    {
+      "path": "frontend/src/app/shared/textos/mensajes-visibles-qa.ts",
+      "line": 34,
+      "sourceBlob": "95256e6bf5e6552721da1c3872e4b5bbddfb09bb",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Clave exacta del diccionario editorial preexistente; el valor visible se ha aprobado y no se alteran códigos."
+    },
+    {
+      "path": "frontend/src/app/shared/textos/mensajes-visibles-qa.ts",
+      "line": 35,
+      "sourceBlob": "95256e6bf5e6552721da1c3872e4b5bbddfb09bb",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "mapeo_historico",
+      "razon": "Clave exacta del diccionario editorial preexistente; el valor visible se ha aprobado y no se alteran códigos."
+    },
+    {
+      "path": "frontend/src/app/core/services/reporte-inventario-stock-health.service.ts",
+      "line": 10,
+      "sourceBlob": "6e7e60476cb28407a99595888d55440f9603efd8",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "frontend/src/app/core/services/reporte-inventario-reconciliacion.service.ts",
+      "line": 1,
+      "sourceBlob": "03e0c8e423cd1f2377064b58398c003e795a1b3c",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    },
+    {
+      "path": "frontend/api/robots.js",
+      "line": 18,
+      "sourceBlob": "7ae514cfa9d5d645caba899dc10d2ccf0a9b34f9",
+      "residual": false,
+      "label": "terminologia_revisar_clave",
+      "estado": "interno",
+      "razon": "Contrato interno, transporte/ruta, registro de diagnóstico, validación de integración o infraestructura; no etiqueta visible de la aplicación pública."
+    }
+  ],
+  "limites": [
+    "Una coincidencia no es un defecto. La disposición califica el literal señalado, no todos los mensajes dinámicos de cada página.",
+    "No se reescriben nombres o datos de empresa, contratos de API, estado HTTP ni históricos. Los 149 recorridos previos y nueva evidencia se concilian sin afirmar traducción integral a idiomas no existentes."
+  ],
+  "runtime": "c536eb6903fda8aa42cde3246768358d97d71550",
+  "verifiedLatest": "24adb4f0556f0492e597816dc66ff73475d11f8a",
+  "extraFindings": [
+    "Mensaje público de límite de cincuenta líneas: redacción clara, sin cambiar máximo.",
+    "Enlace accesible Saltar al checkout detectado en Chromium: reemplazado por Saltar al contenido de compra.",
+    "Respuestas HTTP incompletas o 5xx nunca muestran el diagnóstico del transporte; no se alteran permisos ni estados."
+  ]
+}

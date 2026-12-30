@@ -1,0 +1,52 @@
+name: QA - AUD04 cierre editorial verificado
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud04-close.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  close:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock, integridad histórica y evidencia causal
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 24adb4f0556f0492e597816dc66ff73475d11f8a
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-aud04-close.py .github/qa/qa-aud04-live-readonly.cjs .github/workflows/qa-aud04-close.yml CHANGELOG_AI.md docs/evidencias/QA_AUD_04_ACTA_CIERRE_2026-12-29.md docs/evidencias/QA_AUD_04_CONCILIACION_EDITORIAL_2026-12-29.json | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code c536eb6903fda8aa42cde3246768358d97d71550 HEAD -- backend frontend/src frontend/server frontend/package.json frontend/package-lock.json
+          git diff --exit-code 3dc6685645c253483196f457e07c6a0ec5384bdf HEAD -- backend frontend/angular.json frontend/package.json frontend/package-lock.json
+          python3 .github/qa/qa-aud04-close.py
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar smoke anónimo
+        working-directory: frontend
+        run: |
+          npm ci
+          if command -v google-chrome >/dev/null; then echo "QA_AUD04_CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"; else npx playwright install chromium; fi
+      - name: SHA exacto, base conectada y protección pública y ERP
+        run: |
+          set -euo pipefail
+          node .github/qa/qa-aud04-live-readonly.cjs
+          echo 'QA_AUD04_CLOSURE=PASS; LIVE_AUTH=AUD11_PENDING'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud04-cierre-readonly
+          path: ${{ runner.temp }}/aud04-close/
+          if-no-files-found: warn
+          retention-days: 14
