@@ -1,0 +1,41 @@
+name: QA - AUD10 cierre documental exacto
+on:
+  push:
+    branches: [qa]
+    paths: ['docs/evidencias/QA_AUD_10_ACTA_CIERRE_2026-12-30.md']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cierre:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validar alcance documental y evidencia oficial AUD10
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 2e8c7af57767031ddccde1f7a6e1645efb7d2c1e
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code 9a636bb7c76b278c1d6f0c8004c10f935a24b5c5 HEAD -- backend frontend
+          diff -u <(printf '%s\n' .github/workflows/qa-aud10-documentary-close.yml docs/evidencias/QA_AUD_10_ACTA_CIERRE_2026-12-30.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163611076489 | jq -e '.run_id==52851814878 and .conclusion=="success" and ([.steps[]|select(.number==3 or .number==6 or .number==7)|.conclusion]|length==3 and all(.=="success"))' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163321919992 | jq -e '.run_id==52767031174 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18283311784/zip > "$RUNNER_TEMP/aud10-live.zip"
+          printf '%s  %s\n' 2fca94fe6ecd1935c1589f32e901519e678d2c782ee155573e5216f67e209110 "$RUNNER_TEMP/aud10-live.zip" | sha256sum -c -
+          unzip -p "$RUNNER_TEMP/aud10-live.zip" result.json > "$RUNNER_TEMP/aud10-result.json"
+          printf '%s  %s\n' 785f3eba71ceedb4e5371dc2712d3319888e1564ba5a835330026c9e384ef392 "$RUNNER_TEMP/aud10-result.json" | sha256sum -c -
+          jq -e '.scope=="deployed QA only" and .sha=="2e8c7af57767031ddccde1f7a6e1645efb7d2c1e" and .result=="PASS" and (.addressModes|length)==3 and all(.addressModes[];.order==29) and .negatives==2 and .reconciled.order==29 and .reconciled.invoice==68 and .reconciled.payment==16 and .reconciled.total==137.25 and .reconciled.paid==25 and .reconciled.saldo==112.25 and .reconciled.externalMoney==0' "$RUNNER_TEMP/aud10-result.json" >/dev/null
+          test "$(unzip -Z1 "$RUNNER_TEMP/aud10-live.zip" | grep -c '\.png$')" = 6
+          doc=docs/evidencias/QA_AUD_10_ACTA_CIERRE_2026-12-30.md
+          for expected in '15/15' 'Tres actores revocados' 'QA_AUD10_EPHEMERAL' 'Ocho registros DNS nuevos eliminados' '27/27' 'dep-dcqoa3qjnfac7384ntpg' 'dpl_HW4jG18zMb4Mubq2Qdfe4NwuSQ5y' 'c7c65e1246305b3318e8e2320e010e46611f12984305199cb51fe4f18748871e' 'd6901192bbea5ad5613c57cdda31bc5107fc6989f588e7152aec8d0f46730725' 'AUD-11'; do
+            grep -Fq "$expected" "$doc"
+          done
+          echo 'AUD10 DOCUMENTARY GATE PASS; no business writes'
