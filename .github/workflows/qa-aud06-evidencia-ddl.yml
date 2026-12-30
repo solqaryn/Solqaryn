@@ -1,0 +1,70 @@
+name: QA - AUD06 verificar artefactos DDL exactos sin aplicar
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud06-evidencia-ddl.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  evidencia:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verificar ámbito QA y cambios exclusivos de documentación
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = a933885d401820ddac5fd083baed4b30d064e4db
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-aud06-evidencia-ddl.yml
+          echo '5f090ae5814794d2441bd42c9d292e406c7daacc05be031512647cc203d04dab  .github/qa/qa-aud06/source-manifest.json' | sha256sum -c -
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163070876659 | jq -e '.run_id==52692046347 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163069268065 | jq -e '.run_id==52691547448 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163066933753 | jq -e '.run_id==52690822547 and .conclusion=="success"' >/dev/null
+      - name: Comparar dos paquetes oficiales y transmitir sólo DDL no aplicado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/aud06-evidence"
+          cd "$RUNNER_TEMP/aud06-evidence"
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18215742832 | jq -e '.digest=="sha256:50bd6664e42080110caa73a477dc3085df9e03e36d849662e58384dbeec07077" and .workflow_run.id==52692046347 and .workflow_run.head_sha=="a933885d401820ddac5fd083baed4b30d064e4db" and .expired==false' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18216143733 | jq -e '.digest=="sha256:00b2933f554f41522e4bc60132932423adbfffda589ac7107f51b0c78937a909" and .workflow_run.id==52691547448 and .workflow_run.head_sha=="c9f3745a5da45b6b1778cd4a7e229a4fcdd04139" and .expired==false' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18215742832/zip > current.zip
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18216143733/zip > previous.zip
+          echo '50bd6664e42080110caa73a477dc3085df9e03e36d849662e58384dbeec07077  current.zip' | sha256sum -c -
+          echo '00b2933f554f41522e4bc60132932423adbfffda589ac7107f51b0c78937a909  previous.zip' | sha256sum -c -
+          python3 - <<'PY'
+          import zipfile,hashlib,base64,json,re,xml.etree.ElementTree as E
+          def load(path,trx):
+              with zipfile.ZipFile(path) as z:
+                  assert sorted(z.namelist())==sorted(['aud06-liquidacion.sql','sql-integrity.json',trx]),z.namelist()
+                  b=z.read('aud06-liquidacion.sql')
+                  m=json.loads(z.read('sql-integrity.json'))
+                  assert m=={'sha256':hashlib.sha256(b).hexdigest(),'bytes':len(b),'from':'20261230025000_QaCompraDocumentoReservaR2','to':'20261230053000_QaLiquidacionMonetaria','candidateOnly':True,'applied':False}
+                  root=E.fromstring(z.read(trx));c=root.find('.//{*}Counters').attrib
+                  return b,m,c
+          new,m,n=load('current.zip','aud06-backup-contract.trx')
+          old,om,o=load('previous.zip','aud06-regresion.trx')
+          assert new==old and m==om,'DDL differs between evidence revisions'
+          assert n['total']==n['executed']==n['passed']=='2' and n['failed']==n['notExecuted']=='0',n
+          assert o['total']==o['executed']=='3541' and o['passed']=='3540' and o['failed']=='1' and o['notExecuted']=='0',o
+          docs=new.decode('utf-8-sig').replace(chr(96),'')
+          assert len(re.findall(r'CREATE TRIGGER\s+TR_',docs,re.I))==10
+          assert len(re.findall(r'DROP TRIGGER\s+TR_CuentaBancaria_Moneda_',docs,re.I))==2
+          assert len(re.findall(r'CREATE TABLE\s+LiquidacionesMonetarias',docs,re.I))==1
+          assert len(re.findall(r'ADD COLUMN',docs,re.I))==3
+          assert not re.search(r'\b(?:DROP TABLE|DROP DATABASE|DELETE FROM|TRUNCATE TABLE)\b',docs,re.I)
+          print('AUD06_DDL_META='+json.dumps(m,separators=(',',':')))
+          for i in range(0,len(new),3000):
+              print('AUD06_DDL_PART='+str(i)+':'+base64.b64encode(new[i:i+3000]).decode())
+          print('AUD06_DDL_BYTE_EQUIVALENCE=PASS; BACKUP_CONTRACT=2/2; NOT_APPLIED')
+          PY
