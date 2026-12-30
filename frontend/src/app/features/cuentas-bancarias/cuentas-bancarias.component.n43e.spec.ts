@@ -171,4 +171,3 @@ describe('CuentasBancariasComponent N4.3.E conciliacion', () => {
     expect(component.reconSuccess()).toBe(false);
   });
 });
-

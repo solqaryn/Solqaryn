@@ -13,16 +13,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
       - name: Scope Lock y alcance exacto
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 294f81b726993efbe71eb625dd024b79bbadc956
+          test "$(git rev-parse HEAD^)" = 9ccb8c4be2555513f76ca1f2841505120f2738e8
+          test "$(git rev-parse HEAD^^)" = 294f81b726993efbe71eb625dd024b79bbadc956
           node scripts/verify-project-scope.mjs
-          git diff --check HEAD^ HEAD
-          diff -u <(printf '%s\n' .github/workflows/qa-aud06-regresion-n43e.yml frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.n43e.spec.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
-          git diff --exit-code HEAD^ HEAD -- backend frontend/src/app -- ':!frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.n43e.spec.ts'
+          git diff --check HEAD^^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-aud06-regresion-n43e.yml frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.n43e.spec.ts | sort) <(git diff --name-only HEAD^^ HEAD | sort)
+          git diff --exit-code HEAD^^ HEAD -- backend frontend/src/app -- ':!frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.n43e.spec.ts'
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.21.0'
