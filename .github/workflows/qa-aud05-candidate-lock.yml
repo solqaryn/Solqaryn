@@ -1,0 +1,109 @@
+name: QA - AUD05 cierre de candidato aislado sin despliegue
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud05-candidate-lock.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  lock:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock, cuatro jobs exactos y equivalencia del candidato
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 9ab5791bf5623de25eb3e22328505bc95628fc3c
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-aud05/qa-aud05-source-manifest.json .github/workflows/qa-aud05-candidate-lock.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code HEAD^ HEAD -- backend/src backend/ops frontend
+          for job_run in '162990223621:52667416632' '162991745898:52667416632' '162992849835:52668227720' '162993711236:52668489162'; do
+            job="${job_run%:*}"; run="${job_run#*:}"
+            gh api "repos/solqaryn/Solqaryn/actions/jobs/$job" | jq -e --argjson run "$run" '.run_id==$run and .conclusion=="success"' >/dev/null
+          done
+          printf '%s  %s\n' 4666ddb91c414a91fd03b962d56b94bafd91486c574d2a8a305fb6aebb0e6856 .github/qa/qa-aud05/qa-aud05-source-manifest.json | sha256sum -c -
+          python3 - <<'PY'
+          import pathlib,json,subprocess
+          m=json.loads(pathlib.Path('.github/qa/qa-aud05/qa-aud05-source-manifest.json').read_text())
+          assert m['sourceBase']=='a51c6845b91afdc20abff017863574c52180ae40'
+          assert m['overlayReadbackExact'] and m['publishAllowed'] is False and len(m['files'])==25
+          for f in m['files']:
+              p=pathlib.Path(f['path'])
+              if f['previousBlob'] is None: assert not p.exists(),f['path']
+              else: assert subprocess.check_output(['git','hash-object',str(p)],text=True).strip()==f['previousBlob'],f['path']
+          PY
+          base64 --decode .github/qa/qa-aud05/qa-aud05-reserva-candidate.patch.b64 > "$RUNNER_TEMP/base-candidate.patch"
+          base64 --decode .github/qa/qa-aud05/qa-aud05-reserva-refinement.patch.b64 > "$RUNNER_TEMP/refinement.patch"
+          printf '%s  %s\n' 6c895c2e6510279147b8f6474585f6ad372ecf1ac23cd0564f83a5b9693d4aa6 "$RUNNER_TEMP/base-candidate.patch" | sha256sum -c -
+          printf '%s  %s\n' 4d2f6da759d5e004854322062a7dc125d649c1112345992e6d4b7948d160f8d1 "$RUNNER_TEMP/refinement.patch" | sha256sum -c -
+          git apply --check --whitespace=error -p2 "$RUNNER_TEMP/base-candidate.patch"
+          git apply --whitespace=error -p2 "$RUNNER_TEMP/base-candidate.patch"
+          git apply --check --whitespace=error -p2 "$RUNNER_TEMP/refinement.patch"
+          git apply --whitespace=error -p2 "$RUNNER_TEMP/refinement.patch"
+          git diff --check
+          python3 - <<'PY'
+          import pathlib,json,subprocess,hashlib
+          m=json.loads(pathlib.Path('.github/qa/qa-aud05/qa-aud05-source-manifest.json').read_text())
+          changed=subprocess.check_output(['git','status','--porcelain=v1','--untracked-files=all'],text=True).splitlines()
+          assert {x[3:] for x in changed}=={f['path'] for f in m['files']},changed
+          for f in m['files']:
+              p=pathlib.Path(f['path'])
+              assert subprocess.check_output(['git','hash-object',str(p)],text=True).strip()==f['blob'],f['path']
+              assert hashlib.sha256(p.read_bytes()).hexdigest()==f['sha256'],f['path']
+          print('AUD05_SOURCE_LOCK=25/25; OVERLAY_ONLY; PUBLISH_ALLOWED=false')
+          PY
+      - name: Conciliar TRX y preservar SQL firmado por el digest oficial
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/aud05-lock"
+          mkdir -p "$d"
+          for spec in '18205737802:7c868f078f2058b0d9a510bba983e697ed7436f4f9c556a5d22820782c911d73:base' '18206282906:e62a3acff78edb5e7152f55eadf16d2c1dafe2f652a729ebbf0aeac883e1b989:refinement' '18206657112:b9543bf5ae2e5afb7d44d4f635a26351a2cbece655ce1bdbc49166dcc64628cd:model'; do
+            IFS=: read -r artifact hash name <<< "$spec"
+            gh api "repos/solqaryn/Solqaryn/actions/artifacts/$artifact/zip" > "$d/$name.zip"
+            printf '%s  %s\n' "$hash" "$d/$name.zip" | sha256sum -c -
+          done
+          python3 - <<'PY'
+          import os,pathlib,zipfile,json,hashlib,xml.etree.ElementTree as E,re
+          d=pathlib.Path(os.environ['RUNNER_TEMP'],'aud05-lock')
+          for name,expected in [('base',18),('refinement',8)]:
+              with zipfile.ZipFile(d/(name+'.zip')) as z:
+                  trx=[i for i in z.namelist() if i.endswith('.trx')]
+                  assert len(trx)==1
+                  root=E.fromstring(z.read(trx[0]))
+                  c=root.find('.//{*}Counters').attrib
+                  assert c['total']==c['executed']==c['passed']==str(expected) and c['failed']=='0' and c['notExecuted']=='0'
+          with zipfile.ZipFile(d/'model.zip') as z:
+              assert set(z.namelist())=={'aud05-reserva.sql','sql-integrity.json'}
+              sql=z.read('aud05-reserva.sql'); meta=json.loads(z.read('sql-integrity.json'))
+          expected='d888dff45bb125d538ad8f79682bf56f9b006459f5198f50cdd71d3d574af602'
+          assert hashlib.sha256(sql).hexdigest()==expected==meta['sha256']
+          assert meta['candidateOnly'] is True and meta['applied'] is False and meta['migration']=='20261230025000_QaCompraDocumentoReservaR2'
+          s=sql.decode()
+          assert not re.search(r'\b(?:DROP TABLE|DROP DATABASE|DELETE FROM|TRUNCATE TABLE)\b',s,re.I)
+          assert len(re.findall(r'CREATE TRIGGER\s+`TR_QACDR_',s,re.I))==2
+          (d/'aud05-reserva.sql').write_bytes(sql)
+          (d/'candidate-lock.json').write_text(json.dumps({'candidateSourceFiles':25,'backendUnique':21,'frontendPassed':3,'sqlSha256':expected,'candidateOnly':True,'publishAllowed':False,'applied':False,'livePending':True},indent=2)+'\n')
+          # This exact SQL is DDL only, generated from the user's own QA repository, not data or credentials.
+          print('AUD05_SQL_DDL_ONLY_BEGIN')
+          print(s,end='' if s.endswith('\n') else '\n')
+          print('AUD05_SQL_DDL_ONLY_END')
+          print('AUD05_CANDIDATE_LOCK=PASS; BACKUP_RESTORE_LIVE_PENDING; NOT_APPLIED')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud05-candidato-lock
+          path: ${{ runner.temp }}/aud05-lock/
+          if-no-files-found: warn
+          retention-days: 14

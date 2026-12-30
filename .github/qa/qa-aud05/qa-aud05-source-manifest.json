@@ -1,0 +1,187 @@
+{
+  "sourceBase": "a51c6845b91afdc20abff017863574c52180ae40",
+  "baseOverlaySha256": "6c895c2e6510279147b8f6474585f6ad372ecf1ac23cd0564f83a5b9693d4aa6",
+  "refinementOverlaySha256": "4d2f6da759d5e004854322062a7dc125d649c1112345992e6d4b7948d160f8d1",
+  "backendBaseRun": 52667416632,
+  "backendRefinementRun": 52668227720,
+  "frontendRun": 52667416632,
+  "files": [
+    {
+      "path": "backend/ops/tenant-backup-manifest.qa.json",
+      "status": "modified",
+      "previousBlob": "549a6b3a2ee21d484140003fdcd578c84ecdb00f",
+      "blob": "3aa9a3728f2efc04ec2aff44b401992a71934f78",
+      "sha256": "7036701f7ca9932465cc3e3ebc5b64a6349b38a59f13d987af79ec15e23f238f"
+    },
+    {
+      "path": "backend/src/API/Controllers/ComprasController.cs",
+      "status": "modified",
+      "previousBlob": "2d20e3e41009ec3f08e1f0e6b6a8381d302b345a",
+      "blob": "6c85d14d9e173c60efb2f273e87738bb3c3d1ef5",
+      "sha256": "e44776a690be42567d48d8352b15287a9de28ecad15a747242d87e40ef6c4098"
+    },
+    {
+      "path": "backend/src/Application/DTOs/CompraDocumentoDto.cs",
+      "status": "modified",
+      "previousBlob": "82146256394a0d27e325406dca5e3fbb32887661",
+      "blob": "0e8bd4671f5e2b71a19c8923e557df4efcd197df",
+      "sha256": "3d9ea465880dfbebe703651819f4cff74f58f676d62c115f594645511eee388d"
+    },
+    {
+      "path": "backend/src/Application/Interfaces/ICompraDocumentoReserva.cs",
+      "status": "added",
+      "previousBlob": null,
+      "blob": "7044be4dbd9373d9f968f8cfeb98d68e941a0cd6",
+      "sha256": "983d506c8d2ef2b8ef1f4c13bc6758244642d69fc60146948f77bbed7eddd436"
+    },
+    {
+      "path": "backend/src/Application/Interfaces/ICompraDocumentoService.cs",
+      "status": "modified",
+      "previousBlob": "2266a98d95370855b4801eee0e239c3d4db849bf",
+      "blob": "a0004b249c9411649ceb3589ee2caff2d5b51d35",
+      "sha256": "85388461c98de83002d94e97cf19ecf235bb730b69bb28a16fc4a5bb2604d6cf"
+    },
+    {
+      "path": "backend/src/Application/Services/CompraDocumentoService.cs",
+      "status": "modified",
+      "previousBlob": "8032b2794eb4778f64333bbb45f6e11f167eecef",
+      "blob": "17a36118570093bc2e435567c0f8abf415a3e3d0",
+      "sha256": "8ea5637e1f3d1798ed5d01e8fd1f4b74d289ef985326bca2e7b3da0ce40be107"
+    },
+    {
+      "path": "backend/src/Domain/Entities/CompraDocumento.cs",
+      "status": "modified",
+      "previousBlob": "cd0e8a18d1a5390612ef0239ae3fa225acb2af87",
+      "blob": "01d613a8b70b910b5311cb3e1c973fd4f0f7ce29",
+      "sha256": "520862b07a724925d40a1669d3b2647e7f574496794c9fdf103121147db5e813"
+    },
+    {
+      "path": "backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs",
+      "status": "modified",
+      "previousBlob": "e83b746e0cfc706c21c75b44ec26eb772f896db4",
+      "blob": "787ec3890af83423ecd3c62ff1ebad06005dd21d",
+      "sha256": "88aa15619c1a6454602c1151647d46abac1b083191766041184fa015cf342cd5"
+    },
+    {
+      "path": "backend/src/Infrastructure/Persistence/Configurations/CompraDocumentoConfiguration.cs",
+      "status": "modified",
+      "previousBlob": "bf283d160cf365a468ad0ea911549950169c5e57",
+      "blob": "1f967bcc816b062b69ea8632d833454a4a66fec4",
+      "sha256": "db364089bd173633358ee3349823e671c1cae7d933d47ad40588b34ba199e7e1"
+    },
+    {
+      "path": "backend/src/Infrastructure/Persistence/QaCompraDocumentoReservaPhysicalContract.cs",
+      "status": "added",
+      "previousBlob": null,
+      "blob": "6b275802b209ef2f7c043212efdc5116cd07e29e",
+      "sha256": "1b67e66cc8db645990ad95eee67459643113c771d8568b1fde42b466ca022a65"
+    },
+    {
+      "path": "backend/src/Infrastructure/Repositories/CompraDocumentoRepository.cs",
+      "status": "modified",
+      "previousBlob": "4a5e55a7a18bc34f5c27dc89f303e3f34025ea03",
+      "blob": "7aca0e8816515e157788c14af3f8576ff2fb2033",
+      "sha256": "774edde3254c4e391f6d2ee9ed520b73eda9e07bc0a630694c01b5eaff0113b2"
+    },
+    {
+      "path": "backend/src/Infrastructure/Repositories/CompraRepository.cs",
+      "status": "modified",
+      "previousBlob": "419a2b1030225325d4852d28a8e331749e1c0893",
+      "blob": "42d9256cc662ee7b9ad3ffde3591f3f32145220e",
+      "sha256": "908710d1aafc7e7278e632b392f2ba6a7a4cdcbfa6e3ae73405a483175f2fb8e"
+    },
+    {
+      "path": "backend/src/Infrastructure/Services/Media/R2BusinessStorageAdapters.cs",
+      "status": "modified",
+      "previousBlob": "e8cbe6d84c09afdaf6b9489c7780911a920c0c21",
+      "blob": "c70049e97631754d19f6f5d9ef084cbd86799148",
+      "sha256": "f64101b03728d30807c95974034c73ae8762533e45ae34a5376bbea40adc149d"
+    },
+    {
+      "path": "backend/src/Infrastructure/Services/TenantBackupAttachmentWriter.cs",
+      "status": "modified",
+      "previousBlob": "522f41cc0e2fefc95c2376a16807296b3abf1984",
+      "blob": "fcf5e13c58a0571b945709d7c61b7c2900c048ab",
+      "sha256": "bc4a7922ba98adf6cc2d346009acde599922adcb82cdf146a840067d88068806"
+    },
+    {
+      "path": "backend/src/Infrastructure.Migrations/Migrations/20261230025000_QaCompraDocumentoReservaR2.cs",
+      "status": "added",
+      "previousBlob": null,
+      "blob": "c19706e54663e5f6ed619db653b979ac3e9c39ec",
+      "sha256": "1364493cf567926c90668c35ab3c229654ee466d525d50aaeca5c0e08505642b"
+    },
+    {
+      "path": "backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs",
+      "status": "modified",
+      "previousBlob": "8b6d732b4a97eaf7f6ed5914677c48a1440681e4",
+      "blob": "ee23099c639fe068d6e58d118dca68614772fbcb",
+      "sha256": "392838fb80b19b221e912a96f7f4bead98960279b511c16d62abdcc4801398cd"
+    },
+    {
+      "path": "backend/tests/Solqaryn.Tests/Application/Storage/QaAud05R2UploadAckTests.cs",
+      "status": "modified",
+      "previousBlob": "15f2e8e9819fc74577ebed12e280150ee1a81336",
+      "blob": "25b240685590547e4aff38a8536499fc907b2c69",
+      "sha256": "417faae38c3c96b50eedc38706661f2ced40a9e7cf34d563232228e9603b5105"
+    },
+    {
+      "path": "backend/tests/Solqaryn.Tests/QaAud05ReservaCompraMySqlTests.cs",
+      "status": "added",
+      "previousBlob": null,
+      "blob": "9f0527152993670eef4b24277653aa4727e7849f",
+      "sha256": "b44bf6c4a74d27b9d89fdc4e9dbb7d90e32dbb0c62c324544a147c70e14bffbb"
+    },
+    {
+      "path": "backend/tests/Solqaryn.Tests/QaPhy11BackupPhysicalContract.cs",
+      "status": "modified",
+      "previousBlob": "82d1e2c2cbb03d1b3b686db70d10945685cdb51e",
+      "blob": "3a4a6296708ec935254656e8a1d4bf78cf92e922",
+      "sha256": "56334cd2f467ec08e46ea150da33a04d29e1e382cd7329732d4b29e144408894"
+    },
+    {
+      "path": "frontend/src/app/core/models/compra.model.ts",
+      "status": "modified",
+      "previousBlob": "e9ce20207ff5a170c06957fe33948b1b3ca60394",
+      "blob": "887b2d76cc60a80d7cb4e7a2d25b718eae6c60d9",
+      "sha256": "e993ed1b2a1dd37b77c3e17f012e4cd35322a5d5c71af3dac51fe8d1604cbb3f"
+    },
+    {
+      "path": "frontend/src/app/features/compras/compra-detail.component.html",
+      "status": "modified",
+      "previousBlob": "f0b845a7fe23b6363718dad2ebaeb5e632595c21",
+      "blob": "c38f127417c480074195f6a2fa28cb711990d302",
+      "sha256": "f34ce5803db9f4de7a80a1d4bc6f5f1f03274743f3e0378c953d085fb7372929"
+    },
+    {
+      "path": "frontend/src/app/features/compras/compra-detail.component.ts",
+      "status": "modified",
+      "previousBlob": "87b6a312fc0377fd739a2a821ce5cb0a1c9762b9",
+      "blob": "c44756da3940158e40fc0ae04e54ff2dd0e66dce",
+      "sha256": "59da2ea1c3a0ac2fc931edaa741c6b10e1397dd6d9356e972328e87d74ec07c9"
+    },
+    {
+      "path": "frontend/src/app/services/compra.service.ts",
+      "status": "modified",
+      "previousBlob": "c4c9c2d1634724a5359e004236e67cc22f05c463",
+      "blob": "9a1fc5526f10d04b9d7cc6d9039a446301d3735b",
+      "sha256": "2cfc5b1f12ecbe68f310caaba24ae5a59dbf1d23eb6d371054ad3aa1ba731d2d"
+    },
+    {
+      "path": "frontend/src/app/shared/detalle-documental/detalle-operacion-aud05.spec.ts",
+      "status": "added",
+      "previousBlob": null,
+      "blob": "04231928ec3fdd8dd6554b2127eb4c9de1c7cb2c",
+      "sha256": "d0e15b70cbfb91324002cfe09276b4f126f509f281eb23966a17832051d7e043"
+    },
+    {
+      "path": "frontend/src/app/shared/detalle-documental/detalle-operacion.ts",
+      "status": "modified",
+      "previousBlob": "a2c626f0d615f4e5f2404ec086f88c0c0c380ea7",
+      "blob": "aabd704968be7276bd17949684679095f38868a5",
+      "sha256": "6137ef6c690e24914ae09730e266b5c08872b30c88b5cc96f70b46b869697b85"
+    }
+  ],
+  "overlayReadbackExact": true,
+  "publishAllowed": false
+}
