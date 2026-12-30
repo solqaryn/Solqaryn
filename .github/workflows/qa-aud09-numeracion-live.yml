@@ -25,11 +25,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = d6b45339a4f7bcab578d1dfc4886b0691e5e75f2
+          test "$(git rev-parse HEAD^)" = aa055f4c3833c6107ef7debae59d661edfba44b3
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           diff -u <(printf '%s\n' .github/qa/qa-aud09/live.cjs .github/workflows/qa-aud09-numeracion-live.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
-          test "$(git hash-object .github/qa/qa-aud09/live.cjs)" = 328dbf1d2df5d553da5a9ffa3fc12f3d28d58fcb
+          test "$(git hash-object .github/qa/qa-aud09/live.cjs)" = bf788aa1e1723ac744b761f0aa074f140d1b2d38
           node --check .github/qa/qa-aud09/live.cjs
           git diff --exit-code d6b45339a4f7bcab578d1dfc4886b0691e5e75f2 HEAD -- frontend backend
           gh api repos/solqaryn/Solqaryn/actions/runs/52746979648 | jq -e '.head_sha=="d6b45339a4f7bcab578d1dfc4886b0691e5e75f2" and .conclusion=="success"' >/dev/null
