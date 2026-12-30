@@ -33,16 +33,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = de015651c6ea42b73771370e9c24c5cc16bf49e7
+          test "$(git rev-parse HEAD^)" = 070c433462cc7ea8e11000c67ed150ff575da276
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          diff -u <(printf '%s\n' .github/workflows/qa-aud06-visual-readonly.yml frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.scss | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          diff -u <(printf '%s\n' .github/qa/qa-aud06/visual-readonly.cjs .github/workflows/qa-aud06-visual-readonly.yml frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.scss | sort) <(git diff --name-only HEAD^ HEAD | sort)
           git diff --exit-code cdbc5132ba5b43c5555e81c059b652c852916534 HEAD -- backend
           test "$(git hash-object .github/qa/qa-aud06/disposable-fixture.cs)" = 491d6b91f93a106a4a6fbaa9d144717d8897584f
-          test "$(git hash-object .github/qa/qa-aud06/visual-readonly.cjs)" = 2b44beb6dbabe398811bc51b6126594c44edf049
+          test "$(git hash-object .github/qa/qa-aud06/visual-readonly.cjs)" = aa17faa87d51b4727266b1f1f1ee1dbe05bf9605
           test "$(git hash-object frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.html)" = abff7c7aee5cb58a3fb55e39496c6c4c8da1f15f
-          test "$(git hash-object frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.scss)" = f0c22ec3e523921f461996dca74dca9f3b66e6d4
+          test "$(git hash-object frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.scss)" = 3cedbfb52bf905f82942295407215abbcacefe9b
           node --check .github/qa/qa-aud06/visual-readonly.cjs
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163118870701 | jq -e '.run_id==52706737274 and .conclusion=="failure"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/163116228969 | jq -e '.run_id==52705928047 and .conclusion=="failure"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/163113187333 | jq -e '.run_id==52704992216 and .conclusion=="failure" and ([.steps[]|select(.name=="Preparar navegador y compilar API" and .conclusion=="success")]|length)==1' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/163106075533 | jq -e '.run_id==52702818809 and .conclusion=="success"' >/dev/null

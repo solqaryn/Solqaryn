@@ -93,10 +93,22 @@ table {
 }
 
 /* Keep the smallest institutional icon action at a usable 44px touch target. */
-.bank-account-table .bank-account-actions > button.mat-mdc-icon-button {
-  min-width: 44px;
-  min-height: 44px;
+.bank-account-table .bank-account-actions button {
+  min-inline-size: 44px;
+  min-block-size: 44px;
   flex: 0 0 auto;
+}
+
+/* The compact view action has a 36px institutional width. Override that
+   width only in this table; keep the icon and accessible name unchanged. */
+:host .bank-account-table .bank-account-actions button.action-view {
+  inline-size: 44px !important;
+  min-inline-size: 44px !important;
+  max-inline-size: none !important;
+  width: 44px !important;
+  min-width: 44px !important;
+  min-block-size: 44px !important;
+  flex: 0 0 44px;
 }
 
 @media (max-width: 900px) {
