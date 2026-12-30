@@ -79,13 +79,22 @@ async function editorListo(page:Page){
 }
 type Medida={selector:string,text:string,foreground:string,background:string,ratio:number,min:number,type:string};
 async function contraste(frame:Locator):Promise<Medida[]>{
+ // Wait for the rendered navigation/state, including finite CSS transitions;
+ // infinite skeleton/loader animation is not a reason to defer measurement.
+ await frame.evaluate(async root=>{
+  await new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r())));
+  const a=document.getAnimations().filter(x=>{const e=x.effect;if(!(e instanceof KeyframeEffect)||!(e.target instanceof Element))return false;
+   return (root.contains(e.target)||e.target.contains(root))&&e.getTiming().iterations!==Infinity&&x.playState==='running';});
+  if(a.length)await Promise.race([Promise.allSettled(a.map(x=>x.finished)),new Promise<void>(r=>setTimeout(r,1200))]);
+  await new Promise<void>(r=>requestAnimationFrame(()=>r()));
+ });
  return frame.evaluate(root=>{
   type RGBA=[number,number,number,number];
   const canvas=document.createElement('canvas');canvas.width=canvas.height=1;
   const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)throw Error('canvas');
   const rgba=(color:string):RGBA=>{ctx.clearRect(0,0,1,1);ctx.fillStyle='#000';ctx.fillStyle=color;ctx.fillRect(0,0,1,1);const v=ctx.getImageData(0,0,1,1).data;return[v[0],v[1],v[2],v[3]/255]};
   const blend=(f:RGBA,b:RGBA):RGBA=>{const a=f[3]+b[3]*(1-f[3]);if(!a)return[0,0,0,0];return [(f[0]*f[3]+b[0]*b[3]*(1-f[3]))/a,(f[1]*f[3]+b[1]*b[3]*(1-f[3]))/a,(f[2]*f[3]+b[2]*b[3]*(1-f[3]))/a,a]};
-  const rgb=(x:RGBA)=>'rgb('+x.slice(0,3).map(Math.round).join(',')+')';
+  const rgb=(x:RGBA)=>x[3]===1?'rgb('+x.slice(0,3).map(Math.round).join(',')+')':'rgba('+x.slice(0,3).map(Math.round).join(',')+','+x[3].toFixed(3)+')';
   const bg=(x:Element):RGBA=>{
    let p:Element|null=x, stack:RGBA[]=[];
    while(p){const s=getComputedStyle(p),c=rgba(s.backgroundColor);if(s.backgroundImage!=='none'&&c[3]<1)throw Error('superficie no sólida en preview');stack.push(c);if(c[3]===1)break;p=p.parentElement;}
@@ -128,9 +137,12 @@ for(const [index,nombres] of grupos.entries())test('AUD03 paletas renderizadas g
    await expect(editor.locator('[data-contraste-guardar]')).toHaveAttribute('data-contraste-guardar','ok');
    for(const [width,height,device] of [[1280,900,'Escritorio'],[390,844,'Móvil']] as const){
     await page.setViewportSize({width,height});
-    await click(page,editor.getByRole('button',{name:device,exact:true}));
+    const d=editor.getByRole('button',{name:device,exact:true});await click(page,d);await expect(d).toHaveAttribute('aria-pressed','true');
     for(const surface of ['ERP','Web pública']){
-     await click(page,editor.getByRole('button',{name:surface,exact:true}));
+     const selected=editor.getByRole('button',{name:surface,exact:true});await click(page,selected);
+     await expect(selected).toHaveAttribute('aria-pressed','true');
+     await expect(frame.locator(surface==='ERP'?'.sample-erp':'.sample-public')).toBeVisible();
+     await expect(frame.locator(surface==='ERP'?'.sample-public':'.sample-erp')).toHaveCount(0);
      const rows=await contraste(frame);
      expect(rows.length, name+' '+surface+' '+width).toBeGreaterThanOrEqual(surface==='ERP'?15:7);
      const bad=rows.filter(x=>x.ratio+1e-6<x.min);
@@ -151,7 +163,10 @@ test('AUD03 negativo contraste, reenvío cero y movimiento reducido',async({page
  await click(page,editor.getByRole('button',{name:'Institucional',exact:true}));
  await click(page,editor.getByRole('button',{name:'ERP',exact:true}));
  const input=editor.getByLabel('Texto principal en formato hexadecimal',{exact:true});
- await expect(input).toBeEnabled();await input.fill('#ffffff');
+ const group=editor.locator('details.visual-group').filter({has:input});
+ await expect(group).toHaveCount(1);
+ if(await group.getAttribute('open')===null)await click(page,group.locator('summary'));
+ await expect(input).toBeVisible();await expect(input).toBeEnabled();await input.fill('#ffffff',{timeout:10000});
  await expect(editor.locator('[data-contraste-guardar]')).toHaveAttribute('data-contraste-guardar','bloqueado');
  await expect(editor.getByRole('button',{name:'Guardar colores',exact:true})).toBeDisabled();
  const insuf=await editor.locator('li[data-contraste="bajo"]').count();expect(insuf).toBeGreaterThan(0);
@@ -228,10 +243,34 @@ for(const theme of runtimeThemes)for(const global of [true,false])test('AUD03 ru
    mode='data';await page.keyboard.press('Enter');await expect(modal.getByText('Rol sintético',{exact:true})).toBeVisible();await medirEstado(page,modal,'roles-recuperado',metrics,info);
   }else{
    const panel=page.locator('main.patrimonio');await expect(panel.getByText('Cargando registros…',{exact:true})).toBeVisible();await medirEstado(page,panel,'activos-carga',metrics,info);wait.release();
-   await expect(panel.getByRole('alert')).toBeVisible();await medirEstado(page,panel,'activos-error',metrics,info);
+   await expect(panel.getByRole('alert')).toBeVisible();await expect(panel.getByRole('button',{name:'Actualizar listado',exact:true})).toBeEnabled();await medirEstado(page,panel,'activos-error',metrics,info);
    const retry=panel.getByRole('button',{name:'Actualizar listado',exact:true});await tabReal(page,retry);await medirEstado(page,panel,'activos-foco',metrics,info);
    mode='data';await page.keyboard.press('Enter');await expect(panel.getByText('No hay activos registrados para esta consulta.',{exact:true})).toBeVisible();await medirEstado(page,panel,'activos-vacio',metrics,info);
   }
+  finish();
+ }finally{wait.release();guardar(info,metrics)}
+});
+
+test('AUD03 runtime Oscura sintética catálogo geográfico',async({page},info)=>{
+ test.setTimeout(120000);let mode:'empty'|'hold'='empty';const wait=espera(),metrics:unknown[]=[];
+ const theme=runtimeThemes.find(x=>x.name==='Oscura sintética')!.tema;
+ const finish=await entorno(page,true,async path=>{
+  if(path==='/tema-visual')return success(theme);
+  if(path==='/geografia/plataforma/paises')return success(pag([]));
+  if(path==='/geografia/plataforma/fuentes'){if(mode==='hold'){await wait.pending;return fail;}return success(pag([]));}
+  return null;
+ });
+ try{
+  await page.goto('/plataforma/configuracion');await expect(page.getByRole('heading',{name:'Verificación de contactos',exact:true})).toBeVisible();await expect(page.locator('app-alert-dialog')).toHaveCount(0);
+  await expect.poll(()=>page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--color-primary').trim())).toBe(theme.colorPrimario);
+  await click(page,page.getByRole('button',{name:'Abrir catálogo geográfico',exact:true}));
+  const d=page.locator('mat-dialog-container:not(:has(app-alert-dialog))').last();await expect(d).toBeVisible();
+  const id=await d.getAttribute('id');expect(id).toBeTruthy();const modal=page.locator('#'+id);
+  mode='hold';await click(page,modal.getByRole('button',{name:'Crear registro geográfico',exact:true}));
+  await expect(modal.getByText('Consultando referencias…',{exact:true})).toBeVisible();await medirEstado(page,modal,'geo-carga',metrics,info);
+  wait.release();await avisoYError(page,modal.getByText('No se pudo consultar la referencia. Reintenta la búsqueda.',{exact:true}));await medirEstado(page,modal,'geo-error',metrics,info);
+  const retry=modal.getByRole('button',{name:'Buscar referencias para el formulario',exact:true});await tabReal(page,retry);await medirEstado(page,modal,'geo-foco',metrics,info);
+  mode='empty';await page.keyboard.press('Enter');await expect(modal.getByText('No hay fuentes para la búsqueda.',{exact:true})).toBeVisible();await medirEstado(page,modal,'geo-vacio',metrics,info);
   finish();
  }finally{wait.release();guardar(info,metrics)}
 });

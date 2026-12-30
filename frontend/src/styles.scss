@@ -223,6 +223,12 @@ mat-icon {
   --mdc-dialog-container-color: var(--color-surface);
   --mdc-dialog-subhead-color: var(--color-text);
   --mdc-dialog-supporting-text-color: var(--color-text-muted);
+  --mat-dialog-supporting-text-color: var(--color-text-muted);
+}
+
+/* Material actual usa el token mat; el contenido de diálogo conserva los pares del tema. */
+.mat-mdc-dialog-container .mat-mdc-dialog-content {
+  color: var(--color-text-muted);
 }
 
 .mat-mdc-dialog-container .mdc-dialog__surface {

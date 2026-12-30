@@ -24,12 +24,26 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/qa
-          test "$(git rev-parse HEAD^)" = 9e2ab84f5ce79d22e7cb141e702600d80be7fd6c
+          test "$(git rev-parse HEAD^)" = 74f4a9f4b883fd3cfc6924191e01903b35bc411c
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          diff -u <(printf '%s\n' .github/workflows/qa-aud03-residual.yml CHANGELOG_AI.md frontend/e2e/qa-aud03-residual.qa.ts frontend/playwright.qa-aud03.config.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          diff -u <(printf '%s\n' .github/workflows/qa-aud03-residual.yml CHANGELOG_AI.md frontend/e2e/qa-aud03-residual.qa.ts frontend/src/styles.scss frontend/src/app/features/activos-fijos/activos-fijos.component.scss | sort) <(git diff --name-only HEAD^ HEAD | sort)
           gh api repos/solqaryn/Solqaryn/actions/jobs/162912543359 | jq -e '.run_id==52644000183 and .conclusion=="success"' >/dev/null
-          git diff --exit-code HEAD^ HEAD -- backend frontend/src
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162916850131 | jq -e '.run_id==52645278129 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18197133473/zip > "$RUNNER_TEMP/aud03-baseline.zip"
+          echo "63f2406d4ae2fd8dbc9606eb135f60de1eecea6cd00ade78b2e16cabe345475d  $RUNNER_TEMP/aud03-baseline.zip" | sha256sum -c -
+          python3 - "$RUNNER_TEMP/aud03-baseline.zip" <<'PY'
+          import sys,json,zipfile,xml.etree.ElementTree as ET
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              root=ET.fromstring(z.read(next(p for p in z.namelist() if p.endswith('/aud03-junit.xml'))))
+              cs=list(root.iter('testcase'));assert len(cs)==17
+              green=[c for c in cs if not any(list(c.iter(k)) for k in ('failure','error','skipped'))]
+              assert len(green)==5 and all('plataforma' in c.attrib.get('name','') for c in green)
+              print('AUD03_BASELINE_GREEN=5')
+              print('AUD03_BASELINE_FAILED=12')
+          PY
+          git diff --exit-code HEAD^ HEAD -- backend frontend/package.json frontend/package-lock.json
+          diff -u <(printf '%s\n' frontend/src/styles.scss frontend/src/app/features/activos-fijos/activos-fijos.component.scss | sort) <(git diff --name-only HEAD^ HEAD -- frontend/src | sort)
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.21.0'
@@ -46,6 +60,9 @@ jobs:
           else
             npx playwright install chromium
           fi
+      - name: Compilar candidato QA
+        working-directory: frontend
+        run: npm run build:prod
       - name: Medir 19 paletas, estados, foco y movimiento reducido sin servidor de negocio
         working-directory: frontend
         run: |
@@ -64,7 +81,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: qa-aud03-residual
+          name: qa-aud03-recovery
           path: |
             frontend/test-results/aud03
             frontend/test-results/aud03-junit.xml
