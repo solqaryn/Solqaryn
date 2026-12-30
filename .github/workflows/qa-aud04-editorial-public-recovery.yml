@@ -1,0 +1,56 @@
+name: QA - AUD04 recuperación editorial pública
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud04-editorial-public-recovery.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  public:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Scope Lock y equivalencia de código probado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 4a338e3fd7c0ed3e3dfe78e9c0d8aa5571da9e9b
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-aud04-editorial-public-recovery.yml CHANGELOG_AI.md frontend/public-qa/test/aud04-editorial-browser.cjs frontend/src/app/features/storefront/storefront-checkout.component.html | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code HEAD^ HEAD -- backend frontend/server frontend/package.json frontend/package-lock.json
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162933694784 | jq -e '.run_id==52650309558 and .conclusion=="failure" and any(.steps[]; .name=="Contratos de fachada, diccionario, cuenta y moneda" and .conclusion=="success")' >/dev/null
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Dependencias y recuperación causal de plantilla
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          if command -v google-chrome >/dev/null; then echo "CHROMIUM_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"; else npx playwright install chromium; echo "CHROMIUM_PATH=$(node -e "console.log(require('playwright').chromium.executablePath())")" >> "$GITHUB_ENV"; fi
+          npm run test:unit -- --include=src/app/features/storefront/storefront-checkout-demo-copy.component.spec.ts
+          npm run build:prod
+      - name: Compilar portal y revalidar navegación pública
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/ng build --configuration publicQa --output-hashing all --stats-json
+          node public-qa/package-build.mjs
+          node public-qa/test/aud04-editorial-browser.cjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud04-public-recovery
+          path: ${{ runner.temp }}/aud04-public/
+          if-no-files-found: warn
+          retention-days: 14

@@ -1,4 +1,8 @@
 
+## 2026-12-29 — QA AUD-04: enlace accesible de compra
+
+- Chromium reprodujo «Saltar al checkout» tras 47 pruebas unitarias aprobadas. Se cambia únicamente el rótulo a «Saltar al contenido de compra» y se amplía el control de texto y aria-label en los cuatro estados negativos. Se preservan ruta, comportamiento, API y datos.
+
 ## 2026-12-29 — QA AUD-04: textos públicos y estados residuales
 
 - Se corrige el aviso duplicado de empresa producido en la fachada pública y el acento de categoría, sin tocar estados HTTP ni datos del producto. Cuenta y compra presentan mensajes de negocio y sustituyen errores técnicos por una acción comprensible; el límite de 50 líneas mantiene su validación. Pruebas dirigidas de 2 empresas, 3 modalidades, 2 tamaños, estados de ERP y formatos regionales, sin credenciales o datos reales. Sin cambios de backend, permisos, esquema ni otros entornos.
