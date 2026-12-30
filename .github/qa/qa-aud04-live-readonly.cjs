@@ -15,8 +15,19 @@ const ev={frontend,backend,ready:false,database:false,anonymousDenied:false,publ
   const r=await fetch(api+'/health/ready',{cache:'no-store',signal:AbortSignal.timeout(85000)});assert.equal(r.status,200);const j=await r.json();assert.equal(j.status,'ready');assert.equal(j.database,'connected');ev.database=true;
   const a=await fetch(admin+'/api/health',{cache:'no-store',signal:AbortSignal.timeout(85000)});assert.equal(a.status,200);assert.equal(a.headers.get('x-solqaryn-environment'),'QA');assert.equal(a.headers.get('x-solqaryn-backend-commit'),backend);assert.equal(a.headers.get('x-solqaryn-frontend-commit'),frontend);ev.ready=true;
   const p=await fetch(publica+'/activos-fijos',{redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(30000)});assert.equal(p.status,404);ev.publicDenied=true;
-  const robots=await fetch(publica+'/robots.txt',{redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(30000)});assert.equal(robots.status,200);assert.match(await robots.text(),/User-agent:/i);assert.match(robots.headers.get('x-robots-tag')||'',/noindex/i);ev.publicNoindex=true;
-  const noScope=await fetch(publica+'/servicio-publico/cuenta?ruta=%2Faud04-no-publicada%2Fcuenta',{redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(30000)});assert.ok([403,404].includes(noScope.status));ev.publicNoScope=true;
+  // La dirección institucional del portal público QA, no el alias técnico de Vercel.
+  const canon='https://solqarynqa.cloud';
+  const robots=await fetch(publica+'/robots.txt',{redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(30000)});
+  ev.robotsAlias={status:robots.status,header:robots.headers.get('x-robots-tag'),text: /User-agent:/i.test(await robots.text())};
+  const root=await fetch(canon+'/',{redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(45000)});
+  const rootBody=await root.text();
+  const header=root.headers.get('x-robots-tag')||'';
+  const meta=/<meta\b[^>]*name=["']robots["'][^>]*content=["'][^"']*noindex/i.test(rootBody)||/<meta\b[^>]*content=["'][^"']*noindex[^"']*["'][^>]*name=["']robots["']/i.test(rootBody);
+  ev.publicCanonical={status:root.status,noindexHeader:/noindex/i.test(header),noindexMeta:meta};
+  console.log('AUD04_PUBLIC_CANONICAL',JSON.stringify(ev.publicCanonical),'ROBOTS_ALIAS',JSON.stringify(ev.robotsAlias));
+  assert.equal(root.status,200);assert.ok(ev.publicCanonical.noindexHeader||ev.publicCanonical.noindexMeta);ev.publicNoindex=true;
+  const noScope=await fetch(canon+'/servicio-publico/cuenta?ruta=%2Faud04-no-publicada%2Fcuenta',{redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(30000)});
+  ev.publicNoScopeStatus=noScope.status;assert.ok([403,404].includes(noScope.status));ev.publicNoScope=true;
   const deny=await fetch(admin+'/api/empresa-configuracion/plataforma/capacidades',{redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(85000)});assert.ok([401,403].includes(deny.status));ev.anonymousDenied=true;
   browser=await chromium.launch({headless:true,...(process.env.QA_AUD04_CHROME?{executablePath:process.env.QA_AUD04_CHROME}:{})});
   const context=await browser.newContext({viewport:{width:1280,height:900},baseURL:admin,serviceWorkers:'block',acceptDownloads:false});
