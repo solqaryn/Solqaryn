@@ -92,6 +92,13 @@ table {
   min-width: 0;
 }
 
+/* Keep the smallest institutional icon action at a usable 44px touch target. */
+.bank-account-table .bank-account-actions > button.mat-mdc-icon-button {
+  min-width: 44px;
+  min-height: 44px;
+  flex: 0 0 auto;
+}
+
 @media (max-width: 900px) {
   .bank-account-table.mat-mdc-table {
     display: block;
