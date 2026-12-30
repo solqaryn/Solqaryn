@@ -1,0 +1,83 @@
+name: QA - AUD05 anexos privados R2 reales A B
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud05-live.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-aud05-live-exclusive
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validar alcance exacto QA y evidencia dirigida
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 9e02cadc69d4074401fefbab079dc2cd815f621c
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-aud05/qa-aud05-live.cjs .github/workflows/qa-aud05-live.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git hash-object .github/qa/qa-aud05/qa-aud05-live.cjs)" = 9f2b5e660dbad6aac029de56e5be7b05bce9e342
+          node --check .github/qa/qa-aud05/qa-aud05-live.cjs
+          gh api repos/solqaryn/Solqaryn/actions/runs/52669206796 | jq -e '.head_sha=="fbad50b9225f3061d12f3352a6d7a3edf6bc8431" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162996085621 | jq -e '.run_id==52669206796 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18207515463/zip > "$RUNNER_TEMP/aud05-lock.zip"
+          printf '%s  %s\n' fee57d4d932552bc03f59decb735f521415aa6e919b4e9d6c995eac347df33ee "$RUNNER_TEMP/aud05-lock.zip" | sha256sum -c -
+          grep -Fq '01cd6158402561d27fa9280ecf734faddaeb7ed4b716de4f954b1d5548519375' docs/evidencias/QA_AUD_05_ESQUEMA_Y_CORTE_2026-12-29.md
+          python3 - <<'PY_SOURCE'
+          import hashlib,json,subprocess
+          from pathlib import Path
+          m=json.loads(Path('.github/qa/qa-aud05/qa-aud05-source-manifest.json').read_text())
+          assert len(m['files'])==25
+          for f in m['files']:
+              p=Path(f['path']); assert hashlib.sha256(p.read_bytes()).hexdigest()==f['sha256']
+              assert subprocess.check_output(['git','hash-object',str(p)],text=True).strip()==f['blob']
+          print('QA_AUD05_SOURCE_EXACT=25/25')
+          PY_SOURCE
+          git diff --exit-code HEAD^ HEAD -- backend/src frontend backend/ops
+          gh api repos/solqaryn/Solqaryn/actions/runs/52662038113 | jq -e '.head_sha=="33bb5fc9d273ff779dd1c49ff4e6bed63605a2b3" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162972485437 | jq -e '.run_id==52662038113 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18204561599/zip > "$RUNNER_TEMP/aud05-directed.zip"
+          printf '%s  %s\n' d4ee331ffa7f7f10559667f9f7efd9eb4d3d6e440b00ff387b52242476c5e934 "$RUNNER_TEMP/aud05-directed.zip" | sha256sum -c -
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium
+        working-directory: frontend
+        run: |
+          npm install -g npm@11.19.0
+          npm ci
+          bash ../.github/qa/install-chromium.sh
+      - name: Compras borrador, carga, descarga, aislamiento y retiro de anexos privados
+        working-directory: frontend
+        env:
+          QA_AUD05_EPHEMERAL: ${{ secrets.QA_AUD05_EPHEMERAL }}
+          AUD05_BACKEND_SHA: '9e02cadc69d4074401fefbab079dc2cd815f621c'
+          AUD05_FRONTEND_SHA: '9e02cadc69d4074401fefbab079dc2cd815f621c'
+          AUD05_EVIDENCE: ${{ runner.temp }}/aud05-live
+        run: |
+          set -euo pipefail
+          test -n "$QA_AUD05_EPHEMERAL"
+          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 15m node ../.github/qa/qa-aud05/qa-aud05-live.cjs
+          jq -e '.preflight and .postflight and .auth==3 and .drafts==2 and .uploads==2 and .uploadReplay==1 and .downloads==3 and .privateDelivery==2 and .negatives>=15 and .retired==2 and .retirementRepeat==2 and .stockUnchanged and .readerReadOnly and .readerOwnedDraft and .parentDeleteDenied==2 and .visual==6 and (.docs|length)==2 and (.purchases|length)==2 and all(.purchases[]; .commercial.subtotal==20.26 and (.commercial.total|type)=="number" and .commercial.total>=0 and .variant>0 and .warehouse>0 and .location>0 and .paymentMethod>0)' "$AUD05_EVIDENCE/result.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud05-live-sin-pii
+          path: ${{ runner.temp }}/aud05-live/
+          retention-days: 14
+          if-no-files-found: warn
