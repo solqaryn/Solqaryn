@@ -21,10 +21,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 5d27328a782cf6c74c673ca5e936236fccb9b97e
+          test "$(git rev-parse HEAD^)" = ed81045accb7e274d30ffc62940d2ce30f5b10df
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          diff -u <(printf '%s\n' .github/workflows/qa-aud06-lectura-lock.yml .github/workflows/qa-aud06-integrado-modelo.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          diff -u <(printf '%s\n' .github/qa/qa-aud06/source-manifest.json .github/qa/qa-aud06/warnings-fix.patch.b64 .github/workflows/qa-aud06-integrado-modelo.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
           git diff --exit-code HEAD^ HEAD -- backend frontend
           gh api repos/solqaryn/Solqaryn/actions/jobs/163041584957 | jq -e '.run_id==52683062582 and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/artifacts/18212811964 | jq -e '.digest=="sha256:146e87280017434548ee454dc3644ff23660df98d957c47c0671e293a10accf4"' >/dev/null
@@ -88,11 +88,17 @@ jobs:
           echo "d47fcecb88066dc5944630183fc28bde79b139e098d13c71196a5c7168d6d2a3  $RUNNER_TEMP/recibo-ui.patch" | sha256sum -c -
           git apply --check --whitespace=error "$RUNNER_TEMP/recibo-ui.patch"
           git apply --whitespace=error "$RUNNER_TEMP/recibo-ui.patch"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163066933787 | jq -e '.run_id==52690822514 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163066933753 | jq -e '.run_id==52690822547 and .conclusion=="success"' >/dev/null
+          base64 -d .github/qa/qa-aud06/warnings-fix.patch.b64 > "$RUNNER_TEMP/warnings-fix.patch"
+          echo "9bb0949a8f65e29ca279d0242c6a75a5e6bb60d4fdd59e47af831e0e795fcb27  $RUNNER_TEMP/warnings-fix.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/warnings-fix.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/warnings-fix.patch"
           git diff --check
           python3 - <<'PY2'
           import pathlib,json,subprocess,hashlib
           p=pathlib.Path('.github/qa/qa-aud06/source-manifest.json')
-          assert hashlib.sha256(p.read_bytes()).hexdigest()=='52d109b718902f82a62676891b5e96c8c650d221e26695d5839654394b3b98a5'
+          assert hashlib.sha256(p.read_bytes()).hexdigest()=='e40ef8654bff1afa23ace0755a97ae0a1206b3fb47879af6e3cc8cc2df596c1a'
           m=json.loads(p.read_text());assert m['sourceBase']=='09dad5bf43e0cb51c67075aa0962e72348062e7f' and m['candidateOnly'] and not m['publishAllowed']
           assert len(m['files'])==61
           changed=subprocess.check_output(['git','status','--porcelain=v1','--untracked-files=all'],text=True).splitlines()

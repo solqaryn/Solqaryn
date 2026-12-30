@@ -216,8 +216,8 @@
     {
       "path": "backend/src/Infrastructure/Repositories/MovimientoFinancieroRepository.DocumentoFx.cs",
       "previousBlob": null,
-      "blob": "ef2459b870b736dfb862c4e4bdaa9fd3c91a16e6",
-      "sha256": "48e3b49310a1f3a814716f9a6caad562ccbb2d15ae06cc11cf628b2a1d646039"
+      "blob": "c5b586401555db3ad8b2e56cdc52582ed7bab70d",
+      "sha256": "1a24ec8a2db9e558f9eb955114d7116abd928e4afacfa2b8b13f3c6f9d457660"
     },
     {
       "path": "backend/src/Infrastructure/Repositories/MovimientoFinancieroRepository.Liquidacion.cs",
@@ -252,8 +252,8 @@
     {
       "path": "backend/tests/Solqaryn.Tests/Application/QaAud06LiquidacionPhysicalTests.cs",
       "previousBlob": null,
-      "blob": "9537923344769acf437ebbfc7adc108849f1ef78",
-      "sha256": "3270632cb7bf46ce9659644da77b79760ab7eefb69fe05d1607546b7388f75ff"
+      "blob": "0b0b8ff75ef66889d9621715a41f578a5bde43f9",
+      "sha256": "fdca7729fbc599405a48b39dd4af6db4f36d009ecc00094ae461603a9b57e52f"
     },
     {
       "path": "backend/tests/Solqaryn.Tests/Application/QaAud06LiquidacionRegistroTests.cs",
