@@ -1,0 +1,64 @@
+name: QA - AUD10 regla telefónica oficial candidata Honduras
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud10-hn-phone-candidate.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-aud10-hn-candidate
+  cancel-in-progress: false
+jobs:
+  directed:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verificar scope sin cambiar código, base o despliegues
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY:$GITHUB_REF" = 'solqaryn/Solqaryn:refs/heads/qa'
+          test "$(git rev-parse HEAD^)" = 029b92e9689309376b8ae7dfee0abd3c33ea209c
+          diff -u <(printf '%s\n' .github/qa/qa-aud10/HN-regla-candidata.json .github/qa/qa-aud10/QaAud10HondurasPhoneCandidateTests.cs .github/workflows/qa-aud10-hn-phone-candidate.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code HEAD^ HEAD -- frontend backend
+          git diff --check HEAD^ HEAD
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.x'
+      - name: Verificación del normalizador C# auténtico
+        working-directory: backend
+        env:
+          QA_AUD10_HN_JSON: ${{ github.workspace }}/.github/qa/qa-aud10/HN-regla-candidata.json
+        run: |
+          set -euo pipefail
+          cp ../.github/qa/qa-aud10/QaAud10HondurasPhoneCandidateTests.cs tests/Solqaryn.Tests/
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --filter 'FullyQualifiedName~QaAud10HondurasPhoneCandidateTests' --logger "trx;LogFileName=qa-aud10-hn-phone.trx"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+      - name: Verificación de la misma estructura en normalizador público Angular
+        run: |
+          set -euo pipefail
+          node --experimental-strip-types --input-type=module <<'NODE'
+          import{readFileSync}from'node:fs';
+          import{normalizarPorRegla}from'./frontend/src/app/shared/telefonia/telefono-reglas.ts';
+          import assert from'node:assert/strict';
+          const j=JSON.parse(readFileSync('.github/qa/qa-aud10/HN-regla-candidata.json','utf8'));
+          const regla={id:1,paisId:1,pais:'Honduras',isoAlfa2:'HN',prefijoId:1,prefijo:j.callingCode,version:1,revision:1,rangos:j.ranges};
+          const yes=['22220000','28800000','31234567','71234567','81234567','91234567','80011234','90011234','+504 2222-0000'];
+          const no=['80001234','90001234','41234567','51234567','61234567','12345678','2222000','222200000','+50222220000','abc','+504+22220000'];
+          for(const x of yes)assert.equal(normalizarPorRegla(x,regla),x.startsWith('+')?x.replace(/[ -]/g,''):'+504'+x);
+          for(const x of no)assert.equal(normalizarPorRegla(x,regla),'');
+          console.log('QA_AUD10_HN_ANGULAR_CANDIDATE=PASS positives='+yes.length+' negatives='+no.length);
+          NODE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud10-hn-candidate
+          path: backend/tests/Solqaryn.Tests/TestResults/qa-aud10-hn-phone.trx
+          if-no-files-found: warn
+          retention-days: 14

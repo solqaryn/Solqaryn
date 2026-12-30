@@ -1,0 +1,358 @@
+{
+  "scope": "QA-only; structural ordinary fixed/mobile format, not subscriber assignment or service-short-code validation",
+  "source": {
+    "proveedor": "UIT - CONATEL Honduras",
+    "version": "2010-11-30",
+    "documento": "https://www.itu.int/dms_pub/itu-t/oth/02/02/T020200005F0001PDFS.pdf",
+    "licencia": "Publicación oficial de acceso público",
+    "sha256": "938546da0a1fcaf1968227800ac511748527d7bd7fa948dadd48d2b563612ca5"
+  },
+  "sourceSecondary": "https://www.conatel.gob.hn/doc/Regulacion/resoluciones/2010/NR006-10.pdf",
+  "country": "HN",
+  "callingCode": "504",
+  "ranges": [
+    {
+      "prefijoNacional": "2",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "3",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "7",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "81",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "82",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "83",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "84",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "85",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "86",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "87",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "88",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "89",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "91",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "92",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "93",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "94",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "95",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "96",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "97",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "98",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "99",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "801",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "802",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "803",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "804",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "805",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "806",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "807",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "808",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "809",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "901",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "902",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "903",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "904",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "905",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "906",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "907",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "908",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "909",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "8001",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "8002",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "8003",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "8004",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "8005",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "8006",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "8007",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "8008",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "8009",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "9001",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "9002",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "9003",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "9004",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "9005",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "9006",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "9007",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "9008",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    },
+    {
+      "prefijoNacional": "9009",
+      "longitudMin": 8,
+      "longitudMax": 8,
+      "troncal": null
+    }
+  ],
+  "limits": "No se acredita un número individual, ni se verifica asignación actual. No se incluyen códigos cortos ni accesos tarifados 800/900. Se acepta prefijo fijo estructural 2 según notificación UIT, no reservas de asignación."
+}
