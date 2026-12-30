@@ -31,19 +31,19 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 3
+          fetch-depth: 4
           persist-credentials: false
       - name: Scope Lock; sólo pruebas, sin modificación de aplicación
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = c86140b1579330815d34eca254afe7631ca9242d
-          test "$(git rev-parse HEAD^^)" = a08964d20bbdfbb9a007ca9408439981076c30be
+          test "$(git rev-parse HEAD^)" = e38bda2847b0efe1c0cbacae7b166214beec4655
+          test "$(git rev-parse HEAD^^^)" = a08964d20bbdfbb9a007ca9408439981076c30be
           node scripts/verify-project-scope.mjs
-          git diff --check HEAD^^ HEAD
-          diff -u <(printf '%s\n' .github/workflows/qa-aud08-causal.yml backend/tests/Solqaryn.Tests/QaAud08CompraContraasientoMySqlTests.cs | sort) <(git diff --name-only HEAD^^ HEAD | sort)
-          test "$(git hash-object backend/tests/Solqaryn.Tests/QaAud08CompraContraasientoMySqlTests.cs)" = d52812e3fbc9650bd96cfa5b82a10dc2c4d205f0
+          git diff --check HEAD^^^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-aud08-causal.yml backend/tests/Solqaryn.Tests/QaAud08CompraContraasientoMySqlTests.cs | sort) <(git diff --name-only HEAD^^^ HEAD | sort)
+          test "$(git hash-object backend/tests/Solqaryn.Tests/QaAud08CompraContraasientoMySqlTests.cs)" = fcfce11cf9accbba51ce24f592e983a712f1c137
           git rev-parse HEAD:backend/src/Application/Services/CompraService.cs HEAD:backend/src/Infrastructure/Services/AsientoContableWriter.cs
           test "$(git hash-object backend/src/Application/Services/CompraService.cs)" = 65ca742d99545c400e49cf2f1d5ce0234ef2fcd4
           test "$(git hash-object backend/src/Infrastructure/Services/AsientoContableWriter.cs)" = 0ac08d4cded6d24dc66db99efb9f7832003005c7

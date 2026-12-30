@@ -135,7 +135,7 @@ public sealed class QaAud08CompraContraasientoMySqlTests
                 var mov=await db.MovimientosFinancieros.Where(x=>x.CompraId==t.Compra).ToListAsync();
                 return(ex.StockFisico,await db.MovimientosInventario.CountAsync(x=>x.CompraId==t.Compra),await db.AsientosContables.CountAsync(),
                     mov.Count, mov.Count(x=>x.Estado==EstadoMovimientoFinanciero.Anulado),mov.Count(x=>x.Estado==EstadoMovimientoFinanciero.Pagado),
-                    await db.Set<CapaCostoInventario>().Where(x=>x.ProductoVarianteId==t.Variante).SumAsync(x=>(decimal?)x.ValorRestante)??0m);
+                    await db.Set<CapaCostoInventario>().Where(x=>x.ProductoVarianteId==t.Variante).SumAsync(x=>(decimal?)(x.CantidadRestante*x.CostoUnitario))??0m);
             }
             Assert.Equal((0,0,0,0,0,0,0m),await Estado(a));
             Assert.Equal((0,0,0,0,0,0,0m),await Estado(b));
