@@ -1,3 +1,7 @@
+## QA AUD-03 — auditoría residual de contraste y temas alternativos
+
+- V97 64/83, gate AUD02 52644000183 PASS. Se conserva QA-UI-02 (150 rutas/36 focos), catálogo de 19 paletas y VIS05/VIS07 previos; no se repiten recorridos históricos. Se mide el render de 19 paletas, ERP/web a escritorio/móvil (76 escenarios), pares de texto, iconos, foco ilustrativo y negativo de guardado, movimiento reducido y borrador sin escritura. Adicionalmente se miden cinco familias y una paleta oscura sintética en plataforma y empresa: cabecera, menú, pie, carga, error, foco, recuperación; contraste calculado de colores realmente computados, umbral 4,5 texto/3 texto grande e icono/foco. Sin paletas guardadas, sin mutaciones ni cambio de aplicación. La cobertura DOM/ARIA y teclado no constituye WCAG integral ni ensayo de lectores de pantalla físicos. Validación pendiente.
+
 ## QA AUD-02 — evidencia completa y gate de cierre
 
 - 480/480 combinaciones residuales, 612/612 históricas preservadas y 3/3 recorridos zoom nativo/teclado; candidato a7b6b213 validado en plataforma y empresa, build y regresiones aprobadas. Vercel administrativo QA dpl_FsBDUThQjTMNpnpeGu2nYoBGRii2 READY exacto; no cambio backend, portal público, MySQL, R2 ni producción. Acta y auditoría con ZIPs exactos; gate documental concilia pruebas y smoke anónimo, no autentica ni concede permisos. AUD11 fixture autorizado pero Hostinger 429, no activado. Tras PASS 64/83; no certificar antes.
