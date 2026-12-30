@@ -1,3 +1,7 @@
+## QA AUD-03 — evidencia completa y gate de cierre
+
+- 19/19 pruebas: 19 paletas/76 vistas, 12 recorridos de seis temas, negativo y reducción de movimiento, catálogo oscuro y pestañas con primario/botón distintos. Candidato CSS c480d51, build 649,73 kB, Vercel administrativo dedicado QA b2b74f9c READY por equivalencia de fuente, ventana compartida login visible. Render/portal público/MySQL/R2/producción sin cambios, sin paletas guardadas. Se concilian ZIPs exactos, evidencia histórica y smoke anónimo en gate; sólo tras PASS 65/83. AUD11 permanece sin autenticación real. No WCAG integral.
+
 ## QA AUD-03 — preservar 16/18 casos y cerrar negativo/geografía
 
 - Run 52646695455 compilación 649,73 kB, 16/18 aprobados: las 76 muestras de 19 paletas y 12 recorridos reales simulados de temas claros/oscuros. Dos arneses: filtro relativo del grupo Texto buscaba editor dentro del propio grupo; Tab desde foco posalerta no llegó a Buscar en extensión del catálogo oscuro, pero carga/error no acreditaron fallo de contraste. Se localiza grupo por su input concreto y se navega por teclado desde el campo Buscar adyacente (AUD02 ya verificó trayecto completo), con alerta ausente y foco efectivo. Se preserva ZIP, no se repiten 16 verdes ni build anterior por equivalencia, no cambia producto. Caso adicional de pestañas ejecuta workflow independiente.

@@ -1,0 +1,84 @@
+{
+  "matrix": {
+    "from": 64,
+    "to": 65,
+    "total": 83,
+    "deferred": 9,
+    "active": 9
+  },
+  "baseline": {
+    "run": 52645278129,
+    "job": 162916850131,
+    "artifact": 18197133473,
+    "sha": "63f2406d4ae2fd8dbc9606eb135f60de1eecea6cd00ade78b2e16cabe345475d"
+  },
+  "recovery": {
+    "run": 52646695455,
+    "job": 162921626258,
+    "artifact": 18197927274,
+    "sha": "affcccba366ed47dac89b9c535a7de2b3039cc6921629d11363c5b22837ff1b6",
+    "cases": 16,
+    "preview": 76,
+    "runtime": 12
+  },
+  "tabs": {
+    "run": 52647095966,
+    "job": 162922960878,
+    "artifact": 18197571875,
+    "sha": "f4031be016ac3d70fb845410934fd83fd378253971839db3eb8c44ae524a906f",
+    "cases": 1,
+    "states": 4
+  },
+  "scope": {
+    "frontendFunctionalSha": "c480d51ed2cf4ae36bca76512924c14fb759248c",
+    "backendSha": "63003d3426dc0f894c005c1eca7f01899cd6102d",
+    "productPaths": [
+      "frontend/src/styles.scss",
+      "frontend/src/app/features/activos-fijos/activos-fijos.component.scss"
+    ],
+    "prod": 0,
+    "db": 0,
+    "secret": 0,
+    "themeWrites": 0,
+    "authReal": false,
+    "frontendSha": "b2b74f9c737d226892aee12a342620d77004742c",
+    "vercelQADeployment": "dpl_7gQxwsh8qG4r6eonxaa5goFyvfa6",
+    "totalCases": 19,
+    "noAuthAttempt": true,
+    "limits": "Medición computada para superficies sólidas, roles/ARIA y teclado; no ensayo de lector de pantalla físico, WCAG integral, ni autenticación real.",
+    "vercelReady": true,
+    "vercelAliases": [
+      "solqarynqa-nu.vercel.app",
+      "solqarynqa-solqaryn-platform.vercel.app",
+      "solqarynqa-git-qa-solqaryn-platform.vercel.app"
+    ],
+    "sharedLoginVisible": true,
+    "sharedAuthAttempt": false
+  },
+  "previous": {
+    "run": 52644000183,
+    "job": 162912543359,
+    "head": "9e2ab84f5ce79d22e7cb141e702600d80be7fd6c"
+  },
+  "priorDocs": [
+    {
+      "path": "docs/evidencias/QA_UI_02_VERIFICACION_TRANSVERSAL_2026-12-17.md",
+      "sha": "dc8cac2f794a3a7dac8094645ea679a98d1559c2"
+    },
+    {
+      "path": "docs/evidencias/QA_VIS_07_ACTA_CIERRE_2026-12-28.md",
+      "sha": "c92ea1c09d25151dd34ae1bbfdb03f1306029c75"
+    },
+    {
+      "path": "docs/evidencias/QA_VIS_05_ACTA_CIERRE_2026-12-28.md",
+      "sha": "0dc5e3da1097ae0b7ea4e550e038f703a0d4c7d8"
+    }
+  ],
+  "final": {
+    "run": 52647302793,
+    "job": 162923668926,
+    "artifact": 18197497694,
+    "sha": "4b23672150395a8fb79d5c3147d8271afddcc7230f9c48620990ac341ff99a0a",
+    "cases": 2
+  }
+}
