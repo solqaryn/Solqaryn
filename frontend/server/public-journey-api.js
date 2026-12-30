@@ -89,11 +89,16 @@ async function dispatchJourneyApi(req,{customHosts=[],fetchImpl=fetch,binding=QA
     if(Buffer.byteLength(result)>2*1024*1024)return bad(503);
     const payload=JSON.parse(result);
     if(payload&&typeof payload==='object'&&!Array.isArray(payload)){
-      const clean=text=>typeof text==='string'?text.replace(/\btiendas?\b/gi,word=>{
+      const mensajesPublicos=new Map([
+        ['No se pudo verificar la empresa de la tienda.','No se pudo verificar la empresa solicitada.'],
+        ['No se pudo verificar la empresa de la empresa.','No se pudo verificar la empresa solicitada.'],
+        ['Categoria no encontrada.','Categoría no encontrada.']
+      ]);
+      const clean=text=>typeof text==='string'?(mensajesPublicos.get(text)??text.replace(/\btiendas?\b/gi,word=>{
         const plural=word.toLowerCase().endsWith('s');
         if(word===word.toUpperCase())return plural?'EMPRESAS':'EMPRESA';
         return /^[A-Z]/.test(word)?(plural?'Empresas':'Empresa'):(plural?'empresas':'empresa');
-      }):text;
+      })):text;
       for(const field of ['message','mensaje','title','detail'])if(typeof payload[field]==='string')payload[field]=clean(payload[field]);
       if(response.status>=400&&payload.errors&&typeof payload.errors==='object')
         for(const errors of Object.values(payload.errors))if(Array.isArray(errors))

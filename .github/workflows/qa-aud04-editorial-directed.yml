@@ -1,0 +1,118 @@
+name: QA - AUD04 textos públicos y residuales
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud04-editorial-directed.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  public:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Scope Lock y evidencia previa exacta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 3dc6685645c253483196f457e07c6a0ec5384bdf
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-aud04-editorial-directed.yml CHANGELOG_AI.md frontend/e2e/qa-aud04-residual.qa.ts frontend/playwright.qa-aud04.config.ts frontend/public-qa/test/aud04-editorial-browser.cjs frontend/public-qa/test/public-journey-api.test.js frontend/server/public-journey-api.js frontend/src/app/features/storefront/storefront-checkout.component.ts frontend/src/app/features/storefront/storefront-cuenta.component.ts frontend/src/app/shared/textos/mensajes-visibles-qa.spec.ts frontend/src/app/shared/textos/mensajes-visibles-qa.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code HEAD^ HEAD -- backend frontend/package.json frontend/package-lock.json frontend/angular.json AGENTS.md .agents
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162929597550 | jq -e '.run_id==52649077722 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18197842991/zip > "$RUNNER_TEMP/aud04-baseline.zip"
+          echo "75bf8dc7f18f50253cc660c9ea0c84b5195c9e2694d59ee53c9af539e3da78f5  $RUNNER_TEMP/aud04-baseline.zip" | sha256sum -c -
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Dependencias y Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          if command -v google-chrome >/dev/null; then echo "CHROMIUM_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"; else npx playwright install chromium; echo "CHROMIUM_PATH=$(node -e "console.log(require('playwright').chromium.executablePath())")" >> "$GITHUB_ENV"; fi
+      - name: Contratos de fachada, diccionario, cuenta y moneda
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          node --test public-qa/test/public-journey-api.test.js public-qa/test/public-journey.test.js
+          npm run test:unit -- --include=src/app/shared/textos/mensajes-visibles-qa.spec.ts --include=src/app/features/storefront/storefront-cuenta.component.spec.ts --include=src/app/features/storefront/storefront-checkout-demo-copy.component.spec.ts --include=src/app/features/storefront/moneda-publica.spec.ts --include=src/app/shared/localizacion/formato-regional.spec.ts
+          echo AUD04_UNIT=PASS
+      - name: Compilar y probar portal público QA aislado
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/ng build --configuration publicQa --output-hashing all --stats-json
+          node public-qa/package-build.mjs
+          node public-qa/test/aud04-editorial-browser.cjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud04-public
+          path: ${{ runner.temp }}/aud04-public/
+          if-no-files-found: warn
+          retention-days: 14
+  erp:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Scope Lock y evidencia previa exacta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 3dc6685645c253483196f457e07c6a0ec5384bdf
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-aud04-editorial-directed.yml CHANGELOG_AI.md frontend/e2e/qa-aud04-residual.qa.ts frontend/playwright.qa-aud04.config.ts frontend/public-qa/test/aud04-editorial-browser.cjs frontend/public-qa/test/public-journey-api.test.js frontend/server/public-journey-api.js frontend/src/app/features/storefront/storefront-checkout.component.ts frontend/src/app/features/storefront/storefront-cuenta.component.ts frontend/src/app/shared/textos/mensajes-visibles-qa.spec.ts frontend/src/app/shared/textos/mensajes-visibles-qa.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code HEAD^ HEAD -- backend frontend/package.json frontend/package-lock.json frontend/angular.json AGENTS.md .agents
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162929597550 | jq -e '.run_id==52649077722 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18197842991/zip > "$RUNNER_TEMP/aud04-baseline.zip"
+          echo "75bf8dc7f18f50253cc660c9ea0c84b5195c9e2694d59ee53c9af539e3da78f5  $RUNNER_TEMP/aud04-baseline.zip" | sha256sum -c -
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Dependencias y Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          if command -v google-chrome >/dev/null; then echo "CHROMIUM_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"; else npx playwright install chromium; echo "CHROMIUM_PATH=$(node -e "console.log(require('playwright').chromium.executablePath())")" >> "$GITHUB_ENV"; fi
+      - name: Compilar ERP y auditar estados residuales
+        working-directory: frontend
+        env:
+          PLAYWRIGHT_TEST_BASE_URL: http://127.0.0.1:4200
+        run: |
+          set -euo pipefail
+          npm run build:prod
+          export QA_AUD04_CHROME="$CHROMIUM_PATH"
+          npm start -- --host 127.0.0.1 --port 4200 > "$RUNNER_TEMP/aud04-server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 120); do if curl -fsS --max-time 2 "$PLAYWRIGHT_TEST_BASE_URL/login" >/dev/null; then break; fi; if ! kill -0 "$pid" 2>/dev/null; then cat "$RUNNER_TEMP/aud04-server.log"; exit 1; fi; sleep 1; done
+          curl -fsS --max-time 5 "$PLAYWRIGHT_TEST_BASE_URL/login" >/dev/null
+          npx playwright test --config playwright.qa-aud04.config.ts --retries=0 --fail-on-flaky-tests
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud04-erp
+          path: |
+            frontend/test-results/aud04
+            frontend/test-results/aud04-junit.xml
+            ${{ runner.temp }}/aud04-server.log
+          if-no-files-found: warn
+          retention-days: 14

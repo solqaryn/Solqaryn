@@ -9,6 +9,9 @@ const mensajes = {
     ["No se pudo inicializar la configuración tenant.", "No se pudo preparar la configuración de la empresa."],
   ]),
   tienda: new Map<string, string>([
+    ["No se pudo verificar la empresa de la tienda.", "No se pudo verificar la empresa solicitada."],
+    ["No se pudo verificar la empresa de la empresa.", "No se pudo verificar la empresa solicitada."],
+    ["Categoria no encontrada.", "Categoría no encontrada."],
     ["El checkout requiere cliente y tarifa vigentes.", "Para completar la compra, verifica los datos del cliente y selecciona una tarifa de envío vigente."],
     ["Las bases fiscales del checkout no coinciden.", "Los importes de la compra no coinciden con el cálculo de impuestos. Actualiza el carrito antes de continuar."],
   ]),
@@ -38,4 +41,19 @@ const mensajes = {
 
 export function mensajeVisible(area: keyof typeof mensajes, mensaje: string): string {
   return mensajes[area].get(mensaje) ?? mensaje;
+}
+
+/** Presentación del error público: conserva mensajes de negocio, no detalles de transporte. */
+export function mensajePublico(error: unknown, fallback: string): string {
+  if (!error || typeof error !== 'object') return fallback;
+  const posible = error as { status?: unknown; error?: { message?: unknown }; message?: unknown };
+  // La respuesta 5xx y la ausencia de una respuesta HTTP no acreditan un mensaje de negocio.
+  if (typeof posible.status === 'number' && (posible.status === 0 || posible.status >= 500)) return fallback;
+  const body = posible.error?.message;
+  const raw = typeof body === 'string' && body.trim()
+    ? body.trim()
+    : typeof posible.status !== 'number' && typeof posible.message === 'string' ? posible.message.trim() : '';
+  if (!raw) return fallback;
+  const visible = mensajeVisible('tienda', raw);
+  return /\b(?:tiendas?|checkout|tenant|stack trace|HttpErrorResponse)\b|https?:\/\/|\/api\/|\/servicio-publico\//iu.test(visible) ? fallback : visible;
 }

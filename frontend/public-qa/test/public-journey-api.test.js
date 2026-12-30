@@ -93,3 +93,16 @@ test('AUTH07 recuperación anónima cuatro POST exactos, no sesión ni empresa f
  assert.equal(matchOperation('POST','cuenta/recuperacion/restablecer/1'),null);
  assert.equal(matchOperation('POST','cuenta/recuperacion/admin'),null);
 });
+
+test('AUD04 mensajes públicos exactos: empresa y categoría, identidad y estado intactos', async()=>{
+  const req=make(root,'/empresaa/cuenta','cuenta');
+  const failures=[
+    [403,'No se pudo verificar la empresa de la tienda.','No se pudo verificar la empresa solicitada.'],
+    [404,'Categoria no encontrada.','Categoría no encontrada.']
+  ];
+  for(const [status,message,want] of failures){
+    const body={success:false,message,errors:{campo:[message]},data:{nombre:'Compañía Ñandú, Tienda registrada',descripcion:'Edición especial'}};
+    const r=await dispatchJourneyApi(req,{customHosts,fetchImpl:async()=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}})});
+    assert.equal(r.status,status);assert.equal(r.body.message,want);assert.deepEqual(r.body.errors.campo,[want]);assert.deepEqual(r.body.data,body.data);
+  }
+});

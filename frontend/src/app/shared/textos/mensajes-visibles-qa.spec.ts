@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mensajeVisible } from './mensajes-visibles-qa';
+import { mensajeVisible, mensajePublico } from './mensajes-visibles-qa';
 
 describe('Redacción de mensajes visibles de QA', () => {
   it('configuracion: aviso 1', () => {
@@ -65,5 +65,35 @@ describe('Redacción de mensajes visibles de QA', () => {
   it('mantiene los mensajes desconocidos y no cruza áreas', () => {
     expect(mensajeVisible('configuracion', 'No fue posible obtener los datos.')).toBe('No fue posible obtener los datos.');
     expect(mensajeVisible('tienda', 'La imagen seleccionada no pertenece al contexto tenant verificado.')).toBe('La imagen seleccionada no pertenece al contexto tenant verificado.');
+  });
+});
+
+describe('AUD04 presentación pública y respuestas incompletas', () => {
+  const fallback = 'No pudimos completar la acción.';
+  it.each([
+    ['No se pudo verificar la empresa de la tienda.', 'No se pudo verificar la empresa solicitada.'],
+    ['No se pudo verificar la empresa de la empresa.', 'No se pudo verificar la empresa solicitada.'],
+    ['Categoria no encontrada.', 'Categoría no encontrada.'],
+    ['El checkout requiere cliente y tarifa vigentes.', 'Para completar la compra, verifica los datos del cliente y selecciona una tarifa de envío vigente.'],
+    ['El importe de la cotización cambió. Revisa tu selección.', 'El importe de la cotización cambió. Revisa tu selección.'],
+  ])('traduce de forma exacta %s', (original, esperado) => {
+    expect(mensajePublico({status:403,error:{message:original}},fallback)).toBe(esperado);
+  });
+  it.each([
+    {status:503,message:'Http failure response for https://example.invalid/servicio-publico/cuenta: 503'},
+    {status:500,error:{message:'Error interno con información técnica'}},
+    {status:0,message:'Unknown Error'},
+    {status:403,error:{message:12},message:'Http failure response for https://example.invalid'},
+    {status:400,error:{message:'Operación checkout no reconocida'}},
+    {status:403,error:{message:'La tienda solicitada no tiene un contexto tenant'}},
+    {status:400,error:{message:'Trace https://example.invalid/api/usuarios'}},
+    null,
+  ])('evita detalles técnicos y textos de ruta', error => {
+    expect(mensajePublico(error,fallback)).toBe(fallback);
+  });
+  it('conserva mensajes locales de negocio y no normaliza datos', () => {
+    expect(mensajePublico(new Error('Fallo de catálogo'), fallback)).toBe('Fallo de catálogo');
+    expect(mensajePublico(new Error('Tu carrito conserva todos los productos. Puedes incluir hasta 50 líneas por pedido; revisa el carrito antes de continuar.'), fallback)).toContain('50 líneas');
+    expect(mensajeVisible('configuracion','Categoria no encontrada.')).toBe('Categoria no encontrada.');
   });
 });

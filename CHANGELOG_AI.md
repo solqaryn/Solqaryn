@@ -1,4 +1,8 @@
 
+## 2026-12-29 — QA AUD-04: textos públicos y estados residuales
+
+- Se corrige el aviso duplicado de empresa producido en la fachada pública y el acento de categoría, sin tocar estados HTTP ni datos del producto. Cuenta y compra presentan mensajes de negocio y sustituyen errores técnicos por una acción comprensible; el límite de 50 líneas mantiene su validación. Pruebas dirigidas de 2 empresas, 3 modalidades, 2 tamaños, estados de ERP y formatos regionales, sin credenciales o datos reales. Sin cambios de backend, permisos, esquema ni otros entornos.
+
 ## 2026-12-29 — QA AUD-04: inventario editorial residual
 
 - Se amplía el inventario histórico de QA-UI-04 a las superficies frontend/API y mensajes de negocio, con lectura UTF-8 estricta y clasificación de señales frente al SHA documental de diciembre. Sin cambios de aplicación, datos, autenticación ni otros entornos. El inventario no certifica por sí solo toda la presentación.

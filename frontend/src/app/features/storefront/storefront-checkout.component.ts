@@ -5,7 +5,7 @@ import { monedaPublica } from './moneda-publica';
 import { ViewChild } from '@angular/core';
 import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-regla-selector.component';
 import { resolverEdicionTelefono } from '../../shared/telefonia/telefono-reglas';
-import { mensajeVisible } from '../../shared/textos/mensajes-visibles-qa';
+import { mensajePublico } from '../../shared/textos/mensajes-visibles-qa';
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -356,7 +356,7 @@ export class StorefrontCheckoutComponent implements OnInit {
       if (this.carrito.vacio()) return of(null);
       // El backend mantiene un límite de 50 líneas por checkout, no por contexto de catálogo.
       if (this.utilizarDatosBaseDatos() && this.carrito.items().length > 50) {
-        return throwError(() => new Error('Tu carrito conserva todos los productos. El checkout admite hasta 50 líneas por pedido; revisa el carrito antes de continuar.'));
+        return throwError(() => new Error('Tu carrito conserva todos los productos. Puedes incluir hasta 50 líneas por pedido; revisa el carrito antes de continuar.'));
       }
       return this.utilizarDatosBaseDatos()
         ? this.servicio.validarCheckout(this.referenciasCheckout(), this.datosEnvio())
@@ -497,10 +497,6 @@ export class StorefrontCheckoutComponent implements OnInit {
   }
 
   private mensajeError(error: unknown, fallback: string): string {
-    if (error && typeof error === 'object') {
-      const posible = error as { error?: { message?: string }; message?: string };
-      return mensajeVisible('tienda', posible.error?.message?.trim() || posible.message?.trim() || fallback);
-    }
-    return fallback;
+    return mensajePublico(error, fallback);
   }
 }

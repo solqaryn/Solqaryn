@@ -1,3 +1,4 @@
+import { mensajePublico } from '../../shared/textos/mensajes-visibles-qa';
 import { StorefrontCatalogFooterComponent } from './storefront-catalog-footer.component';
 import { RecuperarPasswordComponent } from '../../shared/recuperacion/recuperar-password.component';
 import { tomarFragmentoRecuperacion } from '../../shared/recuperacion/recuperacion-fragmento';
@@ -391,7 +392,6 @@ export class StorefrontCuentaComponent implements OnInit {
   private fallar(error: unknown): void {
     this.procesando.set(false);
     this.cargando.set(false);
-    const posible = error as { error?: { message?: string }; message?: string };
-    this.error.set(posible?.error?.message?.trim() || posible?.message?.trim() || 'No pudimos completar la acción.');
+    this.error.set(mensajePublico(error, 'No pudimos completar la acción.'));
   }
 }
