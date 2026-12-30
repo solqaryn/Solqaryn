@@ -33,15 +33,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = a51c6845b91afdc20abff017863574c52180ae40
+          test "$(git rev-parse HEAD^)" = 58022840e5194254dc5e9aa1c31fd83c015141f8
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          diff -u <(printf '%s\n' .github/qa/qa-aud05/qa-aud05-reserva-candidate.patch .github/workflows/qa-aud05-reserva-candidate.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          diff -u <(printf '%s\n' .github/qa/qa-aud05/qa-aud05-reserva-candidate.patch .github/qa/qa-aud05/qa-aud05-reserva-candidate.patch.b64 .github/workflows/qa-aud05-reserva-candidate.yml | sort) <(git diff --no-renames --name-only HEAD^ HEAD | sort)
           git diff --exit-code HEAD^ HEAD -- backend/src backend/ops frontend
           gh api repos/solqaryn/Solqaryn/actions/jobs/162980299753 | jq -e '.run_id==52664391282 and .conclusion=="success"' >/dev/null
-          printf '%s  %s\n' 6c895c2e6510279147b8f6474585f6ad372ecf1ac23cd0564f83a5b9693d4aa6 .github/qa/qa-aud05/qa-aud05-reserva-candidate.patch | sha256sum -c -
-          git apply --check --whitespace=error -p2 .github/qa/qa-aud05/qa-aud05-reserva-candidate.patch
-          git apply --whitespace=error -p2 .github/qa/qa-aud05/qa-aud05-reserva-candidate.patch
+          # Encode the patch because unified diff blank context lines are spaces by syntax,
+          # not source trailing whitespace. Verify the decoded bytes and strict apply separately.
+          test ! -f .github/qa/qa-aud05/qa-aud05-reserva-candidate.patch
+          base64 --decode .github/qa/qa-aud05/qa-aud05-reserva-candidate.patch.b64 > "$RUNNER_TEMP/aud05-reserva-candidate.patch"
+          printf '%s  %s\n' 6c895c2e6510279147b8f6474585f6ad372ecf1ac23cd0564f83a5b9693d4aa6 "$RUNNER_TEMP/aud05-reserva-candidate.patch" | sha256sum -c -
+          git apply --check --whitespace=error -p2 "$RUNNER_TEMP/aud05-reserva-candidate.patch"
+          git apply --whitespace=error -p2 "$RUNNER_TEMP/aud05-reserva-candidate.patch"
+          git diff --check
           git diff --check
           echo 'CANDIDATO OVERLAY LOCAL; NO DESPLIEGUE; MYSQL DESCARTABLE'
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -83,12 +88,17 @@ jobs:
       - name: Verificar y materializar el mismo candidato temporal
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = a51c6845b91afdc20abff017863574c52180ae40
+          test "$(git rev-parse HEAD^)" = 58022840e5194254dc5e9aa1c31fd83c015141f8
           node scripts/verify-project-scope.mjs
           git diff --exit-code HEAD^ HEAD -- backend/src backend/ops frontend
-          printf '%s  %s\n' 6c895c2e6510279147b8f6474585f6ad372ecf1ac23cd0564f83a5b9693d4aa6 .github/qa/qa-aud05/qa-aud05-reserva-candidate.patch | sha256sum -c -
-          git apply --check --whitespace=error -p2 .github/qa/qa-aud05/qa-aud05-reserva-candidate.patch
-          git apply --whitespace=error -p2 .github/qa/qa-aud05/qa-aud05-reserva-candidate.patch
+          # Encode the patch because unified diff blank context lines are spaces by syntax,
+          # not source trailing whitespace. Verify the decoded bytes and strict apply separately.
+          test ! -f .github/qa/qa-aud05/qa-aud05-reserva-candidate.patch
+          base64 --decode .github/qa/qa-aud05/qa-aud05-reserva-candidate.patch.b64 > "$RUNNER_TEMP/aud05-reserva-candidate.patch"
+          printf '%s  %s\n' 6c895c2e6510279147b8f6474585f6ad372ecf1ac23cd0564f83a5b9693d4aa6 "$RUNNER_TEMP/aud05-reserva-candidate.patch" | sha256sum -c -
+          git apply --check --whitespace=error -p2 "$RUNNER_TEMP/aud05-reserva-candidate.patch"
+          git apply --whitespace=error -p2 "$RUNNER_TEMP/aud05-reserva-candidate.patch"
+          git diff --check
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.21.0'
