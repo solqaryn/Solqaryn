@@ -1,3 +1,7 @@
+## QA AUD-03 — contrastar pestañas con primario y botón independientes
+
+- Se agrega un caso dirigido de Activos fijos/Categorías en contexto empresarial sintético con primario oscuro y botón claro de luminancia distinta. Se valida el fondo efectivo del botón seleccionado, contraste de etiqueta, transición y foco de teclado al cambiar ambas pestañas, 390/1280, consulta patrimonial vacía sin mutaciones. Corrida independiente del candidato c480d51 que ya valida el resto del contraste; no repite 76 vistas ni rutas históricas, sin modificación de producto.
+
 ## QA AUD-03 — corregir contraste residual oscuro y estabilizar medición
 
 - Run 52645278129: cinco casos plataforma aprobados; cuatro grupos de paletas detenidos al medir el DOM anterior (11 filas de web en lugar de ERP), negativo detenido por grupo Texto plegado. En runtime oscuro, texto del cuerpo de diálogo 1,10:1, pestaña Categorías 1,16:1, error Activos 2,58:1. Se corrigen los tokens contemporáneos de Material para cuerpo de diálogo y estilos acotados de Activos (texto/estado/ícono y botón activo), sin cambiar paletas, datos, autorización ni geometría. El medidor espera estado real y transiciones finitas, no omite contrastes insuficientes; abre sección Texto. Se conserva y verifica artefacto de baseline, se revalida el alcance causal completo porque el token compartido del diálogo afecta también los cinco casos originalmente verdes. Se añade catálogo oscuro como regresión causal, se compila sin desplegar y no se repite matriz histórica. AUD03 pendiente.

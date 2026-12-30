@@ -274,3 +274,38 @@ test('AUD03 runtime Oscura sintética catálogo geográfico',async({page},info)=
   finish();
  }finally{wait.release();guardar(info,metrics)}
 });
+
+test('AUD03 runtime primario y botón diferentes en pestañas patrimoniales',async({page},info)=>{
+ test.setTimeout(120000);
+ const tema={...colores,colorPrimario:'#0f172a',colorSecundario:'#1e3a8a',botonesPrincipales:'#facc15'};
+ let activos=0,tipos=0;
+ const finish=await entorno(page,false,async path=>{
+  if(path==='/tema-visual'||path===`/tenant-context/${empresa}/tema`)return success(tema);
+  if(path===`/empresas/${empresa}/activos-fijos`){activos++;return success(p100([]));}
+  if(path===`/empresas/${empresa}/activos-fijos/tipos`){tipos++;return success(p100([]));}
+  return null;
+ });
+ const results:unknown[]=[];
+ try{
+  await page.goto('/activos-fijos');
+  await expect.poll(()=>page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--color-button').trim())).toBe(tema.botonesPrincipales);
+  const nav=page.getByRole('navigation',{name:'Registro patrimonial',exact:true});
+  const a=nav.getByRole('button',{name:'Activos registrados',exact:true}),b=nav.getByRole('button',{name:'Categorías',exact:true});
+  const panel=page.locator('main.patrimonio');
+  for(const width of [390,1280]){
+   await page.setViewportSize({width,height:900});
+   for(const [btn,other,text] of [[a,b,'No hay activos registrados para esta consulta.'],[b,a,'No hay categorías patrimoniales registradas.']] as const){
+    if(await btn.getAttribute('aria-pressed')!=='true'){await tabReal(page,btn);await page.keyboard.press('Enter');}
+    await expect(panel.getByText(text,{exact:true})).toBeVisible();
+    await expect(btn).toHaveAttribute('aria-pressed','true');await expect(other).toHaveAttribute('aria-pressed','false');
+    const rows=await contraste(nav);const selected=await btn.evaluate(x=>({background:getComputedStyle(x).backgroundColor,color:getComputedStyle(x).color}));
+    expect(selected.background,'fondo del botón no del primario').toBe('rgb(250, 204, 21)');
+    expect(rows.filter(x=>x.ratio+1e-6<x.min)).toEqual([]);
+    results.push({width,selected:text,style:selected,rows});
+    if(await btn.evaluate(x=>document.activeElement===x))expect(rows.some(r=>r.type==='foco')).toBe(true);
+    await nav.screenshot({path:info.outputPath('tabs-'+width+'-'+(btn===a?'activos':'categorias')+'.png')});
+   }
+  }
+  expect(activos).toBeGreaterThan(1);expect(tipos).toBeGreaterThan(1);finish();
+ }finally{guardar(info,results)}
+});
