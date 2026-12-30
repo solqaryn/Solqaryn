@@ -216,14 +216,14 @@
     {
       "path": "backend/src/Infrastructure/Repositories/MovimientoFinancieroRepository.DocumentoFx.cs",
       "previousBlob": null,
-      "blob": "c5b586401555db3ad8b2e56cdc52582ed7bab70d",
-      "sha256": "1a24ec8a2db9e558f9eb955114d7116abd928e4afacfa2b8b13f3c6f9d457660"
+      "blob": "3e907d9f593f7b743b7aeae962de4511f8522a4b",
+      "sha256": "78683b99fc298ffcf5ff89ad82ae5c5098b455fe36f4af78ef922432491eff23"
     },
     {
       "path": "backend/src/Infrastructure/Repositories/MovimientoFinancieroRepository.Liquidacion.cs",
       "previousBlob": null,
-      "blob": "374e5cb2ef12f95108111eed910600569107efac",
-      "sha256": "b8065634d7ce70b7a0201e3f7e347e4259f1eec29609fdf610cb0cb46bdfe0ca"
+      "blob": "c3736ca7446f7cc483dad210eaa80a62ef45449e",
+      "sha256": "c0439bcbe655f83b79ec0104d89bf9ae22d9d30e325c664cf635ed211d4163f0"
     },
     {
       "path": "backend/src/Infrastructure/Repositories/MovimientoFinancieroRepository.cs",
@@ -246,8 +246,8 @@
     {
       "path": "backend/tests/Solqaryn.Tests/Application/QaAud06DocumentoFxMySqlTests.cs",
       "previousBlob": null,
-      "blob": "fff3595328effc1bb67b466fe062a68e0aff0b00",
-      "sha256": "a31b3f1220ec4111e34d89082ab761fed24a9dabcd43c3316e8d61ce7774f48c"
+      "blob": "c1da67f964f45ddeb41473c885fdf7f790612217",
+      "sha256": "21053b82a22a90bed0e02ea6d258a4c7bcea3f793de17232008b8c15b43d7965"
     },
     {
       "path": "backend/tests/Solqaryn.Tests/Application/QaAud06LiquidacionPhysicalTests.cs",
@@ -264,8 +264,8 @@
     {
       "path": "backend/tests/Solqaryn.Tests/Application/QaAud06TransferenciaFxMySqlTests.cs",
       "previousBlob": null,
-      "blob": "b533fe49543b8f9f6fe38181cf478dae9f79df21",
-      "sha256": "3427e06ac18ad1550707897878b8d15bd4d5a1bf8b49dd6276f43529e156eb8b"
+      "blob": "30303215c78e70cee059ee7b5c775c8d4adb372f",
+      "sha256": "4ae75b1934e5dadfbc57a94f1fda107a3e88d4de98dbb6809969732820630a00"
     },
     {
       "path": "backend/tests/Solqaryn.Tests/Application/TenantBackupContractTests.cs",

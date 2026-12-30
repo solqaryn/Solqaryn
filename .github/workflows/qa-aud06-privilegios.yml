@@ -1,0 +1,180 @@
+name: QA - AUD06 privilegios MySQL mínimos y regresión causal FX
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud06-privilegios.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  modelo:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Scope Lock y alcance aislado exacto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = e27daed87a31b1514b2daf19b940cbde09e49846
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-aud06/source-manifest.json .github/qa/qa-aud06/privilege-fix.patch.b64 .github/workflows/qa-aud06-privilegios.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code HEAD^ HEAD -- backend frontend
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163041584957 | jq -e '.run_id==52683062582 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18212811964 | jq -e '.digest=="sha256:146e87280017434548ee454dc3644ff23660df98d957c47c0671e293a10accf4"' >/dev/null
+          base64 -d .github/qa/qa-aud06/cuenta-moneda.patch.b64 > "$RUNNER_TEMP/cuenta.patch"
+          echo "a3851735ac7f4dcb87928fa0bf1d480d138cdae6c9c28d4562a68079a34b8e8a  $RUNNER_TEMP/cuenta.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/cuenta.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/cuenta.patch"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163045867972 | jq -e '.run_id==52684372947 and .conclusion=="failure"' >/dev/null
+          base64 -d .github/qa/qa-aud06/cuenta-refinement.patch.b64 > "$RUNNER_TEMP/cuenta-refinement.patch"
+          echo "382ed4b059bf16efdf6c597e3b3ff3054463379f7f668c71a2d1666dd01f3f80  $RUNNER_TEMP/cuenta-refinement.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/cuenta-refinement.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/cuenta-refinement.patch"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163047570608 | jq -e '.run_id==52684900154 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163050049006 | jq -e '.run_id==52685665550 and .conclusion=="success"' >/dev/null
+          base64 -d .github/qa/qa-aud06/liquidacion-registro.patch.b64 > "$RUNNER_TEMP/registro.patch"
+          echo "dec0048ab901a459dc0a0b027c0009ab81333da18a3a2a75a7a3fbee07eef137  $RUNNER_TEMP/registro.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/registro.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/registro.patch"
+          base64 -d .github/qa/qa-aud06/liquidacion-schema.patch.gz.b64 | gzip -d > "$RUNNER_TEMP/schema.patch"
+          echo "184c5794709748ec22cabe6fee3ce04bec55cc009adfed4aacc834de22160f87  $RUNNER_TEMP/schema.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/schema.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/schema.patch"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163052492212 | jq -e '.run_id==52686413947 and .conclusion=="success"' >/dev/null
+          base64 -d .github/qa/qa-aud06/transferencia-fx.patch.gz.b64 | gzip -d > "$RUNNER_TEMP/transferencia.patch"
+          echo "602f1a2628d6b627f4152012af6a7ed99f9a617872ceb20455c4b104971e971d  $RUNNER_TEMP/transferencia.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/transferencia.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/transferencia.patch"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163054309594 | jq -e '.run_id==52686962532 and .conclusion=="failure"' >/dev/null
+          base64 -d .github/qa/qa-aud06/transferencia-fixture.patch.b64 > "$RUNNER_TEMP/fixture.patch"
+          echo "bd6a222e0659f03c1466cc32b49072163362525bc1f6c5c46cdfcbdc9369e113  $RUNNER_TEMP/fixture.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/fixture.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/fixture.patch"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163055967577 | jq -e '.run_id==52687470162 and .conclusion=="success"' >/dev/null
+          base64 -d .github/qa/qa-aud06/documentos-fx.patch.gz.b64 | gzip -d > "$RUNNER_TEMP/documentos.patch"
+          echo "368e3904630181f79fa9b61a493abb15d43f5fa180922304d1625c603a2946a3  $RUNNER_TEMP/documentos.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/documentos.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/documentos.patch"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163058119721 | jq -e '.run_id==52688135873 and .conclusion=="success"' >/dev/null
+          base64 -d .github/qa/qa-aud06/base-y-lectura.patch.gz.b64 | gzip -d > "$RUNNER_TEMP/base-lectura.patch"
+          echo "793291630d7b96f01e43fe1d5926035bc121c29c21fc77b0488e98e7a311743e  $RUNNER_TEMP/base-lectura.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/base-lectura.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/base-lectura.patch"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163062784671 | jq -e '.run_id==52689553493 and .conclusion=="failure"' >/dev/null
+          base64 -d .github/qa/qa-aud06/recibo-back.patch.b64 > "$RUNNER_TEMP/recibo-back.patch"
+          echo "e3ef012be661f28ad571013e7d0ce0caf5f65deeb4da19b78269867d5599fddc  $RUNNER_TEMP/recibo-back.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/recibo-back.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/recibo-back.patch"
+          base64 -d .github/qa/qa-aud06/lectura-lock.patch.b64 > "$RUNNER_TEMP/lectura-lock.patch"
+          echo "1e3c760a428bcb38b90cf6f50683a72b7299e21dec2e76a7cc8451c7313364b1  $RUNNER_TEMP/lectura-lock.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/lectura-lock.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/lectura-lock.patch"
+          base64 -d .github/qa/qa-aud06/cuenta-ui.patch.b64 > "$RUNNER_TEMP/cuenta-ui.patch"
+          echo "eb2d1152d0b601f7067eca06873ef4285ba10be3807003b61acc865e2425169c  $RUNNER_TEMP/cuenta-ui.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/cuenta-ui.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/cuenta-ui.patch"
+          base64 -d .github/qa/qa-aud06/liquidacion-ui.patch.gz.b64 | gzip -d > "$RUNNER_TEMP/liquidacion-ui.patch"
+          echo "0bfe01edf9abb755c648e321ccb3c02fc8a6e6c0c7f48c970c2a7e783cf7a651  $RUNNER_TEMP/liquidacion-ui.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/liquidacion-ui.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/liquidacion-ui.patch"
+          base64 -d .github/qa/qa-aud06/recibo-ui.patch.gz.b64 | gzip -d > "$RUNNER_TEMP/recibo-ui.patch"
+          echo "d47fcecb88066dc5944630183fc28bde79b139e098d13c71196a5c7168d6d2a3  $RUNNER_TEMP/recibo-ui.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/recibo-ui.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/recibo-ui.patch"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163066933787 | jq -e '.run_id==52690822514 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163066933753 | jq -e '.run_id==52690822547 and .conclusion=="success"' >/dev/null
+          base64 -d .github/qa/qa-aud06/warnings-fix.patch.b64 > "$RUNNER_TEMP/warnings-fix.patch"
+          echo "9bb0949a8f65e29ca279d0242c6a75a5e6bb60d4fdd59e47af831e0e795fcb27  $RUNNER_TEMP/warnings-fix.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/warnings-fix.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/warnings-fix.patch"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163069268065 | jq -e '.run_id==52691547448 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18216143733 | jq -e '.digest=="sha256:00b2933f554f41522e4bc60132932423adbfffda589ac7107f51b0c78937a909"' >/dev/null
+          base64 -d .github/qa/qa-aud06/backup-contract-fix.patch.b64 > "$RUNNER_TEMP/backup-contract-fix.patch"
+          echo "cc889a4083d66d76aa9c09b71566ae178e22bd1474ef6afa5f344f310bb428c9  $RUNNER_TEMP/backup-contract-fix.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/backup-contract-fix.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/backup-contract-fix.patch"
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163072614300 | jq -e '.run_id==52692581847 and .conclusion=="success"' >/dev/null
+          base64 -d .github/qa/qa-aud06/privilege-fix.patch.b64 > "$RUNNER_TEMP/privilege-fix.patch"
+          echo "2bd0bc554c5b0917a53c9376ffa8d40f77cae1defa5511116bdd472c9135464d  $RUNNER_TEMP/privilege-fix.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/privilege-fix.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/privilege-fix.patch"
+          git diff --check
+          python3 - <<'PY2'
+          import pathlib,json,subprocess,hashlib
+          p=pathlib.Path('.github/qa/qa-aud06/source-manifest.json')
+          assert hashlib.sha256(p.read_bytes()).hexdigest()=='cdf24ef0dd35b981cdd3dc3910003ba77685754a202a99a9ec31a37a4c41af24'
+          m=json.loads(p.read_text());assert m['sourceBase']=='09dad5bf43e0cb51c67075aa0962e72348062e7f' and m['candidateOnly'] and not m['publishAllowed']
+          assert len(m['files'])==62
+          changed=subprocess.check_output(['git','status','--porcelain=v1','--untracked-files=all'],text=True).splitlines()
+          assert {x[3:] for x in changed}=={f['path'] for f in m['files']},changed
+          for f in m['files']:
+              p=pathlib.Path(f['path']); assert subprocess.check_output(['git','hash-object',str(p)],text=True).strip()==f['blob'],f['path']
+              assert hashlib.sha256(p.read_bytes()).hexdigest()==f['sha256'],f['path']
+              r=subprocess.run(['git','rev-parse','HEAD:'+f['path']],text=True,capture_output=True)
+              assert (f['previousBlob'] is None and r.returncode!=0) or (r.returncode==0 and r.stdout.strip()==f['previousBlob']),f['path']
+          print('AUD06_SOURCE_LOCK=62/62; OVERLAY_ONLY')
+          PY2
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilación estricta, DDL comprobado, operaciones FX con usuario limitado
+        working-directory: backend
+        env:
+          ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_aud06_design_only;User=root;Password=root;'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/aud06-integrado"
+          dotnet tool restore
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build
+          dotnet ef migrations script 20261230025000_QaCompraDocumentoReservaR2 20261230053000_QaLiquidacionMonetaria --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --no-build --output "$RUNNER_TEMP/aud06-integrado/aud06-liquidacion.sql"
+          python3 - <<'PY2'
+          import os,pathlib,re,hashlib,json
+          p=pathlib.Path(os.environ['RUNNER_TEMP'],'aud06-integrado','aud06-liquidacion.sql')
+          b=p.read_bytes();s=b.decode()
+          docs=s.replace(chr(96),'')
+          assert len(re.findall(r'CREATE TRIGGER\s+TR_',docs,re.I))==10
+          assert len(re.findall(r'DROP TRIGGER\s+TR_CuentaBancaria_Moneda_',docs,re.I))==2
+          assert len(re.findall(r'CREATE TABLE\s+LiquidacionesMonetarias',docs,re.I))==1
+          assert len(re.findall(r'ADD COLUMN',docs,re.I))==3
+          assert '20261230052000_QaCuentaMonedaSecundaria' in s and '20261230053000_QaLiquidacionMonetaria' in s
+          assert not re.search(r'\b(?:DROP TABLE|DROP DATABASE|DELETE FROM|TRUNCATE TABLE)\b',s,re.I)
+          p.with_name('sql-integrity.json').write_text(json.dumps({'sha256':hashlib.sha256(b).hexdigest(),'bytes':len(b),'from':'20261230025000_QaCompraDocumentoReservaR2','to':'20261230053000_QaLiquidacionMonetaria','candidateOnly':True,'applied':False},indent=2)+chr(10))
+          assert hashlib.sha256(b).hexdigest()=='d66ac54bbfc129c38bbe5612eab333c1e788dbf0ab026c1dae16932be92681e1'
+          print('AUD06_MODEL_SNAPSHOT=PASS; DDL_EXACTO_NO_APLICADO; REHEARSAL_EQUIVALENT')
+          PY2
+          dotnet test Solqaryn.sln --configuration Release --no-build --filter "FullyQualifiedName~AUD06_transferencia_multimoneda_AB_saldo_reintento_reversion|FullyQualifiedName~AUD06_documentos_multimoneda_y_conciliacion_nativa_AB" --logger "trx;LogFileName=aud06-min-privilege.trx" --results-directory "$RUNNER_TEMP/aud06-integrado"
+          python3 - <<'PY2'
+          import os,pathlib,xml.etree.ElementTree as E
+          root=E.parse(pathlib.Path(os.environ['RUNNER_TEMP'],'aud06-integrado','aud06-min-privilege.trx'))
+          c=root.find('.//{*}Counters').attrib
+          assert c['total']==c['executed']==c['passed']=='3' and c['failed']==c['notExecuted']=='0',c
+          print('AUD06_MIN_PRIVILEGES=3/3; FX CAUSAL; NO LIVE')
+          PY2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud06-min-privilege
+          path: ${{ runner.temp }}/aud06-integrado/
+          retention-days: 14
+          if-no-files-found: warn
