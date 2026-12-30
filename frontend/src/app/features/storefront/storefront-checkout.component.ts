@@ -55,6 +55,7 @@ export class StorefrontCheckoutComponent implements OnInit {
   readonly estado = signal<EstadoConsultaPublica>('loading');
   readonly error = signal('');
   readonly procesando = signal(false);
+  readonly revalidando = signal(false);
   readonly validado = signal<CheckoutValidado | null>(null);
   readonly enlaceWhatsapp = signal('');
   readonly pedidoRegistrado = signal<TiendaPedidoCuenta | null>(null);
@@ -75,7 +76,7 @@ export class StorefrontCheckoutComponent implements OnInit {
   readonly whatsappDisponible = computed(() => Boolean(telefonoWhatsapp(this.identidad.config().whatsApp)));
   readonly tarjetaConfigurada = computed(() => Boolean(this.config.endpointCheckoutTarjeta?.trim() && this.config.origenesCheckoutPermitidos.length));
   readonly totalUnidades = computed<number | null>(() => this.carrito.listo() ? this.carrito.totalUnidades() : null);
-  readonly subtotalHeader = computed<number | null>(() => this.validado()?.subtotal ?? (this.carrito.listo() ? this.carrito.subtotal() : null));
+  readonly subtotalHeader = computed<number | null>(() => this.revalidando() ? null : (this.validado()?.subtotal ?? (this.carrito.listo() ? this.carrito.subtotal() : null)));
 
   readonly formulario = new FormGroup({
     nombre: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.minLength(2), Validators.maxLength(120)] }),
@@ -123,18 +124,27 @@ export class StorefrontCheckoutComponent implements OnInit {
   revalidar(): void {
     if (this.procesando() || this.pedidoRegistrado() || this.estado() === 'loading') return;
     if (this.formularioEnvio.invalid) { this.formularioEnvio.markAllAsTouched(); this.error.set('Revisa la cobertura de envío.'); return; }
+    // Conserva los controles de contacto montados (incluida la regla telefónica)
+    // durante una recotización, sin habilitar acciones ni mostrar importes antiguos.
+    const conservarVista = this.estado() === 'success' && this.validado() !== null;
     this.procesando.set(true);
+    this.revalidando.set(conservarVista);
+    this.formularioEnvio.disable({ emitEvent: false });
     this.error.set('');
     this.enlaceWhatsapp.set('');
-    this.prepararCheckout().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.prepararCheckout(conservarVista).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: validado => {
-        this.procesando.set(false);
         this.aplicarValidacion(validado);
+        this.formularioEnvio.enable({ emitEvent: false });
+        this.revalidando.set(false);
+        this.procesando.set(false);
         this.aviso.set('Actualizamos precios y existencias antes de continuar.');
       },
       error: error => {
-        this.procesando.set(false);
         this.fallar(error);
+        this.formularioEnvio.enable({ emitEvent: false });
+        this.revalidando.set(false);
+        this.procesando.set(false);
       }
     });
   }
@@ -317,6 +327,7 @@ export class StorefrontCheckoutComponent implements OnInit {
   }
 
   validacionVigente(): boolean {
+    if (this.revalidando()) return false;
     const expira = Date.parse(this.validado()?.expiraUtc || '');
     return Number.isFinite(expira) && expira > Date.now() &&
       (!this.utilizarDatosBaseDatos() || (!this.envioPendiente() && typeof this.validado()?.costoEnvio === 'number'));
@@ -331,10 +342,12 @@ export class StorefrontCheckoutComponent implements OnInit {
     return control.invalid && (control.dirty || control.touched);
   }
 
-  private prepararCheckout(): Observable<CheckoutValidado | null> {
-    this.estado.set('loading');
+  private prepararCheckout(conservarVista = false): Observable<CheckoutValidado | null> {
+    if (!conservarVista) {
+      this.estado.set('loading');
+      this.validado.set(null);
+    }
     this.error.set('');
-    this.validado.set(null);
     this.enlaceWhatsapp.set('');
     const idsPersistidos = this.carrito.productoIdsPersistidos(
       this.identidad.config().id,
@@ -382,6 +395,7 @@ export class StorefrontCheckoutComponent implements OnInit {
 
   private aplicarValidacion(validado: CheckoutValidado | null): void {
     if (!validado) {
+      this.validado.set(null);
       this.estado.set('empty');
       return;
     }
@@ -391,6 +405,7 @@ export class StorefrontCheckoutComponent implements OnInit {
   }
 
   private fallar(error: unknown): void {
+    this.validado.set(null);
     this.estado.set('error');
     this.error.set(this.mensajeError(error, 'No pudimos validar precios y existencias para continuar. Tu carrito permanece guardado.'));
   }

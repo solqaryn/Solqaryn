@@ -73,12 +73,24 @@ async function checkoutAtPublic(p:any,origin:string,base:string,fixture:any,phon
  await p.goto(origin+base+'/carrito');await expect(p.getByRole('heading',{name:fixture.productName,exact:true})).toBeVisible();await p.getByRole('link',{name:/continuar (?:con la compra|al checkout)/i}).click();
  await p.waitForURL(u=>u.origin===origin&&u.pathname===base+'/checkout');
  await p.locator('[formcontrolname="nombre"]').fill(buyer);await p.locator('[formcontrolname="correo"]').fill(email);await p.locator('[formcontrolname="telefono"]').fill(number);
- for(const [field,value] of Object.entries({departamento:'QA Departamento',ciudad:'QA Ciudad',zona:'QA Zona',modalidad:'Entrega'}))await p.locator('[formcontrolname="'+field+'"]').fill(value);
- const quoteResponse=p.waitForResponse((r:any)=>endpoint(r)==='/servicio-publico/catalogo/checkout/validar'&&r.request().method()==='POST');await p.getByRole('button',{name:'Actualizar costo de envío'}).click();
- const quote=await unwrap(await quoteResponse,'checkout quote');expect(quote.lineas).toHaveLength(1);expect(quote.lineas[0].productoId).toBe(fixture.product);expect(quote.lineas[0].productoVarianteId).toBe(fixture.variant);expect(quote.lineas[0].unidades).toBe(1);expect(cents(quote.lineas[0].precioUnitario)).toBe(cents(fixture.price));expect(cents(quote.costoEnvio)).toBe(cents(fixture.shipping));expect(quote.huellaFiscal).toMatch(/^[a-f0-9]{64}$/);
- // Revalidation explicitly destroys and recreates the contact form subtree; select the rule after the final shipping validation.
  const selector=p.locator('app-telefono-regla-selector');await selector.getByLabel('Buscar país o prefijo').fill('XX');await selector.getByLabel('Buscar país o prefijo').press('Enter');
- const rule=selector.getByLabel('Regla vigente');await expect(rule.locator('option[value="'+phone+'"]')).toHaveCount(1);await rule.selectOption(String(phone));await expect(rule).toHaveValue(String(phone));await expect(p.locator('[formcontrolname="telefono"]')).toHaveValue(number);
+ const rule=selector.getByLabel('Regla vigente');await expect(rule.locator('option[value="'+phone+'"]')).toHaveCount(1);await rule.selectOption(String(phone));await expect(rule).toHaveValue(String(phone));
+ for(const [field,value] of Object.entries({departamento:'QA Departamento',ciudad:'QA Ciudad',zona:'QA Zona',modalidad:'Entrega'}))await p.locator('[formcontrolname="'+field+'"]').fill(value);
+ // Hold only this local quote request to test the pending-state contract before letting the real gateway/API resolve it.
+ let release!:()=>void,started=false;const gate=new Promise<void>(r=>release=r);
+ const quoteRoute=(u:URL)=>u.origin===origin&&u.pathname==='/servicio-publico/catalogo/checkout/validar';
+ const handleQuote=async(rt:any)=>{if(rt.request().method()!=='POST')return rt.fallback();started=true;await gate;await rt.fallback();};
+ await p.route(quoteRoute,handleQuote);
+ const quoteResponse=p.waitForResponse((r:any)=>endpoint(r)==='/servicio-publico/catalogo/checkout/validar'&&r.request().method()==='POST');
+ try{
+  await p.getByRole('button',{name:'Actualizar costo de envío'}).click();
+  await expect.poll(()=>started).toBe(true);await expect(p.getByText('Actualizando precios, existencias y envío…',{exact:true})).toBeVisible();
+  await expect(rule).toHaveValue(String(phone));await expect(p.locator('.summary-lines')).toHaveCount(0);await expect(p.locator('.totals')).toHaveCount(0);await expect(p.locator('[formcontrolname="departamento"]')).toBeDisabled();await expect(p.getByRole('button',{name:'Preparar pedido por WhatsApp'})).toHaveCount(0);await expect(p.getByRole('button',{name:'Registrar pedido',exact:true})).toHaveCount(0);
+ }finally{release();}
+ const quote=await unwrap(await quoteResponse,'checkout quote');await p.unroute(quoteRoute,handleQuote);
+ expect(quote.lineas).toHaveLength(1);expect(quote.lineas[0].productoId).toBe(fixture.product);expect(quote.lineas[0].productoVarianteId).toBe(fixture.variant);expect(quote.lineas[0].unidades).toBe(1);expect(cents(quote.lineas[0].precioUnitario)).toBe(cents(fixture.price));expect(cents(quote.costoEnvio)).toBe(cents(fixture.shipping));expect(quote.huellaFiscal).toMatch(/^[a-f0-9]{64}$/);
+ await expect(rule).toHaveValue(String(phone));await expect(p.locator('[formcontrolname="telefono"]')).toHaveValue(number);await expect(p.locator('[formcontrolname="departamento"]')).toBeEnabled();
+ console.log('QA_AUD10_CHECKOUT_REQUOTE_PRESERVES_PHONE_AND_FAILS_CLOSED=PASS');
  console.log('QA_AUD10_FLOW_STAGE=SHIPPING_QUOTE_AND_PHONE_PASS');
  await p.getByRole('button',{name:'Preparar pedido por WhatsApp'}).click();
  if(await p.locator('.inline-error').isVisible()){const error=await p.locator('.inline-error').innerText();throw Error('Checkout preparation: '+error);}

@@ -118,9 +118,12 @@
         <aside class="summary-card" aria-labelledby="resumen-title">
           <div class="section-heading compact">
             <span class="step">2</span>
-            <div><p class="eyebrow">RESUMEN VALIDADO</p><h2 id="resumen-title">Tu compra</h2></div>
+            <div><p class="eyebrow">{{ revalidando() ? 'ACTUALIZANDO RESUMEN' : 'RESUMEN VALIDADO' }}</p><h2 id="resumen-title">Tu compra</h2></div>
           </div>
 
+          @if (revalidando()) {
+            <p role="status" aria-live="polite">Actualizando precios, existencias y envío…</p>
+          } @else {
           <ul class="summary-lines">
             @for (linea of resumen.lineas; track linea.productoId + '-' + linea.modeloId) {
               <li>
@@ -162,6 +165,7 @@
           @if (!validacionVigente()) {
             <button type="button" class="button ghost full" (click)="revalidar()" [disabled]="procesando()">Actualizar precios y existencias</button>
           }
+          }
         </aside>
       </div>
 
@@ -171,6 +175,7 @@
           <div><p class="eyebrow">FORMA DE COMPRA</p><h2 id="metodo-title">¿Cómo quieres continuar?</h2></div>
         </div>
 
+        @if (!revalidando()) {
         <div class="payment-options">
           @if (permiteWhatsapp()) {
             <article class="payment-option">
@@ -212,6 +217,7 @@
           }
         </div>
 
+        }
         @if (error()) { <p class="inline-error" role="alert">{{ error() }}</p> }
         <p class="secure-copy"><app-store-icon nombre="escudo" /> Nunca ingreses número de tarjeta, CVV o PIN en este formulario.</p>
       </section>
