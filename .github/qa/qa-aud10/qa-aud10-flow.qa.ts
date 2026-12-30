@@ -38,11 +38,12 @@ async function attachPublic(ctx:any,origin:string,allowOrder=false){await ctx.ro
 async function attachErp(ctx:any){await ctx.route('**/*',(rt:any)=>{const u=new URL(rt.request().url());return [front,api,'http://localhost:5005'].includes(u.origin)||['blob:','data:'].includes(u.protocol)?rt.continue():rt.abort('blockedbyclient');});}
 async function prepareCheckoutFixture(){
   const auth=await fetch(api+'/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({nombreUsuario:process.env.SeedAdmin__Username,password:process.env.SeedAdmin__Password,accesoDirecto:true})});
-  expect(auth.status(),'plataforma fixture login').toBe(200);const session=(await auth.json()).data;expect(session.sesionPlataforma).toBe(true);expect(session.empresaEntradaId??null).toBeNull();
+  expect(auth.status,'plataforma fixture login').toBe(200);const session=(await auth.json()).data;expect(session.sesionPlataforma).toBe(true);expect(session.empresaEntradaId??null).toBeNull();
   async function authorized(path:string,method='GET',body?:unknown){
     const res=await fetch(api+path,{method,headers:{authorization:'Bearer '+session.token,'content-type':'application/json'},...(body!==undefined?{body:JSON.stringify(body)}:{})});
-    expect(res.status(),path+' '+method).toBe(200);const j=await res.json();expect(j.success,path).toBe(true);return j.data;
+    expect(res.status,path+' '+method).toBe(200);const j=await res.json();expect(j.success,path).toBe(true);return j.data;
   }
+  console.log('QA_AUD10_FLOW_STAGE=PLATFORM_LOGIN_PASS');
   const source=await authorized('/geografia/plataforma/fuentes','POST',{proveedor:'Fixture sintético QA AUD10 CI',version:'1',documento:'AUD10 local, no normativo',licencia:'Prueba interna',sha256:'d'.repeat(64)});
   expect(Number.isInteger(source.id)&&source.id>0).toBe(true);
   async function reference(type:string,codigo:string,nombre:string|null){
@@ -57,6 +58,7 @@ async function prepareCheckoutFixture(){
   const rule=await authorized('/geografia/telefonia/plataforma','POST',{paisId:country.pais.id,prefijoId:prefix,fuenteId:source.id,rangos:[{prefijoNacional:'2',longitudMin:8,longitudMax:8,troncal:null}]});
   const active=await authorized('/geografia/telefonia/plataforma/'+rule.regla.id+'/activar','PATCH',{revision:rule.regla.revision});
   expect(active.activa).toBe(true);
+  console.log('QA_AUD10_FLOW_STAGE=PHONE_FIXTURE_PASS');
   const phone=active.regla.id;expect(Number.isInteger(phone)&&phone>0).toBe(true);
   sql("UPDATE ConfigEmpresas SET WhatsAppE164='+7721234567',WhatsAppReglaId="+phone+",Version=Version+1 WHERE EmpresaId=1");
   expect(sql("SELECT COUNT(*) FROM ConfigEmpresas WHERE EmpresaId=1 AND WhatsAppReglaId="+phone)).toBe('1');
@@ -171,7 +173,7 @@ test('AUD10 recorrido comercial único con MySQL descartable A/B',async({browser
     await form.locator('[formcontrolname="nombre"]').fill(buyer);await form.locator('[formcontrolname="correo"]').fill(email);await form.locator('[formcontrolname="clave"]').fill(password);
     const registered=p.waitForResponse((r:any)=>endpoint(r)==='/servicio-publico/cuenta/registrar'&&r.request().method()==='POST');await form.getByRole('button',{name:'Crear cuenta',exact:true}).click();await unwrap(await registered,'create local customer account');await expect(p.getByRole('button',{name:'Cerrar sesión'})).toBeVisible();
     order=await checkoutAtPublic(p,origin,base,fixture,phone,syntheticNumber,buyer,email);
-    report.events.push('PUBLIC_CHECKOUT_DRAFT_ACCOUNT');report.addressModes.push({mode,order:order.order});
+    console.log('QA_AUD10_FLOW_STAGE=PUBLIC_DRAFT_PASS');report.events.push('PUBLIC_CHECKOUT_DRAFT_ACCOUNT');report.addressModes.push({mode,order:order.order});
     expect(sql("SELECT COUNT(*) FROM PedidosVenta p JOIN PedidoVentaDetalles d ON d.PedidoVentaId=p.Id JOIN Clientes c ON c.Id=p.ClienteId WHERE p.EmpresaId=1 AND p.Id="+order.order+" AND p.Estado=1 AND c.Correo='"+email+"' AND d.ProductoVarianteId="+variant+" AND d.Cantidad=1")).toBe('1');
     expect(sql("SELECT COUNT(*) FROM ExistenciasVariante WHERE EmpresaId=1 AND ProductoVarianteId="+variant+" AND StockFisico=3 AND StockReservado=0")).toBe('1');
     expect(sql("SELECT COUNT(*) FROM Facturas WHERE EmpresaId=1")).toBe('0');
@@ -180,7 +182,7 @@ test('AUD10 recorrido comercial único con MySQL descartable A/B',async({browser
       const foreign=await fetch(api+'/pedidos-venta/'+order.order,{headers:{authorization:'Bearer '+tokenB,'X-Empresa-Id':'2'}});expect([403,404]).toContain(foreign.status);report.negatives++;
     }finally{await readerB.close();}
     const admin=await browser.newContext({viewport:{width:1280,height:900},serviceWorkers:'block'});try{
-      await attachErp(admin);const ap=await admin.newPage();await directLogin(ap,process.env.PHASE7_BROWSER_ADMIN_USERNAME!,1);erp=await erpFlow(ap,fixture,order);report.events.push('ERP_RESERVED_INVOICED_NO_PAYMENT_PARTIAL_REPLAY');
+      await attachErp(admin);const ap=await admin.newPage();await directLogin(ap,process.env.PHASE7_BROWSER_ADMIN_USERNAME!,1);erp=await erpFlow(ap,fixture,order);console.log('QA_AUD10_FLOW_STAGE=ERP_PAYMENT_REPLAY_PASS');report.events.push('ERP_RESERVED_INVOICED_NO_PAYMENT_PARTIAL_REPLAY');
     }finally{await admin.close();}
     for(const [m,o,b] of modeRoutes(e).slice(1)){
       const c=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});try{
