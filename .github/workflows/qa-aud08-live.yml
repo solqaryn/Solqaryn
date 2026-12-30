@@ -1,0 +1,71 @@
+name: QA - AUD08 compra y contraasiento A B autenticado
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud08-live.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-aud08-live-exclusive
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validar alcance QA y pruebas exactas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 9cef67943837307ec1e203edae04616c8fb2157b
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-aud08/live.cjs .github/workflows/qa-aud08-live.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git hash-object .github/qa/qa-aud08/live.cjs)" = 540ebe2bff6e04b627b07331a1d771935ad1d28c
+          node --check .github/qa/qa-aud08/live.cjs
+          git diff --exit-code cdbc5132ba5b43c5555e81c059b652c852916534 HEAD -- backend/src
+          git diff --exit-code 7b6b02ebc8be71a0ca56dc01c492e2ba3404c4d8 HEAD -- frontend
+          gh api repos/solqaryn/Solqaryn/actions/runs/52723967509 | jq -e '.head_sha=="9cef67943837307ec1e203edae04616c8fb2157b" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163176464217 | jq -e '.run_id==52723967509 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18229386983/zip > "$RUNNER_TEMP/aud08-directed.zip"
+          printf '%s  %s\n' a9b3216afa00f8900ee1ffad5e2599de8b3e6725f8f17e87fd45e8f6b5a54ae6 "$RUNNER_TEMP/aud08-directed.zip" | sha256sum -c -
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162284996910 | jq -e '.run_id==52459594142 and .conclusion=="success"' >/dev/null
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium
+        working-directory: frontend
+        run: |
+          npm install -g npm@11.19.0
+          npm ci
+          bash ../.github/qa/install-chromium.sh
+      - name: Compra ordinaria sintética, anulación y contraasiento explícito sin pagos
+        working-directory: frontend
+        env:
+          QA_AUD08_EPHEMERAL: ${{ secrets.QA_AUD08_EPHEMERAL }}
+          AUD08_BACKEND_SHA: '9cef67943837307ec1e203edae04616c8fb2157b'
+          AUD08_FRONTEND_SHA: '7b6b02ebc8be71a0ca56dc01c492e2ba3404c4d8'
+          AUD08_EVIDENCE: ${{ runner.temp }}/aud08-live
+        run: |
+          set -euo pipefail
+          test -n "$QA_AUD08_EPHEMERAL"
+          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 15m node ../.github/qa/qa-aud08/live.cjs
+          jq -e '.preflight and .postflight and .auth==3 and .negatives>=15 and .checks.isolation and .checks.reader and .checks.separateReversal and .checks.BUnaffected and .visual==6 and (.tenants|length)==2 and .tenants.A.total==20.26 and .tenants.B.total==26.5 and all(.tenants[]; .compra>0 and .original>0 and .contra>0 and .periodo>0)' "$AUD08_EVIDENCE/result.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud08-live-sin-pii
+          path: ${{ runner.temp }}/aud08-live/
+          retention-days: 14
+          if-no-files-found: warn
+
