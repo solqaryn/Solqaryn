@@ -1,0 +1,36 @@
+name: QA - AUD06 contrato de conciliacion N43E
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud06-regresion-n43e.yml']
+permissions:
+  contents: read
+jobs:
+  n43e:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Scope Lock y alcance exacto
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 294f81b726993efbe71eb625dd024b79bbadc956
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-aud06-regresion-n43e.yml frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.n43e.spec.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code HEAD^ HEAD -- backend frontend/src/app -- ':!frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.n43e.spec.ts'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Prueba causal de la moneda del extracto
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run test:unit -- --include=src/app/features/cuentas-bancarias/cuentas-bancarias.component.n43e.spec.ts

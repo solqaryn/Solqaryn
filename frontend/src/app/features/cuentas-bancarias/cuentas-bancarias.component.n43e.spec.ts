@@ -102,6 +102,7 @@ describe('CuentasBancariasComponent N4.3.E conciliacion', () => {
     expect(request.request.body).toEqual({
       cuentaBancariaId: 7,
       idempotencyKey: 'import-7-1',
+      monedaExtracto: 'HNL',
       movimientos
     });
 
@@ -170,3 +171,4 @@ describe('CuentasBancariasComponent N4.3.E conciliacion', () => {
     expect(component.reconSuccess()).toBe(false);
   });
 });
+
