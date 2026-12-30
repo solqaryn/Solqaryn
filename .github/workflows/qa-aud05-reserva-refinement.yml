@@ -1,0 +1,80 @@
+name: QA - AUD05 recuperación e integridad dirigidas
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud05-reserva-refinement.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  backend:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock, control base verde y refinamiento sólo backend
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = e0909758d4a9a96b3568bfa48e608bbe270cf175
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-aud05/qa-aud05-reserva-refinement.patch.b64 .github/workflows/qa-aud05-reserva-refinement.yml | sort) <(git diff --no-renames --name-only HEAD^ HEAD | sort)
+          git diff --exit-code HEAD^ HEAD -- backend/src backend/ops frontend
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162990223621 | jq -e '.run_id==52667416632 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18205737802 | jq -e '.digest=="sha256:7c868f078f2058b0d9a510bba983e697ed7436f4f9c556a5d22820782c911d73"' >/dev/null
+          base64 --decode .github/qa/qa-aud05/qa-aud05-reserva-candidate.patch.b64 > "$RUNNER_TEMP/base-candidate.patch"
+          base64 --decode .github/qa/qa-aud05/qa-aud05-reserva-refinement.patch.b64 > "$RUNNER_TEMP/refinement.patch"
+          printf '%s  %s\n' 6c895c2e6510279147b8f6474585f6ad372ecf1ac23cd0564f83a5b9693d4aa6 "$RUNNER_TEMP/base-candidate.patch" | sha256sum -c -
+          printf '%s  %s\n' 4d2f6da759d5e004854322062a7dc125d649c1112345992e6d4b7948d160f8d1 "$RUNNER_TEMP/refinement.patch" | sha256sum -c -
+          git apply --check --whitespace=error -p2 "$RUNNER_TEMP/base-candidate.patch"
+          git apply --whitespace=error -p2 "$RUNNER_TEMP/base-candidate.patch"
+          git apply --check --whitespace=error -p2 "$RUNNER_TEMP/refinement.patch"
+          git apply --whitespace=error -p2 "$RUNNER_TEMP/refinement.patch"
+          git diff --check
+          echo 'OVERLAY LOCAL EXACTO; SÓLO MYSQL DESCARTABLE; NO DESPLIEGUE'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilar y probar sólo caminos modificados
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/aud05-refinement"
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaAud05R2UploadAckTests|FullyQualifiedName~QaAud05ReservaCompraMySqlTests|FullyQualifiedName~Logical_retirement_survives_provider_failure_and_recovers_same_exact_object' --logger 'trx;LogFileName=refinement.trx' --results-directory "$RUNNER_TEMP/aud05-refinement"
+          python3 - <<'PY'
+          import os,pathlib,xml.etree.ElementTree as E
+          t=E.parse(pathlib.Path(os.environ['RUNNER_TEMP'],'aud05-refinement','refinement.trx'))
+          c=t.find('.//{*}Counters').attrib
+          assert c['total']==c['executed']==c['passed']=='8' and c['failed']=='0' and c['notExecuted']=='0',c
+          names=[x.attrib['testName'] for x in t.findall('.//{*}UnitTestResult')]
+          for case in ('ReservaDurable_ConfirmacionAuditada','ReaderOwnPurchase','RetirementConfirmedOnlyAfterPhysicalAbsence','LostAck_ResumesExactlySameReservation'):
+              assert any(case in x for x in names),case
+          print('AUD05_CANDIDATE_REFINEMENT=8/8; OVERLAY_ONLY; QA_LIVE_PENDING')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud05-reserva-refinement-candidato
+          path: ${{ runner.temp }}/aud05-refinement/
+          retention-days: 14
+          if-no-files-found: warn
