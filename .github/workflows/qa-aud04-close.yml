@@ -21,10 +21,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 24adb4f0556f0492e597816dc66ff73475d11f8a
+          test "$(git rev-parse HEAD^)" = e8dd763d52d3adbb3d33b2d6bbd20dd88b1d07c7
           node scripts/verify-project-scope.mjs
-          git diff --check HEAD^ HEAD
-          diff -u <(printf '%s\n' .github/qa/qa-aud04-close.py .github/qa/qa-aud04-live-readonly.cjs .github/workflows/qa-aud04-close.yml CHANGELOG_AI.md docs/evidencias/QA_AUD_04_ACTA_CIERRE_2026-12-29.md docs/evidencias/QA_AUD_04_CONCILIACION_EDITORIAL_2026-12-29.json | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --check 24adb4f0556f0492e597816dc66ff73475d11f8a HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-aud04-close.py .github/qa/qa-aud04-live-readonly.cjs .github/workflows/qa-aud04-close.yml CHANGELOG_AI.md docs/evidencias/QA_AUD_04_ACTA_CIERRE_2026-12-29.md docs/evidencias/QA_AUD_04_CONCILIACION_EDITORIAL_2026-12-29.json | sort) <(git diff --name-only 24adb4f0556f0492e597816dc66ff73475d11f8a HEAD | sort)
           git diff --exit-code c536eb6903fda8aa42cde3246768358d97d71550 HEAD -- backend frontend/src frontend/server frontend/package.json frontend/package-lock.json
           git diff --exit-code 3dc6685645c253483196f457e07c6a0ec5384bdf HEAD -- backend frontend/angular.json frontend/package.json frontend/package-lock.json
           python3 .github/qa/qa-aud04-close.py

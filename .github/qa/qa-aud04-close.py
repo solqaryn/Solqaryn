@@ -22,14 +22,14 @@ assert baseline['head']=='3dc6685645c253483196f457e07c6a0ec5384bdf' and baseline
 assert not baseline['invalidUtf8'] and not baseline['mojibake'] and baseline['writes']==0
 assert len(baseline['routes'])==150 and len(baseline['candidates'])==377
 proof=json.load(open('docs/evidencias/QA_AUD_04_CONCILIACION_EDITORIAL_2026-12-29.json'))
-assert proof['inventory']==baseline['head'] and proof['candidates']==377 and proof['residual']==247
+assert proof['inventarioSha']==baseline['head'] and proof['candidates']==377 and proof['residual']==247
 key=lambda o:(o['path'],o['line'],o['label'],o['residual'])
 assert Counter(map(key,proof['entries']))==Counter(map(key,baseline['candidates']))
 assert Counter(x['estado'] for x in proof['entries'])==proof['counts']
 assert proof['counts']['corregido_fachada']==5
 blobs={x['path']:x['sourceBlob'] for x in proof['entries']}
 for p,v in blobs.items():assert git('rev-parse','3dc6685645c253483196f457e07c6a0ec5384bdf:'+p)==v
-print('AUD04_INVENTORY=1326; UTF8_INVALID=0; MOJIBAKE=0; DISPOSITION=377/377; RESIDUAL=247')
+print('AUD04_INVENTARIO=1326; UTF8_INVALID=0; MOJIBAKE=0; DISPOSITION=377/377; RESIDUAL=247')
 with artifact(18198492952,'a81feca0a80d1a862567fb35eb80a85f9e83ce2b88a3cea4e68f0343cedb28fe') as z:
     j=ET.fromstring(z.read(next(p for p in z.namelist() if p.endswith('aud04-junit.xml'))))
     cs=list(j.iter('testcase'));assert len(cs)==10 and all(not any(list(c.iter(k)) for k in ('failure','error','skipped')) for c in cs)

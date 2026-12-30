@@ -1,6 +1,6 @@
 {
   "base": "1c1c716946243b4447c08c8f8c69f0b272353682",
-  "inventory": "3dc6685645c253483196f457e07c6a0ec5384bdf",
+  "inventarioSha": "3dc6685645c253483196f457e07c6a0ec5384bdf",
   "artifact": 18197842991,
   "artifactDigest": "sha256:75bf8dc7f18f50253cc660c9ea0c84b5195c9e2694d59ee53c9af539e3da78f5",
   "candidates": 377,
