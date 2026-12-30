@@ -1,0 +1,70 @@
+name: QA - AUD07 traslado residual A B autenticado
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud07-live.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-aud07-live-exclusive
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validar alcance QA y pruebas exactas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 03a56153df768184aaa116f28628d4ee816b2556
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-aud07/qa-aud07-live.cjs .github/workflows/qa-aud07-live.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git hash-object .github/qa/qa-aud07/qa-aud07-live.cjs)" = 01bdb79072887e750cc85813065531423bb19b1d
+          node --check .github/qa/qa-aud07/qa-aud07-live.cjs
+          git diff --exit-code cdbc5132ba5b43c5555e81c059b652c852916534 HEAD -- backend/src
+          git diff --exit-code 7b6b02ebc8be71a0ca56dc01c492e2ba3404c4d8 HEAD -- frontend
+          gh api repos/solqaryn/Solqaryn/actions/runs/52715447160 | jq -e '.head_sha=="03a56153df768184aaa116f28628d4ee816b2556" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163147785867 | jq -e '.run_id==52715447160 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18224834314/zip > "$RUNNER_TEMP/aud07-directed.zip"
+          printf '%s  %s\n' b0221db0876ec84adfc401ec6f16f7ae9688fca8bb7ce2a3de64c2d353bae67c "$RUNNER_TEMP/aud07-directed.zip" | sha256sum -c -
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162284996910 | jq -e '.run_id==52459594142 and .conclusion=="success"' >/dev/null
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium
+        working-directory: frontend
+        run: |
+          npm install -g npm@11.19.0
+          npm ci
+          bash ../.github/qa/install-chromium.sh
+      - name: Traslado no valorado sintetico y diferencias, reserva y concurrencia
+        working-directory: frontend
+        env:
+          QA_AUD07_EPHEMERAL: ${{ secrets.QA_AUD07_EPHEMERAL }}
+          AUD07_BACKEND_SHA: 'cdbc5132ba5b43c5555e81c059b652c852916534'
+          AUD07_FRONTEND_SHA: '7b6b02ebc8be71a0ca56dc01c492e2ba3404c4d8'
+          AUD07_EVIDENCE: ${{ runner.temp }}/aud07-live
+        run: |
+          set -euo pipefail
+          test -n "$QA_AUD07_EPHEMERAL"
+          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 15m node ../.github/qa/qa-aud07/qa-aud07-live.cjs
+          jq -e '.preflight and .postflight and .auth==3 and .receipts==2 and .negatives>=7 and .discrepancy and .cancel and .replays==2 and .reader and .visual==6 and (.tenants|length)==2' "$AUD07_EVIDENCE/result.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud07-live-sin-pii
+          path: ${{ runner.temp }}/aud07-live/
+          retention-days: 14
+          if-no-files-found: warn
