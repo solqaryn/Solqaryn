@@ -98,14 +98,14 @@
       </div>
       @if(requiereTransferFx()){
         @if(!transferPendiente()){
-          <button mat-icon-button type="button" (click)="cotizarTransfer()" [disabled]="ocupado() || !transferValida()" aria-label="Cotizar transferencia" matTooltip="Cotizar transferencia"><mat-icon>currency_exchange</mat-icon></button>
+          <button mat-icon-button type="button" (click)="cotizarTransfer()" [disabled]="ocupado() || !transferValida()" aria-label="Cotizar transferencia" matTooltip="Cotizar transferencia" matTooltipPosition="above"><mat-icon aria-hidden="true">currency_exchange</mat-icon></button>
           @if(vistaTransferVigente()){<p role="status">Destino: <strong>{{transferCotizacion()?.importeDestino}} {{destinoTransfer()?.moneda}}</strong>. Base contable: {{transferCotizacion()?.importeBase}} {{transferBase()}}. Tasa {{transferCotizacion()?.tasa}}, revisión {{transferCotizacion()?.revision}}.</p>}
           @else{<p role="status">Cotiza antes de confirmar la transferencia.</p>}
         }@else{<p role="status">Importe destino original: {{transferPendiente()?.conversion?.importeDestinoEsperado}} {{destinoTransfer()?.moneda}}.</p>}
       }
       @if(transferError()){<p role="alert">{{transferError()}}</p>}
       @if(transferExito()){<p role="status">Transferencia interna confirmada.</p>}
-      <button mat-icon-button color="primary" type="button" [disabled]="ocupado() || !puedeConfirmarTransfer()" (click)="confirmarTransfer()" aria-label="Registrar transferencia" matTooltip="Registrar transferencia"><mat-icon>check</mat-icon></button>
+      <button mat-icon-button color="primary" type="button" [disabled]="ocupado() || !puedeConfirmarTransfer()" (click)="confirmarTransfer()" aria-label="Registrar transferencia" matTooltip="Registrar transferencia" matTooltipPosition="above"><mat-icon aria-hidden="true">check</mat-icon></button>
     </section>
   }
   <div class="card app-list-surface">
@@ -131,14 +131,14 @@
         <mat-spinner aria-label="Cargando cuentas bancarias"></mat-spinner>
       </div>
     }
-    <table mat-table [dataSource]="cuentas()" aria-label="Tabla de cuentas bancarias" [class.is-loading]="loading()">
-      <ng-container matColumnDef="nombre"><th mat-header-cell *matHeaderCellDef scope="col">Nombre</th><td mat-cell *matCellDef="let element">{{ element.nombre }}</td></ng-container>
-      <ng-container matColumnDef="numeroCuenta"><th mat-header-cell *matHeaderCellDef scope="col">Número</th><td mat-cell *matCellDef="let element">{{ element.numeroCuenta }}</td></ng-container>
-      <ng-container matColumnDef="moneda"><th mat-header-cell *matHeaderCellDef scope="col">Moneda</th><td mat-cell *matCellDef="let element">{{ element.moneda }}</td></ng-container>
-      <ng-container matColumnDef="estado"><th mat-header-cell *matHeaderCellDef scope="col">Estado</th><td mat-cell *matCellDef="let element"><mat-slide-toggle class="status-toggle" [checked]="element.estado === 1" [disabled]="ocupado() || mostrarFormulario() || (element.estado === 1 ? !puedeDesactivar() : element.estado === 2 ? !puedeActivar() : true)" (change)="cambiarEstadoSwitch(element,$event)" [aria-label]="(element.estado === 1 ? 'Desactivar cuenta ' : 'Activar cuenta ') + element.nombre" [title]="element.estado === 1 ? 'Desactivar cuenta' : 'Activar cuenta'"></mat-slide-toggle></td></ng-container>
+    <table mat-table class="bank-account-table" role="table" [dataSource]="cuentas()" aria-label="Tabla de cuentas bancarias" [class.is-loading]="loading()">
+      <ng-container matColumnDef="nombre"><th mat-header-cell *matHeaderCellDef scope="col">Nombre</th><td mat-cell *matCellDef="let element"><span class="bank-mobile-label" aria-hidden="true">Nombre</span><span class="bank-cell-value">{{ element.nombre }}</span></td></ng-container>
+      <ng-container matColumnDef="numeroCuenta"><th mat-header-cell *matHeaderCellDef scope="col">Número</th><td mat-cell *matCellDef="let element"><span class="bank-mobile-label" aria-hidden="true">Número</span><span class="bank-cell-value">{{ element.numeroCuenta }}</span></td></ng-container>
+      <ng-container matColumnDef="moneda"><th mat-header-cell *matHeaderCellDef scope="col">Moneda</th><td mat-cell *matCellDef="let element"><span class="bank-mobile-label" aria-hidden="true">Moneda</span><span class="bank-cell-value">{{ element.moneda }}</span></td></ng-container>
+      <ng-container matColumnDef="estado"><th mat-header-cell *matHeaderCellDef scope="col">Estado</th><td mat-cell *matCellDef="let element"><span class="bank-mobile-label" aria-hidden="true">Estado</span><mat-slide-toggle class="status-toggle" [checked]="element.estado === 1" [disabled]="ocupado() || mostrarFormulario() || (element.estado === 1 ? !puedeDesactivar() : element.estado === 2 ? !puedeActivar() : true)" (change)="cambiarEstadoSwitch(element,$event)" [aria-label]="(element.estado === 1 ? 'Desactivar cuenta ' : 'Activar cuenta ') + element.nombre" [title]="element.estado === 1 ? 'Desactivar cuenta' : 'Activar cuenta'"></mat-slide-toggle></td></ng-container>
       <ng-container matColumnDef="acciones">
         <th mat-header-cell *matHeaderCellDef scope="col">Acciones</th>
-        <td mat-cell *matCellDef="let element" class="acciones-cell">
+        <td mat-cell *matCellDef="let element" class="acciones-cell"><span class="bank-mobile-label" aria-hidden="true">Acciones</span><div class="bank-account-actions">
           <button type="button" class="action-view" mat-icon-button title="Ver detalle" [attr.aria-label]="'Ver cuenta ' + element.nombre" [appConsultaRegistro]="{ titulo: 'Cuenta bancaria: ' + element.nombre, campos: { 'Nombre': element.nombre, 'Banco (ID)': element.bancoId, 'Número de cuenta': element.numeroCuenta, 'Moneda': element.moneda, 'Saldo inicial': element.saldoInicial, 'Estado': element.estado === 1 } }"><mat-icon>visibility</mat-icon></button>
           @if (puedeEditar()) {
             <button class="action-edit" mat-icon-button type="button" title="Editar" [disabled]="ocupado()" (click)="editar(element)" [attr.aria-label]="'Editar cuenta ' + element.nombre"><mat-icon>edit</mat-icon></button>
@@ -148,6 +148,7 @@
           @if (puedeVerConciliacion()) {
             <button mat-icon-button type="button" [disabled]="ocupado() || mostrarFormulario()" (click)="seleccionarCuentaParaConciliacion(element)" [attr.aria-label]="'Conciliar cuenta ' + element.nombre" title="Conciliar" matTooltip="Conciliar"><mat-icon aria-hidden="true">compare_arrows</mat-icon></button>
           }
+          </div>
         </td>
       </ng-container>
       <tr mat-header-row *matHeaderRowDef="columnasMostradas"></tr>
