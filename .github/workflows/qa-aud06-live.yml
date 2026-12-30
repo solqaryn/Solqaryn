@@ -25,12 +25,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 57601e06032d1e27bb8b6657f14b660f94249ab0
+          test "$(git rev-parse HEAD^)" = 6cf5fbbe4fc002d0170c19547b57c61772f8f0b2
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           diff -u <(printf '%s\n' .github/qa/qa-aud06/qa-aud06-live.cjs .github/workflows/qa-aud06-live.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
-          test "$(git hash-object .github/qa/qa-aud06/qa-aud06-live.cjs)" = 2d249930e3cbd4cfd57ad7e9c879026c44bee87d
+          test "$(git hash-object .github/qa/qa-aud06/qa-aud06-live.cjs)" = 03777a1a6fecded075a2c1dade81d76eb557fc2b
           node --check .github/qa/qa-aud06/qa-aud06-live.cjs
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163095137532 | jq -e '.run_id==52698773093 and .conclusion=="failure"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/runs/52694088155 | jq -e '.head_sha=="9e4d89e3500490bacc3cf9575fd939b1b8006b20" and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/163077576576 | jq -e '.run_id==52694088155 and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/artifacts/18216847991/zip > "$RUNNER_TEMP/aud06-directed.zip"

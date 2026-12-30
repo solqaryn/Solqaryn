@@ -31,7 +31,10 @@ async function health(){
 }
 async function data(resp){
  must([200,201].includes(resp.status()),'HTTP_'+resp.status());
- const x=await resp.json();must(x.success===true,'API_CONTRACT');return x.data;
+ const x=await resp.json(),path=new URL(resp.url()).pathname;
+ // Auth and FinanzasController return ApiResponse; banking/reconciliation controllers return typed DTOs directly.
+ if(path==='/api/auth/login'||path==='/api/finanzas/movimientos'){must(x?.success===true&&Object.hasOwn(x,'data'),'API_ENVELOPE');return x.data;}
+ must(x!==null&&typeof x==='object'&&!Object.hasOwn(x,'success'),'API_RAW_TYPED_CONTRACT');return x;
 }
 async function login(browser,k){
  const t=k==='companyB'?f.B:f.A,ctx=await browser.newContext({baseURL:ADMIN,viewport:{width:1280,height:900},acceptDownloads:true,serviceWorkers:'block'}), state={};
@@ -57,7 +60,7 @@ async function login(browser,k){
  await p.locator('form button[type="submit"]').click();
  const login=await data(await response);must(login.nombreUsuario===prefix+k&&!login.sesionPlataforma&&login.empresaEntradaId===t.empresa,'SESSION_SCOPE');
  await p.waitForURL(u=>u.origin===ADMIN&&u.pathname!=='/login',{timeout:60000});
- const list=p.waitForResponse(r=>new URL(r.url()).pathname==='/api/cuentas-bancarias'&&r.request().method()==='GET',{timeout:60000});
+ stage(k+'_BANK_LIST');const list=p.waitForResponse(r=>new URL(r.url()).pathname==='/api/cuentas-bancarias'&&r.request().method()==='GET',{timeout:60000});
  await p.goto('/cuentas-bancarias',{waitUntil:'domcontentloaded'});const rr=await list;await data(rr);
  const headers={...Object.fromEntries(Object.entries(await rr.request().allHeaders()).filter(([k])=>['authorization','cookie','content-type','x-empresa-id','x-tenant-id'].includes(k))),origin:ADMIN,referer:ADMIN+'/cuentas-bancarias'};
  must(Boolean(headers.authorization)||Boolean(headers.cookie),'SESSION_HEADERS');result.auth++;persist();return{k,t,p,ctx,headers,state};
