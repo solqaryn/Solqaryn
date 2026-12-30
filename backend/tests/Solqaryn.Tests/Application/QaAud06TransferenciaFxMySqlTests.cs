@@ -168,9 +168,10 @@ public sealed partial class QaGeo01CatalogoMySqlTests
                     .Returns(fallo?Task.FromException(new InvalidOperationException("Auditoría de prueba fallida")):Task.CompletedTask);
                 return audit.Object;
             }
+            var runtime=await CrearRuntimeAud06Async(seed,ct);runtimeUser=runtime.User;
             async Task<int> Alta(int empresa,CreateCuentaBancariaDto dto,bool permiso=true,bool fallo=false)
             {
-                await using var db=new AppDbContext(opts,httpContextAccessor:ContextoMonetario(false,empresa));var s=Servicios(db,empresa,permiso);
+                await using var db=new AppDbContext(runtime.Options,httpContextAccessor:ContextoMonetario(false,empresa));var s=Servicios(db,empresa,permiso);
                 var svc=new CuentaBancariaService(new CuentaBancariaRepository(db),Auditoria(fallo),s.Base,s.Cuenta,new UnitOfWork(db));
                 var result=await svc.AddAsync(dto);return result.Id;
             }
@@ -193,7 +194,6 @@ public sealed partial class QaGeo01CatalogoMySqlTests
                 scope.Setup(x=>x.ObtenerActualAsync()).ReturnsAsync(new UsuarioScopeActual(Actor(empresa),2,"QA",true){EmpresaId=empresa});
                 return new(db,scope.Object,permiso.Object);
             }
-            var runtime=await CrearRuntimeAud06Async(seed,ct);runtimeUser=runtime.User;
             async Task<VistaTransferenciaFxDto> Cotizar(int empresa,int origen,int destino,string monto)
             {
                 await using var db=new AppDbContext(runtime.Options,httpContextAccessor:ContextoMonetario(false,empresa));

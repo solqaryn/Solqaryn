@@ -468,3 +468,9 @@ La publicación comercial es una proyección, no una autoridad monetaria. Sólo 
 
 ## QA COM-04 — Temporada y liquidación
 Colecciones 4/5 por empresa verificada, estado publicado y fecha UTC, orden prioridad/ID y límite sin duplicados. Manual con selección; automática acotada cuando existen referencias, sin ampliar una categoría inactiva. Stock variante operativa autoritativa y disponibilidad positiva; agotados, inactivos o sin fuente fuera. Precio único ERP COM-03, normal si no hay descuento real; sin alterar inventario. Portal conserva título táctil y muestra disponibilidad. [ADR](docs/adr/QA_COM04_TEMPORADA_LIQUIDACION.md). Validación real y cierre pendientes.
+
+## QA AUD-06 — control de alta bancaria secundaria
+
+Ejecución LIVE de QA exacta identificó una exigencia incorrecta de UPDATE en MonedaEspecificaciones y Monedas cuando el usuario técnico tenía sólo SELECT. Corrección de dos lecturas compartidas, sin elevar privilegios, sin DDL, sin tasas sintéticas globales. Tres accesos verificados; se archivó el primer fixture y se retiró su secreto. AUD-06 sigue en validación hasta pruebas completas A/B, reversión, conciliación, FX y acta.
+
+Validación causal de la corrección: MySQL desechable 1/1, compilación estricta sin fallos, [run 52701120391](https://github.com/solqaryn/Solqaryn/actions/runs/52701120391), job 163100504188; digest de evidencia 180372fe9f20c15552c12966997d4dd3ec153bea4a540486215c1c118e3716a8. Despliegue exacto QA y prueba autenticada final pendientes.

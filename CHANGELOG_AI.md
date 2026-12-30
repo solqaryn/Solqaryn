@@ -3960,3 +3960,9 @@ El contenido completo anterior de CHANGELOG_AI.md se conserva sin modificación 
 ## 2026-12-28 HN — COM-04 candidato temporada y liquidación
 
 Proyección pública por tenant de colecciones 4/5, stock autoritativo >0, selección automática acotada y precio ERP normal si no hay rebaja, vigencia, dedup y disponibilidad visible. Pruebas dirigidas 5/5 cero omitidos, lint y ambos builds aprobados (administrativo 649.99/650 kB); sin DDL, migración, permisos, DNS, producción ni compras. MAPA_ARQUITECTURA: ACTUALIZADO. LIVE pendiente.
+
+## 2026-12-30 HN — AUD-06 corrección causal de privilegios del alta secundaria
+
+Se reproduce HTTP 500 en QA compartida exclusivamente por `SELECT ... FOR UPDATE` sobre catálogo de monedas de lectura. Se reemplazan las dos lecturas por `FOR SHARE` sin alterar exclusión del tenant ni permisos de aplicación. La prueba dirigida usa el usuario mínimo para crear las cuentas, no root. Se revocaron 3 usuarios, se archivaron 2 empresas, se desactivaron 2 cuentas bancarias históricas y se retiró secreto efímero; 0 movimientos/raíces/conciliaciones. Matriz sigue V100, 67/83.
+
+Validación causal de la corrección: MySQL desechable 1/1, compilación estricta sin fallos, [run 52701120391](https://github.com/solqaryn/Solqaryn/actions/runs/52701120391), job 163100504188; digest de evidencia 180372fe9f20c15552c12966997d4dd3ec153bea4a540486215c1c118e3716a8. Despliegue exacto QA y prueba autenticada final pendientes.

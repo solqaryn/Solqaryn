@@ -1,0 +1,386 @@
+{
+  "sourceBase": "09dad5bf43e0cb51c67075aa0962e72348062e7f",
+  "candidateOnly": true,
+  "publishAllowed": false,
+  "files": [
+    {
+      "path": "backend/ops/tenant-backup-manifest.qa.json",
+      "previousBlob": "3aa9a3728f2efc04ec2aff44b401992a71934f78",
+      "blob": "10169f8d10d46a31778c1ab175289cc0ff054c3c",
+      "sha256": "807261573abc5d344c16b1b964ad88a4752059eabf209d09acfe08e69c43a2f7"
+    },
+    {
+      "path": "backend/src/API/Controllers/CuentaBancariaController.cs",
+      "previousBlob": "58a38afd9533798ade9d481ac97eb34c760e3358",
+      "blob": "d4724b0d67c9380c2b67f138fc9d81a63301ae42",
+      "sha256": "aee22a7f99f2c6b796b35061ac6e0320155dff0c9fb49ee09d4a342bdb43d308"
+    },
+    {
+      "path": "backend/src/API/Controllers/OperacionBancariaController.cs",
+      "previousBlob": "f55949d9dbb66b7cc009348fa712c72e33062329",
+      "blob": "ccceff635e39d0655f77fc189220eadff13e8142",
+      "sha256": "938454a358676b8dde66e1d848c8ad4d0c35cce967452330990ea28dfa94040c"
+    },
+    {
+      "path": "backend/src/API/Program.cs",
+      "previousBlob": "1fd8cd39de583f0907db0b280e9cea8117f99576",
+      "blob": "14ff98313098234f79f499caec765a60b9e96353",
+      "sha256": "7b06d35c9a6686d2b8dd64f49a00d86e38686830eb269434812c3d5f4d234bc0"
+    },
+    {
+      "path": "backend/src/Application/Bancos/OperacionBancariaService.cs",
+      "previousBlob": "39c8a586ee11e38ed2163c008dad927f85ae8e94",
+      "blob": "d0f697a75ddead5c232e628d07607ea2e4dd89d5",
+      "sha256": "fbc7238754566f30070e69fae6607a7f683e9ed63b12a1c4a223667bbdf98fa8"
+    },
+    {
+      "path": "backend/src/Application/DTOs/Bancos/CreateCuentaBancariaDto.cs",
+      "previousBlob": "f009e4d7fd6c8ca672b2973b710656cf47b93799",
+      "blob": "87d160c70e8a9b666c8de877542398fa1fe059a3",
+      "sha256": "421af02044a32ce9fe33e794a7938ecdb1ecf796b8f730a648968e6db883a9db"
+    },
+    {
+      "path": "backend/src/Application/DTOs/Bancos/CuentaBancariaDtos.cs",
+      "previousBlob": "868db196efa472424c52b2655991b1d149cc9b52",
+      "blob": "859bbd988aeccd253e55f6cfd29cc981736cf0e3",
+      "sha256": "1f74de469148c4c873b4650064b0f10bc3178990a5b9e52fe4f3073f48e8d0f8"
+    },
+    {
+      "path": "backend/src/Application/DTOs/Bancos/OperacionBancariaRequestDtos.cs",
+      "previousBlob": "552dadf6499f05d246adecf0bc0586ef623b351b",
+      "blob": "81813b2f938951b6b8ec7d32474cab319c9cc96b",
+      "sha256": "dd2fce4f553df69174a81df9f3bd9b2e6a5c0d565058e25ec23d264641754a98"
+    },
+    {
+      "path": "backend/src/Application/DTOs/CuentaPorPagarDto.cs",
+      "previousBlob": "27906ebd6e95acce1ee54fc4240ef930293d1882",
+      "blob": "54f15ffd141c4a31132cd584d8dce12617a778dc",
+      "sha256": "d8ce43270e1b585a52a4e1bf327af64edc8a2b7903dea71bda07ec3700f2e7bf"
+    },
+    {
+      "path": "backend/src/Application/DTOs/FacturaDto.cs",
+      "previousBlob": "3e3723d9f9618ce61ad9133a85aea9e82c395c39",
+      "blob": "e3098e1f4d12863a0bbe5aa007a927479a2853bf",
+      "sha256": "2a475d6fc1f7d1f0c3b5143b5719d14146500a30636c0155e6aab5b163024a26"
+    },
+    {
+      "path": "backend/src/Application/Interfaces/IMonedaCuentaBancariaService.cs",
+      "previousBlob": null,
+      "blob": "38e76a7f6ac3b39b3adb7e23ecb58976db583d4a",
+      "sha256": "18bd6e8f0acee0e7755c8c9379716f4085a60c57f11add34be194713d8ccbd4a"
+    },
+    {
+      "path": "backend/src/Application/Interfaces/IMovimientoFinancieroRepository.cs",
+      "previousBlob": "3254f21693fecbe033fe91e163f7bc40aa53ad18",
+      "blob": "9f0f09a518045d2d19aab1ba46b69f8a607a4624",
+      "sha256": "e978720a3211dd10af455236d8b3b5927fd83ff28438dbf59f986f43453826e2"
+    },
+    {
+      "path": "backend/src/Application/Interfaces/IOperacionBancariaService.cs",
+      "previousBlob": "c79ed93d07e22e3916f2b78778902ac938b39a06",
+      "blob": "a8c8b998dfd10426706af2a22b5b8d50e9fa64fc",
+      "sha256": "4914675fbb8d58e9719fb1f44ae74b93e40877d290d8312d053d61f01142d243"
+    },
+    {
+      "path": "backend/src/Application/Services/ConciliacionBancariaService.cs",
+      "previousBlob": "6ebcfdc25aae939655617fcf4345ad024dc05d23",
+      "blob": "5b2438e5d0b3d089d8b514c913ef399809c966c1",
+      "sha256": "deba666954ece144464ff241fd0389cde52dbe898424f4507e2556aeab39b39f"
+    },
+    {
+      "path": "backend/src/Application/Services/CuentaBancariaService.cs",
+      "previousBlob": "92a51f98ff3ee18526120ce1933f24062b5e45f2",
+      "blob": "bafa7f76d297ef2a51bbfedae19f73f13142f54c",
+      "sha256": "27edb2698b1e15aed21fe0be7192264e224555e26e09b03388c994986feead70"
+    },
+    {
+      "path": "backend/src/Application/Services/CuentaPorPagarService.cs",
+      "previousBlob": "773905d1e06cdd0a7355b0c8a44c44b828f050c5",
+      "blob": "06ecdb4297f009f69e4c339de60b9c0d5a4a884d",
+      "sha256": "a5c396f288fb835465cd13ffa013e2263fcedc727ec9cc23a735a5532d4e2dcf"
+    },
+    {
+      "path": "backend/src/Application/Services/FacturaService.cs",
+      "previousBlob": "674df708cba58a2059d32f2c2ede5bc55abd330a",
+      "blob": "34bbcb29c23295a325215e9d39b7b50882404057",
+      "sha256": "7f55b3d4aeee3bfd71f80c56c7f4929fbb99c1b2370f968aaccec34ce558118c"
+    },
+    {
+      "path": "backend/src/Domain/Entities/Bancos/CuentaBancaria.cs",
+      "previousBlob": "d0c9c20395a263dc0a7f13e92b895f170ce9c166",
+      "blob": "48c3f989160464a42089ed0d9d59d0d0ee4b1de8",
+      "sha256": "f9067c3f1a61d855fa1a5e9db79d6c8ea5e690e6769a4bb676f1c7e8f226edec"
+    },
+    {
+      "path": "backend/src/Domain/Entities/Bancos/LiquidacionMonetariaRegistro.cs",
+      "previousBlob": null,
+      "blob": "ab5760d655955e64820e580e800b9e8b22f7f835",
+      "sha256": "fca6579fc173e86a315e7a02882bc86d9992b9eccc82f23b10918409d7fd0cbf"
+    },
+    {
+      "path": "backend/src/Domain/Entities/MovimientoFinanciero.cs",
+      "previousBlob": "ce144ff9a16a7b659f08d0095c11fa637789c7ab",
+      "blob": "d6517217bdafe0fa3aa9b2a182216682dd3bbc83",
+      "sha256": "2c2e81397e2858fa7cc2a8c2d0c31e373f021cde716e0826b2c3da5c74daf4c9"
+    },
+    {
+      "path": "backend/src/Domain/ValueObjects/LiquidacionMonetariaOperacion.cs",
+      "previousBlob": null,
+      "blob": "d9c754594f2a3fea997e5d53d8a6256308bde98a",
+      "sha256": "cd2dd01711797686ae30a6c94b937921fd13e13fa91d309cd92ea689aa00a2fa"
+    },
+    {
+      "path": "backend/src/Infrastructure.Migrations/Migrations/20261230052000_QaCuentaMonedaSecundaria.cs",
+      "previousBlob": null,
+      "blob": "d84d48030aa385941d436da8c4827b55d8e917d4",
+      "sha256": "d7d756894b522fa3194d07b5dbf129facb662324f0a0bbba7112780db6a74098"
+    },
+    {
+      "path": "backend/src/Infrastructure.Migrations/Migrations/20261230053000_QaLiquidacionMonetaria.cs",
+      "previousBlob": null,
+      "blob": "bbb2179db39fd7f485abf8b10a12203b3470619f",
+      "sha256": "c244d05525fba295122e4cb9a5ad3ac284ca58d17bb79df13ccdf70f0316e791"
+    },
+    {
+      "path": "backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.QaLiquidacion.cs",
+      "previousBlob": null,
+      "blob": "1a2198c194ef429d4a9fab6306bb8622f2a1ca4a",
+      "sha256": "ff94759cba1fa55e0bc0ddbd546a458969a836c41bed3447b33a5609580a7c15"
+    },
+    {
+      "path": "backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.QaMonedaBase.cs",
+      "previousBlob": "4e13c09603e4553028cec97309d0b5e1dd2df092",
+      "blob": "5b02b4074d8bf23a036f470a2ba6714457fef208",
+      "sha256": "de3b3c0adb9c8b8ff87eb46cb9fcd5a7fcd5d870ac64a981f57201db90839f96"
+    },
+    {
+      "path": "backend/src/Infrastructure/Persistence/AppDbContext.Liquidacion.cs",
+      "previousBlob": null,
+      "blob": "282b8ff40a222575d12c03cdf0d0f8f4421c8588",
+      "sha256": "97ffa376653bca9b30393411319d3a937a15a4dba4b09e7e9f29da164288daab"
+    },
+    {
+      "path": "backend/src/Infrastructure/Persistence/AppDbContext.Moneda.cs",
+      "previousBlob": "e0679f42b914ab8bf83824b0d84f60c8592aeb80",
+      "blob": "42d75c7a9a5edca5810575ce30110272bdc90b8c",
+      "sha256": "b719e106fb5666399f3e94264bf86aa0780e492a1e043890ee98cbfa4de03ef9",
+      "priorAud06Blob": "4389526acb6ff42a14aa34b4abd4b048f9b417d9",
+      "priorAud06Sha256": "5868b0f0cddfd3f07a7b1173c6a5435f2d42afb366b29e677175661dd7df3d75"
+    },
+    {
+      "path": "backend/src/Infrastructure/Persistence/AppDbContext.cs",
+      "previousBlob": "ef5d290f3f457b0b548c4f906331aebd1ef60c4d",
+      "blob": "c26b94c13398b0ce399ad108b2abfc515e877382",
+      "sha256": "b4d3613dcf973e6564697857e995132b27cf8086d85ea50ba73ad9a3f978f92b"
+    },
+    {
+      "path": "backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs",
+      "previousBlob": "787ec3890af83423ecd3c62ff1ebad06005dd21d",
+      "blob": "c06c9d9d81bd6e022bf57b716c61a3f6c9692c6b",
+      "sha256": "58393bac5eb161817481e82bd9be82099bf0b09ee989d8984924e621e4191da1"
+    },
+    {
+      "path": "backend/src/Infrastructure/Persistence/Configurations/LiquidacionMonetariaRegistroConfiguration.cs",
+      "previousBlob": null,
+      "blob": "1f64bc2bd6e62c4b884a29b7b39bde77dd6e4bd9",
+      "sha256": "10e8fd1d78a2a1671f73bbb81aa4a50d850cca242e4f9b3046367d6273511a66"
+    },
+    {
+      "path": "backend/src/Infrastructure/Persistence/Configurations/MovimientoFinancieroConfiguration.cs",
+      "previousBlob": "eeaad10749223a78d85458415ba6f01c06b4809f",
+      "blob": "1a3b3dd8250c5444099ded4a00ca29f9da8c33e2",
+      "sha256": "4910c0685006fe4d1cb33d3d81a658b2318bc207729663fa76244846fc87972d"
+    },
+    {
+      "path": "backend/src/Infrastructure/Persistence/MonedaBaseModel.cs",
+      "previousBlob": "eb361891d5ff5ea5c0ca8d6242351b90d6b148f6",
+      "blob": "b4fd63fcab8bc8e4876d6cd32182b99072108acd",
+      "sha256": "51e349ae6933f4798832453a1e04ae3a3cf6ff854a8b5a40b08aa4be0beb3e17"
+    },
+    {
+      "path": "backend/src/Infrastructure/Persistence/QaAud06CuentaMonedaPhysicalContract.cs",
+      "previousBlob": null,
+      "blob": "2c0101322c12ad5b61531338246afc9652521c66",
+      "sha256": "453caaf551ff3cc1a139c4305c7ca2fa3cbca748eb5199be39c6061f6d677351"
+    },
+    {
+      "path": "backend/src/Infrastructure/Persistence/QaAud06LiquidacionPhysicalContract.cs",
+      "previousBlob": null,
+      "blob": "1e4e85752ca6ad27ecf81bf35d6bf4974fd7f40c",
+      "sha256": "d42071c87651d1054433074fd1fdba242b0f6f64689aa5c1708491923a58e66c"
+    },
+    {
+      "path": "backend/src/Infrastructure/Repositories/MovimientoFinancieroRepository.BaseBancaria.cs",
+      "previousBlob": null,
+      "blob": "59a3dedceb362ea5d187c99785a05ba3e95c91c3",
+      "sha256": "5d82a8bc0390fba44f44ac4fdfe952f7ae5b9a795c8244d9fd864b4854089ea9"
+    },
+    {
+      "path": "backend/src/Infrastructure/Repositories/MovimientoFinancieroRepository.DocumentoFx.cs",
+      "previousBlob": null,
+      "blob": "3e907d9f593f7b743b7aeae962de4511f8522a4b",
+      "sha256": "78683b99fc298ffcf5ff89ad82ae5c5098b455fe36f4af78ef922432491eff23"
+    },
+    {
+      "path": "backend/src/Infrastructure/Repositories/MovimientoFinancieroRepository.Liquidacion.cs",
+      "previousBlob": null,
+      "blob": "c3736ca7446f7cc483dad210eaa80a62ef45449e",
+      "sha256": "c0439bcbe655f83b79ec0104d89bf9ae22d9d30e325c664cf635ed211d4163f0"
+    },
+    {
+      "path": "backend/src/Infrastructure/Repositories/MovimientoFinancieroRepository.cs",
+      "previousBlob": "13d73512647554196b027c1f560684c53cb64b90",
+      "blob": "90b6592bbb14f7398c26002be6712d70d5a10055",
+      "sha256": "c1baa2168c9f375523318fed2fe0ea13be400eb3c76f9c6c6bccf45f2b28b0fc"
+    },
+    {
+      "path": "backend/src/Infrastructure/Services/MonedaCuentaBancariaService.cs",
+      "previousBlob": null,
+      "blob": "dd9945b7a053cf63f5db2db686ee5c4d2115e021",
+      "sha256": "d1341dd6c072c2fa97ac035dc565197812cade194b25efac07e2e0ccb295554a"
+    },
+    {
+      "path": "backend/tests/Solqaryn.Tests/Application/QaAud06CuentaMonedaMySqlTests.cs",
+      "previousBlob": null,
+      "blob": "945cf5ecf6718bf0f3204ce913a559c7c19cd98e",
+      "sha256": "4e8ac76406caaae020fc8c3820c2e02beade184ae3f90b4432f36a1e9a4481aa"
+    },
+    {
+      "path": "backend/tests/Solqaryn.Tests/Application/QaAud06DocumentoFxMySqlTests.cs",
+      "previousBlob": null,
+      "blob": "c1da67f964f45ddeb41473c885fdf7f790612217",
+      "sha256": "21053b82a22a90bed0e02ea6d258a4c7bcea3f793de17232008b8c15b43d7965"
+    },
+    {
+      "path": "backend/tests/Solqaryn.Tests/Application/QaAud06LiquidacionPhysicalTests.cs",
+      "previousBlob": null,
+      "blob": "0b0b8ff75ef66889d9621715a41f578a5bde43f9",
+      "sha256": "fdca7729fbc599405a48b39dd4af6db4f36d009ecc00094ae461603a9b57e52f"
+    },
+    {
+      "path": "backend/tests/Solqaryn.Tests/Application/QaAud06LiquidacionRegistroTests.cs",
+      "previousBlob": null,
+      "blob": "926da9d871823448a5aaf1e3bc7a75b35937bbcc",
+      "sha256": "d0dee313c00de17d1aefcb442dd10506e83840b82ddf816314c2bdf2ded73cad"
+    },
+    {
+      "path": "backend/tests/Solqaryn.Tests/Application/QaAud06TransferenciaFxMySqlTests.cs",
+      "previousBlob": null,
+      "blob": "ee5094ceba81ad098ccf6983f7a532fe1f912d8a",
+      "sha256": "99cba78f729b01a1585009f203b57e20e31d0288bc28c70ff55acf7298b89354",
+      "priorAud06Blob": "30303215c78e70cee059ee7b5c775c8d4adb372f",
+      "priorAud06Sha256": "4ae75b1934e5dadfbc57a94f1fda107a3e88d4de98dbb6809969732820630a00"
+    },
+    {
+      "path": "backend/tests/Solqaryn.Tests/Application/TenantBackupContractTests.cs",
+      "previousBlob": "8df575bbac7a553204ade89b78aa9902f3c5e259",
+      "blob": "7c8b9abe3637e3bf7d697a1e8eb57735928f294a",
+      "sha256": "12a5660a1fad178d50d8070b6fba46de268c8131fdd5f8fbda09a1b978c29d77"
+    },
+    {
+      "path": "frontend/src/app/core/models/cuenta-bancaria.ts",
+      "previousBlob": "1d1674fd0ca17437ced779a0f8ef2f7fbebe8675",
+      "blob": "bde6b0f55f99a927cb21d48b879ad318d63b40c7",
+      "sha256": "b85c3d38089469b738e923f22fb5c68791b9348c72c2da4dcf04678c23dc6ffe"
+    },
+    {
+      "path": "frontend/src/app/core/models/cuenta-por-pagar.model.ts",
+      "previousBlob": "8f81e407f585e137c6fea48ffb464f8d8d5e4098",
+      "blob": "c6d9ea1d1ad2a06e95c8c849160f63e0eee8d651",
+      "sha256": "ad353357374f97a8f263b06b1bf1170c007a772f3a6ccd75f92c774c91b9adb2"
+    },
+    {
+      "path": "frontend/src/app/core/models/factura.model.ts",
+      "previousBlob": "5e44e85b7abfb6bdae49eae50fdc60c437187218",
+      "blob": "c68feb15641219a1cb27fca24675a653e6b20dbd",
+      "sha256": "6589791fd32014fc4fcac09a65451087d9170e3f8aa628c4deaef55650d5d12f"
+    },
+    {
+      "path": "frontend/src/app/core/models/liquidacion-fx.spec.ts",
+      "previousBlob": null,
+      "blob": "66b6281346cd18c6c97fa0ab1f93bb5b902ffb9e",
+      "sha256": "3feab490c13d2a8e2dfc17ae74ae4b259a130198f08b4f79cf8f522d4797fde2"
+    },
+    {
+      "path": "frontend/src/app/core/models/liquidacion-fx.ts",
+      "previousBlob": null,
+      "blob": "6320ba904b4698e98669da8cc007aac4d072946a",
+      "sha256": "2e4140defdab9ffaefafa8a4bb47425ccca2206a0f7ea62531dc5187f44c05e6"
+    },
+    {
+      "path": "frontend/src/app/core/services/cuenta-bancaria.service.ts",
+      "previousBlob": "5af68549f02fd7cacd01c0402c3900cfbc2fa16d",
+      "blob": "f6027276f39de49b968f6078e4926e906eba270b",
+      "sha256": "4bdaa02190897ab57b3d7b84a1927c70f13334296a8ab428759376e4d044b0b0"
+    },
+    {
+      "path": "frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.html",
+      "previousBlob": "b0e7e4a7debf8cb83e834a59143574da33c18af8",
+      "blob": "6904749a3fd1bc012055403cbf8b04f918310aca",
+      "sha256": "b71d2316de15a44fb2d6cd065684c5ebc295d5987574788e2f5cb1392e5a104f"
+    },
+    {
+      "path": "frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.spec.ts",
+      "previousBlob": "8517253d87b225f2fcd535135040bae8232fb4d3",
+      "blob": "873c3189242b330617e88ac1c4884d4204333bbf",
+      "sha256": "6eaa342eb08d8c98133a6fc19c504c6004feaea9feae290f2889e67123927239"
+    },
+    {
+      "path": "frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.ts",
+      "previousBlob": "f97502fb4a47e64053f0dbb08243531e23677d19",
+      "blob": "d2e40af0e2b24e1345fa2f5d85d78dfc996ab13d",
+      "sha256": "d85a1aa5cf145e39add8955f8d72b58848bfa46ffad6641b5f55c437388b3112"
+    },
+    {
+      "path": "frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.conciliacion.spec.ts",
+      "previousBlob": "e4ef2676ab74917966d4e2370e0a8a80d0691be5",
+      "blob": "8ff2aa99a01468d62b7960913c8b09927cf65175",
+      "sha256": "653d04a6360e3dceb2896fcdb95d5ec0b3ab08980786d0bce424912243f3ca23"
+    },
+    {
+      "path": "frontend/src/app/features/facturas/factura-pagos.component.html",
+      "previousBlob": "bf675caeda5a916c438a4e733afc4b2be228107a",
+      "blob": "72c5cc11db2dc9df91468456d5e0d27765df16f5",
+      "sha256": "d5273d8ba6cfa7a9e75b85e24595af28cc95a5372952935ec2653ae4800c0f50"
+    },
+    {
+      "path": "frontend/src/app/features/facturas/factura-pagos.component.spec.ts",
+      "previousBlob": "804d66de895e0cc7deab4325a53757b58a828e5c",
+      "blob": "0278680c5eb15c0323bfa400b29a084511cfe83f",
+      "sha256": "9e93bee45500392766ebc7860094f8d132b07df1f0645aeef6d76f3c459e34f5"
+    },
+    {
+      "path": "frontend/src/app/features/facturas/factura-pagos.component.ts",
+      "previousBlob": "7638c4157168589419486246b94da32ec820786f",
+      "blob": "81cfe36c4debf543be83fabadc23eb510ec798d0",
+      "sha256": "fcb8c18735b2c1f9d3123d8369cc34ba8b9bdec758b364116e159028dcd2878a"
+    },
+    {
+      "path": "frontend/src/app/features/finanzas/cuentas-por-pagar/cuentas-por-pagar.component.spec.ts",
+      "previousBlob": "adacc220929f585056656a7bbfde74f6bffabfee",
+      "blob": "7b5fcf5fa9bdd6e78ec930d88e496e962c2e9940",
+      "sha256": "9c04e429004ddc5b5514bf624626cb7298acfec3c091cbfabb020c7f39972229"
+    },
+    {
+      "path": "frontend/src/app/features/finanzas/cuentas-por-pagar/cuentas-por-pagar.component.ts",
+      "previousBlob": "3a43b01a3a949fdb50950b5183f8e139763859be",
+      "blob": "ce5ad6d00adaa2eed190616bfcf042ba5cc08aed",
+      "sha256": "6e2e7d3bed6323aa642caee40adb43538bf50f060424e0cda1f51f162b8e8f7a"
+    },
+    {
+      "path": "frontend/src/app/features/finanzas/cuentas-por-pagar/cxp-solicitud.ts",
+      "previousBlob": "b2670fbab19745e6e496eba6ce0b87efe9163612",
+      "blob": "54d3b5d31d5ea6ef6ce1d0c1b8ebe3a33909189e",
+      "sha256": "14cf5b34af7c8d021506907f5457bc7c0862a275ddaf38179409f2483da5d26b"
+    },
+    {
+      "path": "frontend/src/app/shared/tesoreria/destino-tesoreria.component.ts",
+      "previousBlob": "7f5e3c55245fa5fff18ed06b84a11f70c1ccb008",
+      "blob": "b7c39f286a6d78490a3f0ea042ea3cfd561b5a42",
+      "sha256": "dbe33e56f25e55998d2309a9c9442df591e8a4aeeaa8e72f68ff1664f860832f"
+    }
+  ],
+  "amendsManifestSha256": "cdf24ef0dd35b981cdd3dc3910003ba77685754a202a99a9ec31a37a4c41af24",
+  "amendsRuntimeRevision": "294f81b726993efbe71eb625dd024b79bbadc956",
+  "correction": "Alta cuenta bancaria secundaria: SELECT FOR SHARE en catálogo y test con usuario mínimo"
+}

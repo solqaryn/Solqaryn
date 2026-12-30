@@ -583,3 +583,9 @@ Ruta `/cargas-masivas`; `CargasMasivasController`, `ICargaMasivaService`, `Carga
 
 ## QA COM-04 — Temporada y liquidación
 Colecciones 4/5 por empresa verificada, estado publicado y fecha UTC, orden prioridad/ID y límite sin duplicados. Manual con selección; automática acotada cuando existen referencias, sin ampliar una categoría inactiva. Stock variante operativa autoritativa y disponibilidad positiva; agotados, inactivos o sin fuente fuera. Precio único ERP COM-03, normal si no hay descuento real; sin alterar inventario. Portal conserva título táctil y muestra disponibilidad. [ADR](docs/adr/QA_COM04_TEMPORADA_LIQUIDACION.md). Validación real y cierre pendientes.
+
+## QA AUD-06 — alta con catálogo de sólo lectura
+- `backend/src/Infrastructure/Persistence/AppDbContext.Moneda.cs`: dos candados compartidos del catálogo; control de tenant y bloqueo exclusivo de configuración no modificados.
+- `QaAud06TransferenciaFxMySqlTests.AUD06_transferencia_multimoneda_AB_saldo_reintento_reversion`: credencial MySQL restrictiva también durante alta base y secundaria, no sólo durante transferencia. [ADR AUD-06](docs/adr/QA_AUD06_LIQUIDACION_MONETARIA.md).
+
+Validación causal de la corrección: MySQL desechable 1/1, compilación estricta sin fallos, [run 52701120391](https://github.com/solqaryn/Solqaryn/actions/runs/52701120391), job 163100504188; digest de evidencia 180372fe9f20c15552c12966997d4dd3ec153bea4a540486215c1c118e3716a8. Despliegue exacto QA y prueba autenticada final pendientes.

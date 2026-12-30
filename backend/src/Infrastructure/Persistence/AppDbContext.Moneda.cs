@@ -43,10 +43,10 @@ public partial class AppDbContext
         Moneda? moneda;
         if(Database.IsRelational())
         {
-            // Comparte el bloqueo de fila con la publicación/retiro del catálogo.
+            // Bloqueo compartido de catálogo de sólo lectura: excluye publicación/retiro sin exigir UPDATE.
             // El lock de ConfigEmpresas ya está adquirido por la misma escritura.
-            regla=(await MonedaEspecificaciones.FromSqlInterpolated($"SELECT * FROM MonedaEspecificaciones WHERE Id={auth.Unidad.EspecificacionId} FOR UPDATE").AsNoTracking().ToListAsync(ct)).SingleOrDefault();
-            moneda=(await Monedas.FromSqlInterpolated($"SELECT * FROM Monedas WHERE Id={auth.Unidad.MonedaId} FOR UPDATE").AsNoTracking().ToListAsync(ct)).SingleOrDefault();
+            regla=(await MonedaEspecificaciones.FromSqlInterpolated($"SELECT * FROM MonedaEspecificaciones WHERE Id={auth.Unidad.EspecificacionId} FOR SHARE").AsNoTracking().ToListAsync(ct)).SingleOrDefault();
+            moneda=(await Monedas.FromSqlInterpolated($"SELECT * FROM Monedas WHERE Id={auth.Unidad.MonedaId} FOR SHARE").AsNoTracking().ToListAsync(ct)).SingleOrDefault();
         }
         else
         {
