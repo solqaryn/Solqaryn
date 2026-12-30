@@ -33,10 +33,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 92e597cf048a06d23bc89992ab6ff51723af96d4
+          test "$(git rev-parse HEAD^)" = 5d27328a782cf6c74c673ca5e936236fccb9b97e
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          diff -u <(printf '%s\n' .github/qa/qa-aud06/lectura-lock.patch.b64 .github/workflows/qa-aud06-lectura-lock.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          diff -u <(printf '%s\n' .github/workflows/qa-aud06-lectura-lock.yml .github/workflows/qa-aud06-integrado-modelo.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
           git diff --exit-code HEAD^ HEAD -- backend frontend
           gh api repos/solqaryn/Solqaryn/actions/jobs/163041584957 | jq -e '.run_id==52683062582 and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/artifacts/18212811964 | jq -e '.digest=="sha256:146e87280017434548ee454dc3644ff23660df98d957c47c0671e293a10accf4"' >/dev/null
@@ -92,7 +92,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: '10.0.401'
-      - name: Transferencia concurrente: identidad y saldo con lecturas actuales
+      - name: Transferencia concurrente con identidad y saldo actuales
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/aud06-cuenta"

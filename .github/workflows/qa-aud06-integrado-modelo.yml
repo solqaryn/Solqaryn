@@ -21,10 +21,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 09dad5bf43e0cb51c67075aa0962e72348062e7f
+          test "$(git rev-parse HEAD^)" = 5d27328a782cf6c74c673ca5e936236fccb9b97e
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          diff -u <(printf '%s\n' .github/qa/qa-aud06/source-manifest.json .github/workflows/qa-aud06-integrado-modelo.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          diff -u <(printf '%s\n' .github/workflows/qa-aud06-lectura-lock.yml .github/workflows/qa-aud06-integrado-modelo.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
           git diff --exit-code HEAD^ HEAD -- backend frontend
           gh api repos/solqaryn/Solqaryn/actions/jobs/163041584957 | jq -e '.run_id==52683062582 and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/artifacts/18212811964 | jq -e '.digest=="sha256:146e87280017434548ee454dc3644ff23660df98d957c47c0671e293a10accf4"' >/dev/null
@@ -130,8 +130,7 @@ jobs:
           assert len(re.findall(r'ADD COLUMN',docs,re.I))==3
           assert '20261230052000_QaCuentaMonedaSecundaria' in s and '20261230053000_QaLiquidacionMonetaria' in s
           assert not re.search(r'\b(?:DROP TABLE|DROP DATABASE|DELETE FROM|TRUNCATE TABLE)\b',s,re.I)
-          p.with_name('sql-integrity.json').write_text(json.dumps({'sha256':hashlib.sha256(b).hexdigest(),'bytes':len(b),'from':'20261230025000_QaCompraDocumentoReservaR2','to':'20261230053000_QaLiquidacionMonetaria','candidateOnly':True,'applied':False},indent=2)+'
-')
+          p.with_name('sql-integrity.json').write_text(json.dumps({'sha256':hashlib.sha256(b).hexdigest(),'bytes':len(b),'from':'20261230025000_QaCompraDocumentoReservaR2','to':'20261230053000_QaLiquidacionMonetaria','candidateOnly':True,'applied':False},indent=2)+chr(10))
           print('AUD06_MODEL_SNAPSHOT=PASS; DDL_EXACTO_NO_APLICADO')
           PY2
           dotnet test Solqaryn.sln --configuration Release --no-build --filter "Category!=Integration" --logger "trx;LogFileName=aud06-regresion.trx" --results-directory "$RUNNER_TEMP/aud06-integrado"
