@@ -33,16 +33,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = b29d7e362ffb6bf9a68eee1f0c8c42bf883c7e98
+          test "$(git rev-parse HEAD^)" = d22b1946630164cee496c4910e75aa59f6125aaf
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          diff -u <(printf '%s\n' .github/qa/qa-aud06/visual-readonly.cjs .github/workflows/qa-aud06-visual-readonly.yml frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.html frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.scss | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          diff -u <(printf '%s\n' .github/qa/qa-aud06/visual-readonly.cjs .github/workflows/qa-aud06-visual-readonly.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
           git diff --exit-code cdbc5132ba5b43c5555e81c059b652c852916534 HEAD -- backend
           test "$(git hash-object .github/qa/qa-aud06/disposable-fixture.cs)" = 491d6b91f93a106a4a6fbaa9d144717d8897584f
-          test "$(git hash-object .github/qa/qa-aud06/visual-readonly.cjs)" = 1f6a8eb84c9238f435f6b72a2d994e8b56cc5f28
+          test "$(git hash-object .github/qa/qa-aud06/visual-readonly.cjs)" = 2b44beb6dbabe398811bc51b6126594c44edf049
           test "$(git hash-object frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.html)" = abff7c7aee5cb58a3fb55e39496c6c4c8da1f15f
           test "$(git hash-object frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.scss)" = d247ec337e42fd0c71e66815add753a8c9129060
           node --check .github/qa/qa-aud06/visual-readonly.cjs
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163113187333 | jq -e '.run_id==52704992216 and .conclusion=="failure" and ([.steps[]|select(.name=="Preparar navegador y compilar API" and .conclusion=="success")]|length)==1' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/163106075533 | jq -e '.run_id==52702818809 and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/163100984970 | jq -e '.run_id==52701264242 and .conclusion=="success"' >/dev/null
           cp .github/qa/qa-aud06/disposable-fixture.cs backend/tests/Solqaryn.Tests/Application/QaAud06DisposableBrowserFixture.cs
@@ -62,8 +63,7 @@ jobs:
           npm install -g npm@11.19.0
           npm ci
           bash ../.github/qa/install-chromium.sh
-          npm run test:unit -- --include=src/app/features/cuentas-bancarias/cuentas-bancarias.component.spec.ts --include=src/app/features/cuentas-bancarias/cuentas-bancarias.component.n43e.spec.ts
-          npm run build:prod
+          # El frontend exacto ya pasó 38/38 y build en el job anterior.
       - name: Ejecutar UI y cotizaciones sin transferir, auditar y destruir
         env:
           ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_aud06_design_only;User=root;Password=root;'

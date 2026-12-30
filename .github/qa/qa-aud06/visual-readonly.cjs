@@ -54,15 +54,17 @@ async function layout(a,w){
  const p=a.p;await p.setViewportSize({width:w,height:900});
  await p.goto(C,{waitUntil:'domcontentloaded'});const table=p.locator('table.bank-account-table');
  await table.getByText(a.base.nombre,{exact:true}).first().waitFor();await fonts(p);
- const res=await table.evaluate(t=>{
+ stage(a.k+"_TABLE_"+w);const res=await table.evaluate(t=>{
   const cr=t.getBoundingClientRect(),rows=[...t.querySelectorAll('tr.mat-mdc-row')],rect=e=>e.getBoundingClientRect();
   const valueOK=[...t.querySelectorAll('.bank-cell-value')].every(e=>e.scrollWidth<=e.clientWidth+1&&rect(e).width>=45&&rect(e).height<130&&rect(e).right<=cr.right+1);
   const actions=[...t.querySelectorAll('button[aria-label]')].every(e=>rect(e).width>=40&&rect(e).height>=40&&rect(e).right<=cr.right+1&&rect(e).left>=cr.left-1);
   const labels=[...t.querySelectorAll('.bank-mobile-label')];
   const mobileLabels=labels.every(e=>getComputedStyle(e).display!=='none'&&rect(e).width>=45&&rect(e).height<70);
   const desktopLabels=labels.every(e=>getComputedStyle(e).display==='none');
-  return {rows:rows.length,valueOK,actions,mobileLabels,desktopLabels,stacked:rows.every(e=>getComputedStyle(e).display==='grid'),docFit:document.documentElement.scrollWidth<=innerWidth+1,tableFit:t.scrollWidth<=t.clientWidth+1,icons:[...t.querySelectorAll('mat-icon')].every(e=>e.scrollWidth<=e.clientWidth+1)};
+  return {rows:rows.length,valueOK,actions,mobileLabels,desktopLabels,stacked:rows.every(e=>getComputedStyle(e).display==='grid'),docFit:document.documentElement.scrollWidth<=innerWidth+1,tableFit:t.scrollWidth<=t.clientWidth+1,icons:[...t.querySelectorAll('mat-icon')].every(e=>e.scrollWidth<=e.clientWidth+1),dimensions:{table:[t.clientWidth,t.scrollWidth,cr.width],row:rows.map(e=>[rect(e).width,rect(e).height,getComputedStyle(e).display]),values:[...t.querySelectorAll('.bank-cell-value')].map(e=>[rect(e).width,rect(e).height,e.clientWidth,e.scrollWidth,rect(e).right-cr.right]),buttons:[...t.querySelectorAll('button[aria-label]')].map(e=>[rect(e).width,rect(e).height,rect(e).left-cr.left,rect(e).right-cr.right]),icons:[...t.querySelectorAll('mat-icon')].map(e=>[e.clientWidth,e.scrollWidth]),window:[innerWidth,document.documentElement.scrollWidth]}};
  });
+ console.log('AUD06_VISUAL_GEOMETRY '+JSON.stringify(res));
+ await p.mouse.move(0,0);await table.screenshot({path:out+'/'+a.k+'-table-'+w+'.png'});
  must(res.rows===2&&res.valueOK&&res.actions&&res.docFit&&res.tableFit&&res.icons,'READABLE_TABLE_'+w);
  must(w<=900?res.stacked&&res.mobileLabels:!res.stacked&&res.desktopLabels,'RESPONSIVE_LABELS_'+w);
  const view=table.getByRole('button',{name:'Ver cuenta '+a.base.nombre});must(await view.isVisible(),'READABLE_ACTION');
