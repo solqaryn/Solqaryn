@@ -1,3 +1,7 @@
+
+## 2026-12-29 — QA AUD-04: inventario editorial residual
+
+- Se amplía el inventario histórico de QA-UI-04 a las superficies frontend/API y mensajes de negocio, con lectura UTF-8 estricta y clasificación de señales frente al SHA documental de diciembre. Sin cambios de aplicación, datos, autenticación ni otros entornos. El inventario no certifica por sí solo toda la presentación.
 ## QA AUD-03 — evidencia completa y gate de cierre
 
 - 19/19 pruebas: 19 paletas/76 vistas, 12 recorridos de seis temas, negativo y reducción de movimiento, catálogo oscuro y pestañas con primario/botón distintos. Candidato CSS c480d51, build 649,73 kB, Vercel administrativo dedicado QA b2b74f9c READY por equivalencia de fuente, ventana compartida login visible. Render/portal público/MySQL/R2/producción sin cambios, sin paletas guardadas. Se concilian ZIPs exactos, evidencia histórica y smoke anónimo en gate; sólo tras PASS 65/83. AUD11 permanece sin autenticación real. No WCAG integral.
