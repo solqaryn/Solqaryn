@@ -1,0 +1,63 @@
+name: QA - AUD04 evidencia visual ERP
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud04-erp-font-proof.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  erp-visual:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PLAYWRIGHT_TEST_BASE_URL: http://127.0.0.1:4200
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Scope Lock y prueba previa
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = c536eb6903fda8aa42cde3246768358d97d71550
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-aud04-erp-font-proof.yml CHANGELOG_AI.md frontend/e2e/qa-aud04-residual.qa.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code HEAD^ HEAD -- backend frontend/src frontend/server frontend/package.json frontend/package-lock.json
+          gh api repos/solqaryn/Solqaryn/actions/jobs/162933695224 | jq -e '.run_id==52650309558 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18199930198/zip > "$RUNNER_TEMP/aud04-erp-baseline.zip"
+          echo "03d55b81455b14fea57fe61e9ffbd7ee87536e7082d129aac32bd6e55b62fc8b  $RUNNER_TEMP/aud04-erp-baseline.zip" | sha256sum -c -
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Dependencias y Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          if command -v google-chrome >/dev/null; then echo "QA_AUD04_CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"; else npx playwright install chromium; fi
+      - name: Recuperar capturas con fuente institucional
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm start -- --host 127.0.0.1 --port 4200 > "$RUNNER_TEMP/aud04-visual-server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 120); do if curl -fsS --max-time 2 "$PLAYWRIGHT_TEST_BASE_URL/login" >/dev/null; then break; fi; if ! kill -0 "$pid" 2>/dev/null; then cat "$RUNNER_TEMP/aud04-visual-server.log"; exit 1; fi; sleep 1; done
+          curl -fsS --max-time 5 "$PLAYWRIGHT_TEST_BASE_URL/login" >/dev/null
+          npx playwright test --config playwright.qa-aud04.config.ts --retries=0 --fail-on-flaky-tests
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud04-erp-visual
+          path: |
+            frontend/test-results/aud04
+            frontend/test-results/aud04-junit.xml
+            ${{ runner.temp }}/aud04-visual-server.log
+          if-no-files-found: warn
+          retention-days: 14

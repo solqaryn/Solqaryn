@@ -32,6 +32,9 @@ async function entorno(page:Page,global:boolean,fixture:Fixture){
  await page.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url()),path=url.pathname,m=req.method();
   if(url.origin===front)return route.continue();
+  // Sólo las fuentes institucionales declaradas en el index, sin otras solicitudes externas.
+  if(url.origin==='https://fonts.googleapis.com'&&url.pathname==='/css2'&&req.resourceType()==='stylesheet'&&url.searchParams.get('display')==='swap'&&JSON.stringify(url.searchParams.getAll('family'))===JSON.stringify(['Inter:wght@400;500;600;700','Material Icons']))return route.continue();
+  if(url.origin==='https://fonts.gstatic.com'&&req.resourceType()==='font'&&url.pathname.startsWith('/s/'))return route.continue();
   if(url.origin!==api)return route.abort();
   if(!['GET','HEAD','OPTIONS'].includes(m)){
     if(['/auth/actividad','/auth/renovar','/auth/seleccionar-empresa'].includes(path))return route.fulfill({json:ok({})});
@@ -62,6 +65,7 @@ type Metric={case:string,width:number,result:unknown};
 async function editorial(page:Page,scope:Locator,name:string,metrics:Metric[],info:TestInfo){
  for(const width of [390,1280]){
   await page.setViewportSize({width,height:844});await expect(scope).toBeVisible();
+  await expect.poll(()=>page.evaluate(async()=>{await document.fonts.ready;await document.fonts.load('24px "Material Icons"','refresh');return Array.from(document.fonts).some(f=>f.family.replace(/["']/g,'')==='Material Icons'&&f.status==='loaded');}),{timeout:15000}).toBe(true);
   const result=await scope.evaluate(el=>{const nodes=Array.from(el.querySelectorAll<HTMLElement>('[aria-label],[title],[placeholder]')).filter(x=>{const r=x.getBoundingClientRect();return r.width>0&&r.height>0;});return {text:(el as HTMLElement).innerText,labels:nodes.flatMap(x=>['aria-label','title','placeholder'].map(k=>x.getAttribute(k)).filter(Boolean))};});
   const combined=result.text+' '+result.labels.join(' ');
   expect.soft(combined,`${name} ${width} sin corrupción ni diagnóstico técnico`).not.toMatch(/\uFFFD|Ã[\u0080-\u00BF]|Â[\u0080-\u00BF]|HttpErrorResponse|stack trace|Something went wrong|Access denied|Loading updated/i);

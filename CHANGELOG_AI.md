@@ -1,4 +1,8 @@
 
+## 2026-12-29 — QA AUD-04: fuente institucional en evidencia visual
+
+- La lectura de 60 estados se aprobó, pero el interceptor del verificador bloqueaba la fuente Material Icons declarada por el frontend. Se permite exclusivamente la hoja institucional y recursos de fuente de su host, se exige la fuente cargada antes de capturar y se conservan bloqueados otros orígenes. No cambia la aplicación ni se accede a datos de negocio.
+
 ## 2026-12-29 — QA AUD-04: enlace accesible de compra
 
 - Chromium reprodujo «Saltar al checkout» tras 47 pruebas unitarias aprobadas. Se cambia únicamente el rótulo a «Saltar al contenido de compra» y se amplía el control de texto y aria-label en los cuatro estados negativos. Se preservan ruta, comportamiento, API y datos.
