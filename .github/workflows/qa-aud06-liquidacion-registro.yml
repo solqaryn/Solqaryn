@@ -1,0 +1,53 @@
+name: QA - AUD06 snapshot y patas bancarias
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud06-liquidacion-registro.yml']
+permissions:
+  contents: read
+jobs:
+  domain:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Scope Lock y alcance exacto
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 5b6fa9baeb683d1f8de018173f8c3993536c8e79
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-aud06-liquidacion-registro.yml .github/qa/qa-aud06/liquidacion-registro.patch.b64 | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git rev-parse HEAD:backend/src/Domain/ValueObjects/ConversionMonetaria.cs)" = 63c46d33c0f23f1300d3437dd4a4eafdd961ab52
+          test "$(git rev-parse HEAD:backend/src/Domain/Entities/MovimientoFinanciero.cs)" = ce144ff9a16a7b659f08d0095c11fa637789c7ab
+          git diff --exit-code HEAD^ HEAD -- backend frontend
+          base64 -d .github/qa/qa-aud06/liquidacion-registro.patch.b64 > "$RUNNER_TEMP/aud06-registro.patch"
+          echo "dec0048ab901a459dc0a0b027c0009ab81333da18a3a2a75a7a3fbee07eef137  $RUNNER_TEMP/aud06-registro.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/aud06-registro.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/aud06-registro.patch"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Prueba nueva de identidad y patas, sin DB ni servicios
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/aud06-registro"
+          dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj -c Release --filter FullyQualifiedName~QaAud06LiquidacionRegistroTests --logger "trx;LogFileName=aud06-liquidacion-domain.trx" --results-directory "$RUNNER_TEMP/aud06-registro"
+          python3 - <<'PY'
+          import os,pathlib,xml.etree.ElementTree as E
+          root=E.parse(pathlib.Path(os.environ['RUNNER_TEMP'],'aud06-registro','aud06-liquidacion-domain.trx'))
+          c=root.find('.//{*}Counters').attrib
+          assert c['total']==c['executed']==c['passed']=='5' and c['failed']==c['notExecuted']=='0',c
+          print('AUD06_REGISTRO=5/5; CANDIDATO AISLADO; NO ES LIQUIDACION LIVE')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud06-registro
+          path: ${{ runner.temp }}/aud06-registro/
+          if-no-files-found: warn
+          retention-days: 14
