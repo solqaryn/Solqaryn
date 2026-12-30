@@ -12,7 +12,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDialog } from '@angular/material/dialog';
 import { modalInstitucional } from '../../shared/modal-institucional/modal-institucional';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
-import { Component, ElementRef, OnInit, DestroyRef, Injector, WritableSignal, effect, untracked, inject, signal, viewChild, ChangeDetectionStrategy } from '@angular/core';
+import { Component, ElementRef, OnInit, DestroyRef, Injector, WritableSignal, effect, untracked, inject, signal, viewChild, ChangeDetectionStrategy, afterNextRender } from '@angular/core';
 
 import { ReactiveFormsModule, FormsModule, FormBuilder, Validators } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -238,18 +238,31 @@ export class ConfiguracionComponent implements OnInit {
     const contexto = this.tenantContext.contextoVerificado();
     return !!contexto && !contexto.esRevisionPlataforma && this.injectorGeo.get(PermisosRuntimeService).puede('Configuracion', 'Ver');
   }
-  async abrirCatalogoGeo(territorial: boolean | "telefonia" | "documentos" | "monedas" | "fx" | "fiscal" = false): Promise<void> {
+  async abrirCatalogoGeo(territorial: boolean | "telefonia" | "documentos" | "monedas" | "fx" | "fiscal" = false, evento?: Event): Promise<void> {
     if (this.abriendoCatalogoGeo() || !this.puedeConsultarCatalogoGeo() || ((territorial==="telefonia"||territorial==="documentos"||territorial==="monedas")&&!this.esSesionPlataforma())) return;
     const sesion = this.auth.generacionSesion(), plataforma = this.esSesionPlataforma();
     const contexto = this.tenantContext.contextoVerificado();
+    // The originating button is disabled during loading and while the modal is open.
+    // Capture it before that change so Material's automatic restoration cannot lose it.
+    const origen = evento?.currentTarget instanceof HTMLButtonElement ? evento.currentTarget : null;
     this.abriendoCatalogoGeo.set(true);
     try {
       const componente = territorial==="fiscal" ? (await import("./catalogo-fiscal-regional-dialog.component")).CatalogoFiscalRegionalDialogComponent : territorial==="fx" ? (await import("./catalogo-tipo-cambio-dialog.component")).CatalogoTipoCambioDialogComponent : territorial==="monedas" ? (await import("./catalogo-monedas-dialog.component")).CatalogoMonedasDialogComponent : territorial==="documentos" ? (await import("./catalogo-documentos-dialog.component")).CatalogoDocumentosDialogComponent : territorial==="telefonia" ? (await import("./catalogo-telefonia-dialog.component")).CatalogoTelefoniaDialogComponent : territorial ? (await import('./catalogo-territorial-dialog.component')).CatalogoTerritorialDialogComponent : (await import('./catalogo-geografico-dialog.component')).CatalogoGeograficoDialogComponent;
       if (this.destroyRef.destroyed || this.auth.generacionSesion() !== sesion || this.esSesionPlataforma() !== plataforma ||
           this.tenantContext.contextoVerificado() !== contexto || !this.puedeConsultarCatalogoGeo()) { this.abriendoCatalogoGeo.set(false); return; }
-      const ref = this.injectorGeo.get(MatDialog).open<unknown>(componente,
+      const dialog = this.injectorGeo.get(MatDialog);
+      const ref = dialog.open<unknown>(componente,
         modalInstitucional('xl', { data: { plataforma }, ariaLabel: territorial==='fiscal'?'Perfiles fiscales regionales':territorial==='fx'?'Tipos de cambio':territorial==='monedas'?'Catálogo monetario':territorial==='documentos'?'Catálogo documental':territorial==='telefonia'?'Reglas telefónicas':territorial ? 'Catálogo territorial' : 'Catálogo geográfico' }));
-      ref.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.abriendoCatalogoGeo.set(false));
+      ref.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+        this.abriendoCatalogoGeo.set(false);
+        if (!origen) return;
+        afterNextRender({write: () => {
+          if (this.destroyRef.destroyed || this.auth.generacionSesion() !== sesion || this.esSesionPlataforma() !== plataforma ||
+              this.tenantContext.contextoVerificado() !== contexto || !this.puedeConsultarCatalogoGeo() ||
+              !origen.isConnected || origen.disabled || dialog.openDialogs.length !== 0) return;
+          origen.focus();
+        }}, {injector: this.injectorGeo});
+      });
       return;
     } catch {
       if (!this.destroyRef.destroyed && this.auth.generacionSesion() === sesion)

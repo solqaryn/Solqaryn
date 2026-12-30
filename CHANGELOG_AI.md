@@ -1,3 +1,7 @@
+## QA AUD-02 — restituir foco a la entrada de catálogo tras lazy-load
+
+- Run 52641691111: 7 focos visibles y no cubiertos, tooltip confirmado (2), Escape cerró el catálogo, pero el disparador quedó inactivo. Causa: `abriendoCatalogoGeo` deshabilita la entrada antes de cargar y abrir el modal, por lo que Material pierde el foco original; después de cerrar, el botón se habilita sin restituirlo. Se captura exclusivamente el botón del evento y se restaura después del render, sólo si sesión, contexto, permiso, conexión y estado vigente lo permiten; no se roba foco a otro diálogo. No cambia API, datos, RBAC, tema, estilos, composición ni permisos. Compilar candidato QA y acreditar cierre real de interfaz a zoom 200% en plataforma y consulta empresarial sin autoridad global; conservar 480 combinaciones y Roles por equivalencia causal de geometría. No desplegar hasta controles verdes.
+
 ## QA AUD-02 — distinguir Escape del tooltip y del catálogo
 
 - Run 52641251133: 7 focos visibles, no cubiertos y contenidos, incluida cancelación y cierre; editor cancelado por teclado y lectura recuperada, pero Escape no cerró el diálogo. Se instrumenta tooltip Material enfocado y su cierre: sólo se permite un Escape adicional si se observa la desaparición del tooltip; sin ello falla. Se preserva ZIP y todos los resultados verdes, sin tocar producto. Certificación pendiente.

@@ -43,14 +43,16 @@ async function entorno(page:Page,global:boolean,fixture:Fixture){
   if(path==='/empresa-configuracion/plataforma/capacidades')return route.fulfill({json:ok({ver:true,editar:true,crear:true,activar:true,desactivar:true})});
   if(path==='/empresa-configuracion/publica'||path==='/empresa-configuracion')return route.fulfill({json:ok(publica)});
   if(path==='/tema-visual'||path===`/tenant-context/${empresa}/tema`)return route.fulfill({json:ok(colores)});
-  if(path==='/seguridad/politicas-intentos/plataforma'){
+  if(path==='/seguridad/politicas-intentos/plataforma'||path===`/seguridad/politicas-intentos/empresa/${empresa}`){
     const valores={umbral:5,ventanaSegundos:300,bloqueoBaseSegundos:60,bloqueoMaximoSegundos:600};
-    return route.fulfill({json:ok(['Login','SolicitudRecuperacion','ComprobanteRecuperacion','VerificacionContacto'].map(proposito=>({proposito,valores,limitesPlataforma:valores,revisionGlobal:1,revisionEmpresa:null,heredada:false,ajustadaPorLimites:false,actualizadaUtc:'2026-12-29T00:00:00Z'})))});
+    return route.fulfill({json:ok(['Login','SolicitudRecuperacion','ComprobanteRecuperacion','VerificacionContacto'].map(proposito=>({proposito,valores,limitesPlataforma:valores,revisionGlobal:1,revisionEmpresa:null,heredada:!global,ajustadaPorLimites:false,actualizadaUtc:'2026-12-29T00:00:00Z'})))});
   }
   if(path==='/automatizaciones/configuracion')return route.fulfill({json:ok({diasBorradorVentaAlerta:2,diasBorradorCompraAlerta:7,diasCargaPendienteAlerta:7,diasMovimientoFinancieroPendienteAlerta:7,limiteSugerencias:20,limiteAutocompletado:10,mostrarRecordatoriosDashboard:true,versionReglas:'M12.1',revision:'a1'})});
   if(path===`/tenant-context/${empresa}`)return route.fulfill({json:ok({usuarioId:2,empresaId:empresa,rolId:1,rolNombre:'Administrador',esAdministrador:true,esRevisionPlataforma:false})});
   if(path===`/tenant-context/${empresa}/identidad`)return route.fulfill({json:ok({empresaId:empresa,nombre:'Empresa QA'})});
   if(path===`/permisos/mis-permisos/empresa/${empresa}`)return route.fulfill({json:ok({rol:'Administrador',esAdministrador:true,permisos:['Configuracion:Ver','ActivosFijos:Ver','MovimientosInventario:Ver','Compras:Ver','Ventas:Ver']})});
+  if(path===`/empresa-configuracion/tenant/${empresa}/tienda-publicada`)return route.fulfill({json:ok({slug:'empresa-qa',publicada:false,slugAutorizado:true,slugHabilitado:false,slugPrivadoHabilitado:true,subdominioAutorizado:false,subdominioHabilitado:false,subdominioPrivadoHabilitado:false,dominioPropioAutorizado:false,dominioPropioHabilitado:false,dominioPropioPrivadoHabilitado:false,principal:'ninguna',principalConfigurada:'slug',estadoDominio:'pendiente',version:'qa-1'})});
+  if(path==='/respaldos-empresa')return route.fulfill({json:ok({empresaId:empresa,contratado:true,operativo:false,limite:{copiasSemanales:1,retencionSemanas:2,maxBytes:104857600},agenda:{activa:false,diaUtc:1,horaUtc:10,version:'v1'},trabajos:[]})});
   if(path===`/empresa-configuracion/tenant/${empresa}`)return route.fulfill({json:ok({empresaId:empresa,version:1,nombre:'Empresa QA',moneda:'HNL',zonaHoraria:'America/Tegucigalpa',impuestosJson:'{}',emisionJson:'{}',correoConfigurado:false,plantillasCorreo:[],identidadVisual:{tema:colores}})});
   if(path.startsWith('/geografia/') && !path.endsWith('/resumen'))return route.fulfill({json:ok(pag([]))});
   return route.fulfill({json:ok({})});
@@ -264,6 +266,14 @@ async function reverseCycle(page:Page,target:Locator){
  await tabTo(page,target,1,true);
 }
 
+async function retornoVisible(target:Locator,info:TestInfo,name:string){
+ await expect(target).toBeFocused();
+ const medir=()=>target.evaluate(x=>{const b=x.getBoundingClientRect(),hit=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);return {focused:document.activeElement===x,visible:x.matches(':focus-visible')||x.classList.contains('cdk-keyboard-focused'),uncovered:!!hit&&(hit===x||x.contains(hit)),inViewport:b.left>=-1&&b.top>=-1&&b.right<=innerWidth+1&&b.bottom<=innerHeight+1};});
+ await expect.poll(medir,{timeout:2500,intervals:[50,100,200,300]}).toEqual({focused:true,visible:true,uncovered:true,inViewport:true});
+ await target.screenshot({path:info.outputPath(name+'-focus-retorno.png')});
+ console.log('AUD02_CATALOG_FOCUS_RESTORED',name);
+}
+
 if(process.env.QA_AUD02_NATIVE==='1'){
 test('AUD02 native zoom 200: roles, reintento y retorno de foco',async({page},info)=>{
  test.setTimeout(180000);let mode:'empty'|'error'|'data'='empty';
@@ -332,6 +342,23 @@ test('AUD02 native zoom 200: editor geográfico largo, búsqueda y cancelación'
    await expect(cerrar).toBeFocused();
    await page.keyboard.press('Escape');
  }
- await expect(d).toBeHidden();await expect(trigger).toBeFocused();finish();
+ await expect(d).toBeHidden();await retornoVisible(trigger,info,'geografico');finish();
+});
+
+test('AUD02 native zoom 200: retorno de catálogo empresarial sin autoridad global',async({page},info)=>{
+ test.setTimeout(120000);let lecturas=0,globales=0;
+ const finish=await entorno(page,false,async path=>{
+  if(path.startsWith('/geografia/plataforma/')){globales++;return {status:403,json:{success:false,message:'Ámbito denegado',errors:[]}};}
+  if(path==='/geografia/paises'){lecturas++;return success(pag([]));}
+  return null;
+ });
+ await page.goto('/configuracion');const trigger=page.getByRole('button',{name:'Abrir catálogo geográfico',exact:true});
+ await expect(trigger).toBeEnabled();await expect(page.locator('app-alert-dialog')).toHaveCount(0);
+ await nativeZoom(page,5,info,'geografico-empresa');
+ await tabTo(page,trigger);await page.keyboard.press('Enter');const d=await modal(page);
+ await expect(d.getByRole('button',{name:'Crear registro geográfico',exact:true})).toHaveCount(0);
+ const close=d.getByRole('button',{name:'Cerrar catálogo geográfico',exact:true});await tabTo(page,close);
+ await page.keyboard.press('Enter');await expect(d).toBeHidden();await retornoVisible(trigger,info,'geografico-empresa');
+ expect(lecturas).toBeGreaterThan(0);expect(globales).toBe(0);finish();
 });
 }
