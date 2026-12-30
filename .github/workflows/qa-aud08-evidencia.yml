@@ -1,0 +1,48 @@
+name: QA - AUD08 evidencia técnica sin certificación global
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud08-evidencia.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  evidencia:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verificar evidencia sin aceptar texto no recibido
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 181fa7b7387aae2ca7939e8b28be79a3fc51f73a
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-aud08-evidencia.yml docs/evidencias/QA_AUD_08_AUDITORIA_TECNICA_2026-12-30.json docs/evidencias/QA_AUD_08_CONCILIACION_RESIDUAL_2026-12-30.md docs/evidencias/QA_AUD_08_EVIDENCIA_TECNICA_2026-12-30.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code cdbc5132ba5b43c5555e81c059b652c852916534 HEAD -- backend/src
+          git diff --exit-code 7b6b02ebc8be71a0ca56dc01c492e2ba3404c4d8 HEAD -- frontend
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163176464217 | jq -e '.run_id==52723967509 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163185346020 | jq -e '.run_id==52726604043 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52728889571 | jq -e '.head_sha=="181fa7b7387aae2ca7939e8b28be79a3fc51f73a" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18231910900 | jq -e '.digest=="sha256:c3bc8dc9da98fbe6e4e8b46320fae38d1f26c3054171dff962142264042ca0d6" and .workflow_run.id==52726604043' >/dev/null
+          a=docs/evidencias/QA_AUD_08_AUDITORIA_TECNICA_2026-12-30.json
+          jq -e '.estado=="EN_VALIDACION" and .p6_02_acreditado and .matriz.certificados==69 and .matriz.total==83 and .fuente_original.controles_legibles==129 and .fuente_original.residuales==35 and .fuente_original.incompleta_desde=="P10.06" and .fuente_original.disposicion_expresa_pendiente and .auth==3 and .negatives==16 and .visual==6 and .checks.isolation and .checks.reader and .checks.separateReversal and .checks.BUnaffected and .db.A.asientos==[25,27] and .db.B.asientos==[26,28] and .cleanup.actores_activos==0 and .cleanup.membresias_activas==0 and .cleanup.permisos_temporales==0 and .cleanup.empresas_archivadas==2 and .cleanup.secret_ausente and .cleanup.timer_inactivo and .cleanup.bandera_temporal_desactivada and .cleanup.historia_preservada and .cleanup.pagos==0' "$a" >/dev/null
+          test "$(grep -c '^| P' docs/evidencias/QA_AUD_08_CONCILIACION_RESIDUAL_2026-12-30.md)" = 35
+          echo AUD08_TECHNICAL_EVIDENCE=PASS_GLOBAL_NOT_CERTIFIED
+      - name: Verificar disponibilidad y acceso anónimo protegido tras limpieza
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 90 --proto '=https' 'https://solqaryn.onrender.com/health/ready' -o "$RUNNER_TEMP/ready.json"
+          jq -e '.status=="ready" and .database=="connected"' "$RUNNER_TEMP/ready.json" >/dev/null
+          curl --fail --silent --show-error --max-time 90 --proto '=https' -D "$RUNNER_TEMP/qa.headers" 'https://solqarynqa-nu.vercel.app/api/health' -o "$RUNNER_TEMP/health.json"
+          tr -d '\r' < "$RUNNER_TEMP/qa.headers" | grep -iFx 'x-solqaryn-backend-commit: 01f5357c8a92e2f45304abc21a5046202fc7e3eb'
+          tr -d '\r' < "$RUNNER_TEMP/qa.headers" | grep -iFx 'x-solqaryn-frontend-commit: 7b6b02ebc8be71a0ca56dc01c492e2ba3404c4d8'
+          status=$(curl --silent --show-error --max-time 45 --proto '=https' -o /dev/null -w '%{http_code}' 'https://solqarynqa-nu.vercel.app/api/asientos-contables')
+          test "$status" = 401
+          echo AUD08_POST_CLEAN_RUNTIME=PASS_DB_CONNECTED_ANONYMOUS_401
