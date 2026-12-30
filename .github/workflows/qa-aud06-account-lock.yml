@@ -1,0 +1,76 @@
+name: QA - AUD06 bloqueo compartido de alta bancaria
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud06-account-lock.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cuenta:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope Lock y parche causal de dos archivos
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 850d32c226b73058e176dca40683cefc02c9425a
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-aud06/account-grant-fix.patch.b64 .github/workflows/qa-aud06-account-lock.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code HEAD^ HEAD -- backend frontend
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163096661195 | jq -e '.run_id==52699954488 and .conclusion=="failure"' >/dev/null
+          test "$(git rev-parse HEAD:backend/src/Infrastructure/Persistence/AppDbContext.Moneda.cs)" = 4389526acb6ff42a14aa34b4abd4b048f9b417d9
+          test "$(git rev-parse HEAD:backend/tests/Solqaryn.Tests/Application/QaAud06TransferenciaFxMySqlTests.cs)" = 30303215c78e70cee059ee7b5c775c8d4adb372f
+          base64 -d .github/qa/qa-aud06/account-grant-fix.patch.b64 > "$RUNNER_TEMP/account-grant-fix.patch"
+          printf '%s  %s\n' 74f09c93756ee0423866fae9083093edc6c323ec09e8d0aaa39c9b13e7b64b99 "$RUNNER_TEMP/account-grant-fix.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/account-grant-fix.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/account-grant-fix.patch"
+          git diff --check
+          diff -u <(printf '%s\n' backend/src/Infrastructure/Persistence/AppDbContext.Moneda.cs backend/tests/Solqaryn.Tests/Application/QaAud06TransferenciaFxMySqlTests.cs | sort) <(git diff --name-only | sort)
+          test "$(git hash-object backend/src/Infrastructure/Persistence/AppDbContext.Moneda.cs)" = 42d75c7a9a5edca5810575ce30110272bdc90b8c
+          test "$(git hash-object backend/tests/Solqaryn.Tests/Application/QaAud06TransferenciaFxMySqlTests.cs)" = ee5094ceba81ad098ccf6983f7a532fe1f912d8a
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Alta base y secundaria A B con usuario sin UPDATE de catálogo, y transacción FX real
+        env:
+          ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_aud06_design_only;User=root;Password=root;'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/aud06-account-lock"
+          dotnet build backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --warnaserror
+          dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~AUD06_transferencia_multimoneda_AB_saldo_reintento_reversion' --logger 'trx;LogFileName=aud06-account-lock.trx' --results-directory "$RUNNER_TEMP/aud06-account-lock"
+          python3 - <<'PY_TEST'
+          import os,xml.etree.ElementTree as E
+          from pathlib import Path
+          p=Path(os.environ['RUNNER_TEMP'])/'aud06-account-lock'/'aud06-account-lock.trx'
+          t=E.parse(p);ns={'t':'http://microsoft.com/schemas/VisualStudio/TeamTest/2010'}
+          rs=t.findall('.//t:UnitTestResult',ns);assert len(rs)==1 and rs[0].attrib['outcome']=='Passed'
+          print('AUD06_ZERO_CATALOG_WRITE_ACCOUNT_CREATE=PASS; directed MySQL 1/1')
+          PY_TEST
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud06-account-lock-directed
+          path: ${{ runner.temp }}/aud06-account-lock/
+          retention-days: 14
