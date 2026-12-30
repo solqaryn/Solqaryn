@@ -1,0 +1,71 @@
+name: QA - AUD07 diferencias y cancelación aislada
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud07-causal.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  causal:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: solqaryn_qa_route_audit
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=solqaryn_qa_route_audit;User=root;Password=root;SslMode=Required;'
+      Database__ServerVersion: '8.4.0'
+      QA_AUD07_MYSQL: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Scope Lock; sólo pruebas, sin modificación de aplicación
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = a1ff220ceb324e140fb15e847ff2b38bfaf20e2b
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-aud07-causal.yml backend/tests/Solqaryn.Tests/QaAud07TransferenciaResidualMySqlTests.cs | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git hash-object backend/tests/Solqaryn.Tests/QaAud07TransferenciaResidualMySqlTests.cs)" = 04312fa06dd6a44dc9b3f2ffdb0a76de60a1943f
+          test "$(git hash-object backend/src/Application/Services/TransferenciaInventarioMovimientoService.cs)" = 4ec690c53f435576b8999ef3c6ef7751790f172e
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163143776433 | jq -e '.run_id==52714250707 and .conclusion=="success"' >/dev/null
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilar y ejecutar prueba física residual con MySQL descartable
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/aud07"
+          dotnet build tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --warnaserror
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaAud07TransferenciaResidualMySqlTests' --logger 'trx;LogFileName=aud07-causal.trx' --logger 'console;verbosity=normal' --results-directory "$RUNNER_TEMP/aud07"
+          python3 - <<'PY'
+          import pathlib,os,xml.etree.ElementTree as E
+          t=E.parse(pathlib.Path(os.environ['RUNNER_TEMP'])/'aud07/aud07-causal.trx')
+          c=t.find('.//{*}Counters').attrib
+          assert c['total']==c['executed']==c['passed']=='1' and c['failed']=='0' and c['notExecuted']=='0',c
+          print('AUD07_DIRECTED=PASS')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud07-causal
+          path: ${{ runner.temp }}/aud07/
+          retention-days: 14
+          if-no-files-found: warn
