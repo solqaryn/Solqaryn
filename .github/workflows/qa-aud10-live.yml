@@ -25,14 +25,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 6d536bd5b34601fe5dc3274ee46a3bf68d07d19f
+          test "$(git rev-parse HEAD^)" = 366be9425739b0b14b0d37a64ff1551b5e2a03ec
           node scripts/verify-project-scope.mjs
-          git diff --check HEAD^ HEAD
+          git diff --check 6d536bd5b34601fe5dc3274ee46a3bf68d07d19f HEAD
           git diff --exit-code 9a636bb7c76b278c1d6f0c8004c10f935a24b5c5 HEAD -- backend frontend
-          diff -u <(printf '%s\n' .github/workflows/qa-aud10-live.yml .github/qa/qa-aud10-live/aud10-live.spec.ts .github/qa/qa-aud10-live/route-guard.mjs .github/qa/qa-aud10-live/route-guard.test.mjs .github/qa/qa-aud10-live/playwright.qa-aud10-live.config.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          diff -u <(printf '%s\n' .github/workflows/qa-aud10-live.yml .github/qa/qa-aud10-live/aud10-live.spec.ts .github/qa/qa-aud10-live/route-guard.mjs .github/qa/qa-aud10-live/route-guard.test.mjs .github/qa/qa-aud10-live/playwright.qa-aud10-live.config.ts | sort) <(git diff --name-only 6d536bd5b34601fe5dc3274ee46a3bf68d07d19f HEAD | sort)
           test "$(git hash-object .github/qa/qa-aud10-live/aud10-live.spec.ts)" = b0d61e8f6fac3e153ec9f66da5733ce9fe5091c6
-          test "$(git hash-object .github/qa/qa-aud10-live/route-guard.mjs)" = f2ff523f19818e7e07c1f68838e98344d54e55e3
-          test "$(git hash-object .github/qa/qa-aud10-live/route-guard.test.mjs)" = 5c5b8f5e07aaeec8588786964c7d62a73153bb5b
+          test "$(git hash-object .github/qa/qa-aud10-live/route-guard.mjs)" = 5bf0f308e3c8fb3a890c048acd66b396a093d63c
+          test "$(git hash-object .github/qa/qa-aud10-live/route-guard.test.mjs)" = cb465b3e83c08d4df7edc024ac1f97d4e311f27e
           test "$(git hash-object .github/qa/qa-aud10-live/playwright.qa-aud10-live.config.ts)" = ad1326307939822cb36ea5d537deae613d9bd573
           node --test .github/qa/qa-aud10-live/route-guard.test.mjs
           gh api repos/solqaryn/Solqaryn/actions/jobs/163321919992 | jq -e '.run_id==52767031174 and .conclusion=="success"' >/dev/null

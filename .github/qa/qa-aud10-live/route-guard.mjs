@@ -18,7 +18,7 @@ export function modes(tenant, accreditation, technicalOnly=false) {
   if (technicalOnly) return [{mode:'slug-tecnico',origin:'https://'+technical,base:'/'+tenant.slug,scope}];
   const host=tenant.customHost;
   assert(typeof host==='string' && dns.test(host) && accreditation?.includes(host), 'CUSTOM_HOST_NOT_ACCREDITED');
-  assert(![root,technical,'solqaryn.com','varistorehn.com'].includes(host)
+  assert(host.split('.')[0] === tenant.slug && ![root,technical,'solqaryn.com'].includes(host)
     && !['.solqaryn.com','.solqarynqa.cloud','.vercel.app','.onrender.com','.internal','.local'].some(s=>host.endsWith(s)), 'CUSTOM_HOST_OUT_OF_SCOPE');
   return [
     {mode:'slug',origin:'https://'+root,base:'/'+tenant.slug,scope},
