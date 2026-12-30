@@ -1,0 +1,68 @@
+name: QA - AUD10 diagnóstico público sólo lectura
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud10-public-readonly.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-aud10-public-readonly
+  cancel-in-progress: false
+jobs:
+  probe:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verificar alcance y diagnosticar sólo GET sin credenciales
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY:$GITHUB_REF" = 'solqaryn/Solqaryn:refs/heads/qa'
+          test "$(git rev-parse HEAD^)" = 9a636bb7c76b278c1d6f0c8004c10f935a24b5c5
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-aud10-public-readonly.yml
+          git diff --check HEAD^ HEAD
+          mkdir -p "$RUNNER_TEMP/qa-aud10-readonly"
+          python3 - <<'PY'
+          import urllib.request,urllib.error,json,os
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a,**kw): return None
+          op=urllib.request.build_opener(NoRedirect)
+          checks={
+              'qa_canonical_root':'https://solqarynqa.cloud/',
+              'qa_robots':'https://solqarynqa.cloud/robots.txt',
+              'qa_unknown_slug':'https://solqarynqa.cloud/servicio-publicacion-direccion?ruta=%2Fqa-aud10-direccion-inexistente',
+              'qa_vercel_project_alias':'https://solqarynqapublica.vercel.app/',
+              'qa_vercel_unique_deployment':'https://solqarynqapublica-dmh6r61od-solqaryn-platform.vercel.app/',
+              'qa_admin_vercel':'https://solqarynqa-nu.vercel.app/api/health',
+              'qa_backend_ready':'https://solqaryn.onrender.com/health/ready',
+              'qa_admin_canonical':'https://admin.solqarynqa.cloud/api/health/ready'
+          }
+          out={}
+          for label,url in checks.items():
+              try:
+                  q=urllib.request.Request(url,headers={'Cache-Control':'no-cache','User-Agent':'Solqaryn-QA-ReadOnly-Health/1.0'},method='GET')
+                  try: response=op.open(q,timeout=20)
+                  except urllib.error.HTTPError as e: response=e
+                  with response as r:
+                      raw=r.read(16384);headers=r.headers
+                      d={ 'httpStatus':r.code,'server':headers.get('server'),'vercel':bool(headers.get('x-vercel-id')),'vercel_error':headers.get('x-vercel-error'),'cloudflare':bool(headers.get('cf-ray')),'noindex':'noindex' in (headers.get('x-robots-tag') or '').lower(),'backend_commit':headers.get('x-solqaryn-backend-commit') or headers.get('x-solqaryn-qa-origin-revision'),'frontend_commit':headers.get('x-solqaryn-frontend-commit') or headers.get('x-solqaryn-qa-frontend-revision')}
+                      if label in ('qa_backend_ready','qa_admin_canonical','qa_admin_vercel'):
+                          try:
+                              body=json.loads(raw);d.update({k:body[k] for k in ('status','database','service') if k in body and isinstance(body[k],str)})
+                          except (ValueError,TypeError): pass
+                      if label=='qa_robots': d['disallow_all']='Disallow: /' in raw.decode(errors='ignore')
+                      out[label]=d
+              except Exception as e: out[label]={'error':type(e).__name__}
+              print('QA_AUD10_READONLY',label,json.dumps(out[label],ensure_ascii=True),flush=True)
+          with open(os.environ['RUNNER_TEMP']+'/qa-aud10-readonly/result.json','w') as f: json.dump({'scope':'QA read-only diagnostic; not certification','checks':out},f,indent=2)
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-aud10-readonly
+          path: ${{ runner.temp }}/qa-aud10-readonly/
+          retention-days: 14
