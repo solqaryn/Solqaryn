@@ -1,0 +1,52 @@
+name: QA - AUD06 contrato monetario dirigido
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud06-liquidacion-domain.yml']
+permissions:
+  contents: read
+jobs:
+  domain:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Scope Lock y alcance exacto
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 46a6c131057a45561b5c8f9a173292bd2378a717
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-aud06-liquidacion-domain.yml .github/qa/qa-aud06/liquidacion-domain.patch.b64 docs/adr/QA_AUD06_LIQUIDACION_MONETARIA.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git rev-parse HEAD:backend/src/Domain/ValueObjects/ConversionMonetaria.cs)" = 63c46d33c0f23f1300d3437dd4a4eafdd961ab52
+          git diff --exit-code HEAD^ HEAD -- backend frontend
+          base64 -d .github/qa/qa-aud06/liquidacion-domain.patch.b64 > "$RUNNER_TEMP/aud06-domain.patch"
+          echo "2c0bf14e1b4b02200757ce6e8b13714b6feacc8a351236e372002317f4e734c6  $RUNNER_TEMP/aud06-domain.patch" | sha256sum -c -
+          git apply --check --whitespace=error "$RUNNER_TEMP/aud06-domain.patch"
+          git apply --whitespace=error "$RUNNER_TEMP/aud06-domain.patch"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Prueba nueva de liquidación exacta, sin DB ni servicios
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/aud06-domain"
+          dotnet test backend/tests/Solqaryn.Tests/Solqaryn.Tests.csproj -c Release --filter FullyQualifiedName~QaAud06LiquidacionMonetariaOperacionTests --logger "trx;LogFileName=aud06-liquidacion-domain.trx" --results-directory "$RUNNER_TEMP/aud06-domain"
+          python3 - <<'PY'
+          import os,pathlib,xml.etree.ElementTree as E
+          root=E.parse(pathlib.Path(os.environ['RUNNER_TEMP'],'aud06-domain','aud06-liquidacion-domain.trx'))
+          c=root.find('.//{*}Counters').attrib
+          assert c['total']==c['executed']==c['passed']=='6' and c['failed']==c['notExecuted']=='0',c
+          print('AUD06_DOMAIN=6/6; CANDIDATO AISLADO; NO ES LIQUIDACION LIVE')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud06-domain
+          path: ${{ runner.temp }}/aud06-domain/
+          if-no-files-found: warn
+          retention-days: 14
