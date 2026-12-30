@@ -1,0 +1,37 @@
+name: QA - AUD08 cierre del alcance acreditado
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud08-cierre.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cierre:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Cierre documental con alcance explícito
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = ed02eb1a5c65d5cf7f1d70678be758e986717aa3
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-aud08-cierre.yml docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md docs/evidencias/QA_AUD_08_ACTA_CIERRE_2026-12-30.md docs/evidencias/QA_AUD_08_CIERRE_2026-12-30.json | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          gh api repos/solqaryn/Solqaryn/actions/runs/52729902562 | jq -e '.head_sha=="ed02eb1a5c65d5cf7f1d70678be758e986717aa3" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163196498784 | jq -e '.run_id==52729902562 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18231910900 | jq -e '.digest=="sha256:c3bc8dc9da98fbe6e4e8b46320fae38d1f26c3054171dff962142264042ca0d6" and .workflow_run.id==52726604043' >/dev/null
+          a=docs/evidencias/QA_AUD_08_CIERRE_2026-12-30.json
+          b=docs/evidencias/QA_AUD_08_AUDITORIA_TECNICA_2026-12-30.json
+          jq -e '.punto=="AUD-08" and .estado=="CERTIFICADO_ALCANCE_ACREDITADO_SUJETO_GATE" and .fuente_legible.controles==129 and .fuente_legible.residuales_conciliados==35 and .disposicion_propietario.desde=="P10.06" and .disposicion_propietario.estado=="PENDIENTE_NO_CERTIFICADO" and .disposicion_propietario.respuesta=="Sí, excluir lo no recibido y continuar" and .disposicion_propietario.mensaje=="Sentinel_ae42fc0bd3e08191b8167f96d7633003" and .matriz_tras_gate=={"version":103,"certificados":70,"total":83,"diferidos":9,"activos":4} and (.produccion_autorizada|not)' "$a" >/dev/null
+          jq -s -e '.[0].evidencia== (.[1]|{causal,live,db,cleanup})' "$a" "$b" >/dev/null
+          grep -F 'P10.06 y eventuales filas siguientes no recibidas' docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md
+          grep -F 'permanecen pendientes, no certificados' docs/evidencias/QA_AUD_08_ACTA_CIERRE_2026-12-30.md
+          echo AUD08_CIERRE=PASS_ALCANCE_ACREDITADO_P10_06_NO_CERTIFICADO

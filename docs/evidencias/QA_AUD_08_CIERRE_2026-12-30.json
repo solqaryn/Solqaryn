@@ -1,0 +1,94 @@
+{
+  "punto": "AUD-08",
+  "estado": "CERTIFICADO_ALCANCE_ACREDITADO_SUJETO_GATE",
+  "base_tecnica": "ed02eb1a5c65d5cf7f1d70678be758e986717aa3",
+  "gate_tecnico": {
+    "run": 52729902562,
+    "job": 163196498784,
+    "conclusion": "success"
+  },
+  "fuente_legible": {
+    "desde": "P1.01",
+    "hasta": "P10.05",
+    "controles": 129,
+    "residuales_conciliados": 35
+  },
+  "disposicion_propietario": {
+    "fecha": "2026-12-30T06:00:40-06:00",
+    "mensaje": "Sentinel_ae42fc0bd3e08191b8167f96d7633003",
+    "respuesta": "Sí, excluir lo no recibido y continuar",
+    "pregunta": "Sentinel_4c3ab1b540048191b5cc667c0e5c4d31",
+    "desde": "P10.06",
+    "estado": "PENDIENTE_NO_CERTIFICADO",
+    "alcance": "Exclusión expresa del alcance actual de P10.06 y filas posteriores no recibidas; cierre AUD-08 exclusivamente por alcance acreditado, continuación AUD-09."
+  },
+  "matriz_tras_gate": {
+    "version": 103,
+    "certificados": 70,
+    "total": 83,
+    "diferidos": 9,
+    "activos": 4
+  },
+  "evidencia": {
+    "causal": {
+      "run": 52723967509,
+      "job": 163176464217,
+      "head": "9cef67943837307ec1e203edae04616c8fb2157b",
+      "artifact": 18229386983,
+      "sha256": "a9b3216afa00f8900ee1ffad5e2599de8b3e6725f8f17e87fd45e8f6b5a54ae6"
+    },
+    "live": {
+      "run": 52726604043,
+      "job": 163185346020,
+      "head": "01f5357c8a92e2f45304abc21a5046202fc7e3eb",
+      "artifact": 18231910900,
+      "sha256": "c3bc8dc9da98fbe6e4e8b46320fae38d1f26c3054171dff962142264042ca0d6",
+      "readback_run": 52728889571,
+      "visual_inspeccionadas": 6
+    },
+    "db": {
+      "auditoria_sha256": "3de84fa125b636489c409f0a1fdccd32cd4d6ba56df886dea3e6c1151bdca9ee",
+      "A": {
+        "compra": 47,
+        "saldo_fisico": 0,
+        "fifo": 0,
+        "egreso_anulado": 1,
+        "pagos": 0,
+        "kardex": 2,
+        "asientos": [
+          25,
+          27
+        ]
+      },
+      "B": {
+        "compra": 48,
+        "saldo_fisico": 0,
+        "fifo": 0,
+        "egreso_anulado": 1,
+        "pagos": 0,
+        "kardex": 2,
+        "asientos": [
+          26,
+          28
+        ]
+      }
+    },
+    "cleanup": {
+      "actores_activos": 0,
+      "membresias_activas": 0,
+      "permisos_temporales": 0,
+      "empresas_archivadas": 2,
+      "perfiles_fiscales_temporales_activos": 0,
+      "secret_ausente": true,
+      "timer_inactivo": true,
+      "lease_ausente": true,
+      "bandera_temporal_desactivada": true,
+      "deploy": "dep-dcqdi9brjlhs738159ig",
+      "backend": "01f5357c8a92e2f45304abc21a5046202fc7e3eb",
+      "frontend": "7b6b02ebc8be71a0ca56dc01c492e2ba3404c4d8",
+      "historia_preservada": true,
+      "pagos": 0
+    }
+  },
+  "produccion_autorizada": false
+}
