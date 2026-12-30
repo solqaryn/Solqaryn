@@ -1,0 +1,45 @@
+name: QA - AUD09 inventario residual administrativo y público
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud09-inventario.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  catalogo:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Alcance y catálogo de fuentes (solo lectura)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = b24b3636b5488ff7ed0bc4c345e8a87f388c6fb7
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/qa-aud09-inventario.yml'
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163250203712 | jq -e '.run_id==52745833148 and .conclusion=="success"' >/dev/null
+          python3 - <<'PY'
+          import subprocess,re,pathlib,hashlib
+          names=subprocess.check_output(['git','ls-tree','-r','--name-only','HEAD'],text=True).splitlines()
+          patterns = re.compile(r'(numeraci[oó]n|secuencia.*document|document.*secuencia|configuracion.*(empresa|plataforma|document|modulo)|configuracion-general|recuperacion|qa.fn.0[56]|qa.geo.09|qa.auth.0[789]|qa.auth.10|qa.fut.01|qa.phy.0[1-9]|qa.com.0[1-8]|qa.aud.0[12])',re.I)
+          for f in names:
+              if not re.match(r'^(backend/|frontend/src/|\.github/qa/|\.github/workflows/|docs/evidencias/)',f): continue
+              if not patterns.search(f) or not re.search(r'\.(cs|ts|html|yml|md|json)$',f,re.I): continue
+              x=pathlib.Path(f)
+              if not x.is_file(): continue
+              b=x.read_bytes()
+              print('AUD09_PATH '+hashlib.sha256(b).hexdigest()+' '+f)
+              if f.startswith('backend/tests/') and x.suffix=='.cs':
+                  for i,l in enumerate(b.decode('utf-8',errors='replace').splitlines(),1):
+                      if re.search(r'\b(?:public|internal)\s+(?:async\s+)?(?:Task(?:<[^>]+>)?|void)\s+[A-Za-z0-9_]+\s*\(',l):
+                          print(f'AUD09_TEST {f}:{i} {l.strip()}')
+          print('AUD09_SOURCE_CATALOG=PASS')
+          PY
