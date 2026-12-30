@@ -21,10 +21,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 9b2a4e4ec1b2f1b591b6ae6f214784fdf38cd05a
+          test "$(git rev-parse HEAD^)" = 570211b71cd8f16bf5cadd2ab049a8c7735023d7
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
-          diff -u <(printf '%s\n' .github/workflows/qa-aud09-cierre.yml docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md docs/evidencias/QA_AUD_09_ACTA_CIERRE_2026-12-30.md docs/evidencias/QA_AUD_09_CIERRE_2026-12-30.json | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          diff -u <(printf '%s\n' .github/workflows/qa-aud09-cierre.yml docs/evidencias/QA_AUD_09_ACTA_CIERRE_2026-12-30.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --exit-code 9b2a4e4ec1b2f1b591b6ae6f214784fdf38cd05a HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml ops
           gh api repos/solqaryn/Solqaryn/actions/runs/52746619689 | jq -e '.head_sha=="41e30d377669397a5f8c26a8d68f0de48cdf451e" and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/runs/52746979648 | jq -e '.head_sha=="d6b45339a4f7bcab578d1dfc4886b0691e5e75f2" and .conclusion=="success"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/runs/52749221117 | jq -e '.head_sha=="d7d8a3c8a3603cb163449d950484a604155e93c0" and .conclusion=="success"' >/dev/null
