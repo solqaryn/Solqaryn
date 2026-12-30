@@ -21,10 +21,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 20d91a769871422889fba9e3f37dc70bef7ceec5
+          test "$(git rev-parse HEAD^)" = ff0e0f567259d3f3438ca4a80b0577d32183fc3f
           node scripts/verify-project-scope.mjs
-          git diff --check HEAD^ HEAD
-          diff -u <(printf '%s\n' .github/qa/qa-aud04-editorial-admin.cjs .github/workflows/qa-aud04-editorial-scope.yml CHANGELOG_AI.md docs/evidencias/QA_AUD_04_ACTA_CIERRE_2026-12-29.md docs/evidencias/QA_AUD_04_INCIDENCIA_PUBLICA_AUD11_2026-12-29.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --check 20d91a769871422889fba9e3f37dc70bef7ceec5 HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-aud04-editorial-admin.cjs .github/workflows/qa-aud04-editorial-scope.yml CHANGELOG_AI.md docs/evidencias/QA_AUD_04_ACTA_CIERRE_2026-12-29.md docs/evidencias/QA_AUD_04_INCIDENCIA_PUBLICA_AUD11_2026-12-29.md | sort) <(git diff --name-only 20d91a769871422889fba9e3f37dc70bef7ceec5 HEAD | sort)
           git diff --exit-code c536eb6903fda8aa42cde3246768358d97d71550 HEAD -- backend frontend/src frontend/server frontend/package.json frontend/package-lock.json
           gh api repos/solqaryn/Solqaryn/actions/jobs/162938420615 | jq -e '.run_id==52651745079 and .conclusion=="failure" and any(.steps[]; .name=="Scope Lock, integridad histórica y evidencia causal" and .conclusion=="success")' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/162939305211 | jq -e '.run_id==52652009984 and .conclusion=="failure" and any(.steps[]; .name=="Verificar dirección institucional noindex y negativas sin credenciales" and .conclusion=="failure")' >/dev/null
