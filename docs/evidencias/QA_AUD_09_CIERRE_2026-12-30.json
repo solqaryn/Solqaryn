@@ -1,0 +1,84 @@
+{
+  "punto": "AUD-09",
+  "estado": "CERTIFICADO_ALCANCE_ACREDITADO_SUJETO_GATE",
+  "candidato": {
+    "run": 52746619689,
+    "sha": "41e30d377669397a5f8c26a8d68f0de48cdf451e",
+    "unitarias": 13,
+    "equivalencia_run": 52746979648,
+    "frontend_sha": "d6b45339a4f7bcab578d1dfc4886b0691e5e75f2",
+    "backend_sha": "01f5357c8a92e2f45304abc21a5046202fc7e3eb"
+  },
+  "live": {
+    "run": 52749221117,
+    "job": 163261648843,
+    "sha": "d7d8a3c8a3603cb163449d950484a604155e93c0",
+    "auth": 3,
+    "negatives": 7,
+    "visual": 8,
+    "artifact": 18239892902,
+    "digest": "sha256:3f064c6b56377e0646ef74ae1b59806014bdb0d7133824fb499742ec46eee37a",
+    "readback": 52750347956,
+    "preflight": true,
+    "postflight": true
+  },
+  "db": {
+    "A": {
+      "fiscal": 112,
+      "ordinaria": 13,
+      "reservas": 1,
+      "registros_negocio": 0
+    },
+    "B": {
+      "fiscal": 131,
+      "ordinaria": 31,
+      "reservas": 0,
+      "registros_negocio": 0
+    },
+    "audit_sha256": "74e2661cd063528bebdeb309c2ca2672cd1bd82a3ec93c2815d2f179276a3401"
+  },
+  "cleanup": {
+    "actores_revocados": 3,
+    "empresas_archivadas": 2,
+    "secuencias_inactivas": 4,
+    "membresias_vigentes": 0,
+    "grants_vigentes": 0,
+    "lease_ausente": true,
+    "timer_inactivo": true,
+    "secreto_ausente": true,
+    "otros_secretos_preservados": 5,
+    "verificacion": "GitHub UI, entorno QA; nombre y acción exacta ausentes",
+    "mensaje_propietario": "Sentinel_3e6fe45994488191846a8f37b7552aa2",
+    "hora_hn": "2026-12-30T06:58:00-06:00"
+  },
+  "ux04h": {
+    "run": 52754148145,
+    "sha": "9b2a4e4ec1b2f1b591b6ae6f214784fdf38cd05a",
+    "job": 163278293778,
+    "closure_job": 163280863866,
+    "unitarias": 54,
+    "chromium": 1,
+    "rechazo": 403,
+    "aceptacion": 200,
+    "grants_locales": 8,
+    "grant_revocado": true,
+    "artifact": 18241014544,
+    "digest": "sha256:1067bc34b3fc0dacbcdb11f31239016d661238e842741ff87a8bf9332bc8f6c8"
+  },
+  "regresion": {
+    "run": 52746979989,
+    "backend": 3541,
+    "mysql": 3,
+    "chromium": 176,
+    "conclusion_global": "failure",
+    "smoke_vps_historico": "pendiente AUD-11/12"
+  },
+  "matriz_tras_gate": {
+    "version": 104,
+    "certificados": 71,
+    "total": 83,
+    "diferidos": 9,
+    "activos": 3
+  },
+  "produccion_autorizada": false
+}

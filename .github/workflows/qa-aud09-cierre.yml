@@ -1,0 +1,42 @@
+name: QA - AUD09 cierre del alcance acreditado
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud09-cierre.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cierre:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Cierre documental AUD09 con evidencia exacta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 9b2a4e4ec1b2f1b591b6ae6f214784fdf38cd05a
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/workflows/qa-aud09-cierre.yml docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md docs/evidencias/QA_AUD_09_ACTA_CIERRE_2026-12-30.md docs/evidencias/QA_AUD_09_CIERRE_2026-12-30.json | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          gh api repos/solqaryn/Solqaryn/actions/runs/52746619689 | jq -e '.head_sha=="41e30d377669397a5f8c26a8d68f0de48cdf451e" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52746979648 | jq -e '.head_sha=="d6b45339a4f7bcab578d1dfc4886b0691e5e75f2" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52749221117 | jq -e '.head_sha=="d7d8a3c8a3603cb163449d950484a604155e93c0" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163261648843 | jq -e '.run_id==52749221117 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18239892902 | jq -e '.digest=="sha256:3f064c6b56377e0646ef74ae1b59806014bdb0d7133824fb499742ec46eee37a" and .workflow_run.id==52749221117' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52750347956 | jq -e '.head_sha=="33ed921369ed38d7ee25add0653dda72adf007ec" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52754148145 | jq -e '.head_sha=="9b2a4e4ec1b2f1b591b6ae6f214784fdf38cd05a" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163278293778 | jq -e '.run_id==52754148145 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163280863866 | jq -e '.run_id==52754148145 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18241014544 | jq -e '.digest=="sha256:1067bc34b3fc0dacbcdb11f31239016d661238e842741ff87a8bf9332bc8f6c8" and .workflow_run.id==52754148145' >/dev/null
+          a=docs/evidencias/QA_AUD_09_CIERRE_2026-12-30.json
+          jq -e '.punto=="AUD-09" and .estado=="CERTIFICADO_ALCANCE_ACREDITADO_SUJETO_GATE" and .live.auth==3 and .live.negatives==7 and .live.visual==8 and .db.A.reservas==1 and .db.B.reservas==0 and .db.A.registros_negocio==0 and .db.B.registros_negocio==0 and .cleanup.actores_revocados==3 and .cleanup.empresas_archivadas==2 and .cleanup.secreto_ausente and .cleanup.timer_inactivo and .cleanup.membresias_vigentes==0 and .cleanup.grants_vigentes==0 and .ux04h.rechazo==403 and .ux04h.aceptacion==200 and .ux04h.grants_locales==8 and .ux04h.grant_revocado and .matriz_tras_gate=={"version":104,"certificados":71,"total":83,"diferidos":9,"activos":3} and (.produccion_autorizada|not)' "$a" >/dev/null
+          grep -F 'smoke de binding VPS anterior' docs/evidencias/QA_AUD_09_ACTA_CIERRE_2026-12-30.md
+          grep -F 'AUD-09 no cierra AUD-11' docs/QA_MATRIZ_PENDIENTES_AUTORIZADOS.md
+          echo AUD09_CIERRE=PASS_ALCANCE_ACREDITADO

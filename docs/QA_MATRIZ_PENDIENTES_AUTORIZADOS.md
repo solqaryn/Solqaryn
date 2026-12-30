@@ -58,3 +58,8 @@ Cada nuevo pendiente debe anotar fecha, punto, motivo, evidencia y condición de
 | Punto | Pendiente no certificado | Condición de cierre |
 |---|---|---|
 | QA-FN-04 P10.06 y eventuales filas siguientes no recibidas | El propietario seleccionó expresamente «Sí, excluir lo no recibido y continuar» el 30-12-2026 a las 06:00:40 HN, respecto de la pregunta de exclusión de P10.06 en adelante. Se excluyen exclusivamente del alcance actual de AUD-08; permanecen pendientes, **no certificadas**. No se agregan como puntos certificados de los 83 ni se altera el registro de nueve diferidos. Los 129 controles legibles P1.01–P10.05 y 35 límites/residuales ya están conciliados, P6.02 acreditado. | Recuperar texto original autorizado, conciliar contratos y evidencias, implementar y acreditar sólo requisitos aprobados; no inferir ni reconstruir el contenido ausente. [Acta de alcance](evidencias/QA_AUD_08_ACTA_CIERRE_2026-12-30.md). |
+
+
+## 30-12-2026 HN — AUD-09 alcance residual
+
+AUD-09 no cierra AUD-11. Prueba real A/B de numeración aprobada, tres actores revocados, empresas archivadas, temporizador y secreto temporal retirados. Recuperación UX04H local aprobada; el smoke histórico de binding VPS anterior en 52746979989 no se considera verde. Ruta pública específica del piloto no disponible en el alias revisado, no se activa ni modifica el piloto. Validar recorridos sintéticos completos en AUD-10 y dirección, identidad, noindex y reconciliación final de runtime QA en AUD-11/12. Los nueve puntos diferidos siguen sin certificarse. [Acta AUD-09](evidencias/QA_AUD_09_ACTA_CIERRE_2026-12-30.md).
