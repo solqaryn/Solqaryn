@@ -105,6 +105,11 @@ jobs:
             test "$(git rev-parse HEAD^)" = "64843df6a2cf5b9f8c567ae08ff4cba67f2db9c0"
             diff -u <(printf '%s\n' '.github/qa/qa-aud09/NoExternalMediaStorage.cs' '.github/workflows/qa-ux04-config-transiciones.yml' | sort) <(git diff --name-only HEAD^ HEAD | sort)
             git diff --exit-code d6b45339a4f7bcab578d1dfc4886b0691e5e75f2 HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml ops
+          elif [ "$GITHUB_EVENT_BEFORE" = "61a7e6265bb6d0939dd5ff0a748e4043e9f4e5ed" ]; then
+            # AUD-09: fixture aislado de autoridad explícita; negar antes de conceder.
+            test "$(git rev-parse HEAD^)" = "61a7e6265bb6d0939dd5ff0a748e4043e9f4e5ed"
+            diff -u <(printf '%s\n' '.github/qa/qa-ux04-config-transiciones/qa-ux04-config-transiciones.qa.ts' '.github/workflows/qa-ux04-config-transiciones.yml' | sort) <(git diff --name-only HEAD^ HEAD | sort)
+            git diff --exit-code d6b45339a4f7bcab578d1dfc4886b0691e5e75f2 HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml ops
           else
             git diff --quiet 3105d4067f7da870745f8b006b9fd6f26a43ca22 HEAD -- backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
           fi
@@ -126,7 +131,7 @@ jobs:
           echo "::add-mask::$jwt"
           printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
       - name: Adaptador local no externo, sin alterar el producto
-        if: github.event.before == '64843df6a2cf5b9f8c567ae08ff4cba67f2db9c0'
+        if: github.event.before == '64843df6a2cf5b9f8c567ae08ff4cba67f2db9c0' || github.event.before == '61a7e6265bb6d0939dd5ff0a748e4043e9f4e5ed'
         shell: bash
         run: |
           set -euo pipefail

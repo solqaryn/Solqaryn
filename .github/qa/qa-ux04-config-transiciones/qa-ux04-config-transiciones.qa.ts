@@ -65,6 +65,7 @@ test('UX04H configuración: confirmación de correo, empresa, secuencia y suscri
  const third=await browser.newContext({baseURL:front});
  const label='UX04H-'+process.env.GITHUB_RUN_ID;expect(/^UX04H-\d+$/.test(label)).toBe(true);
  const writes:string[]=[];
+ let restoreRevision: (()=>void)|undefined;
  const guard=(p:Page)=>{p.on('request',r=>{const u=new URL(r.url());if(['POST','PUT','PATCH','DELETE'].includes(r.method())&&u.port==='5005'&&u.pathname!=='/auth/login')writes.push(r.method()+' '+u.pathname);});return p.route('**/*',r=>{const u=new URL(r.request().url());return [front,api,'http://localhost:5005'].includes(u.origin)||['blob:','data:'].includes(u.protocol)?r.continue():r.abort();});};
  try{
   const caps=await data<{ver:boolean;crear:boolean;editar:boolean;activar:boolean;desactivar:boolean}>(await plat.get('/empresa-configuracion/plataforma/capacidades'),'autoridad global');
@@ -123,7 +124,30 @@ test('UX04H configuración: confirmación de correo, empresa, secuencia y suscri
   const planes=await data<Plan[]>(await plat.get('/saas/plataforma/planes'),'planes globales');
   const original=planes.find(plan=>plan.codigo===firstPlan.planCodigo);
   expect(original).toBeTruthy();
-  const plan=await data<Plan>(await plat.post('/saas/plataforma/planes',{data:{id:0,codigo:label,nombre:label,activo:true,modulos:original!.modulos}}),'plan QA nuevo');
+  // El catálogo vigente incluye Activos Fijos, excluido expresamente del seed
+  // de grants de revisión. Primero comprobar denegación y ausencia de efectos.
+  expect(original!.modulos).toContain('ACTIVOSFIJOS');
+  const planBody={id:0,codigo:label,nombre:label,activo:true,modulos:original!.modulos};
+  const denied=await plat.post('/saas/plataforma/planes',{data:planBody});
+  expect(denied.status(),'plan sin autoridad explícita').toBe(403);
+  expect((await data<Plan[]>(await plat.get('/saas/plataforma/planes'),'planes tras rechazo')).some(p=>p.codigo===label)).toBe(false);
+  expect(process.env.SeedAdmin__Username).toBe('qa_platform_master');
+  const role=sql("SELECT r.Id FROM Roles r JOIN UsuarioRolesPlataforma a ON a.RolId=r.Id AND a.Activa=1 JOIN Usuarios u ON u.Id=a.UsuarioId WHERE u.NombreUsuario='qa_platform_master' AND r.Ambito=2 AND r.EmpresaId IS NULL AND r.EsSistema=1 AND r.EsAdministrador=1 AND r.Activo=1 AND r.Eliminado=0");
+  expect(role).toMatch(/^[1-9][0-9]*$/);
+  const missing=sql("SELECT GROUP_CONCAT(p.Id ORDER BY p.Id) FROM Permisos p WHERE p.Modulo=38 AND p.Ambito=1 AND p.Activo=1 AND p.Eliminado=0 AND p.Codigo LIKE 'ACTIVOSFIJOS.%' AND NOT EXISTS(SELECT 1 FROM RolPermisosRevisionPlataforma rp WHERE rp.RolPlataformaId="+role+" AND rp.PermisoEmpresaId=p.Id)");
+  expect(missing).toMatch(/^[1-9][0-9]*(,[1-9][0-9]*)*$/);
+  expect(sql("SELECT COUNT(*) FROM RolPermisosRevisionPlataforma WHERE RolPlataformaId="+role+" AND PermisoEmpresaId IN ("+missing+")")).toBe('0');
+  // Grant explícito únicamente de los permisos faltantes de ese módulo, en
+  // el MySQL efímero protegido por la barrera CI; no modifica código ni QA real.
+  restoreRevision=()=>{
+    sql("DELETE FROM RolPermisosRevisionPlataforma WHERE RolPlataformaId="+role+" AND PermisoEmpresaId IN ("+missing+")");
+    expect(sql("SELECT COUNT(*) FROM RolPermisosRevisionPlataforma WHERE RolPlataformaId="+role+" AND PermisoEmpresaId IN ("+missing+")")).toBe('0');
+    console.log('QA_UX04H_LOCAL_REVISION_REVOKED=PASS');
+  };
+  sql("INSERT INTO RolPermisosRevisionPlataforma(RolPlataformaId,PermisoEmpresaId,AmbitoRol,AmbitoPermiso) SELECT "+role+",p.Id,2,1 FROM Permisos p WHERE p.Id IN ("+missing+") AND p.Modulo=38 AND p.Ambito=1 AND p.Activo=1 AND p.Eliminado=0");
+  expect(sql("SELECT COUNT(*) FROM RolPermisosRevisionPlataforma WHERE RolPlataformaId="+role+" AND PermisoEmpresaId IN ("+missing+")")).toBe(String(missing.split(',').length));
+  const plan=await data<Plan>(await plat.post('/saas/plataforma/planes',{data:planBody}),'plan QA nuevo con autoridad explícita');
+  console.log('QA_UX04H_PLAN_AUTHORITY=PASS negative=403 positive=200 grants='+missing.split(',').length);
   expect(plan.id).not.toBe(original!.id);
   const planPath='/saas/plataforma/empresas/2/plan';
   expect((await ctx.put(planPath,{data:{planId:plan.id}})).status()).toBe(403);
@@ -157,5 +181,5 @@ test('UX04H configuración: confirmación de correo, empresa, secuencia y suscri
   await expect(subscription.getByRole('heading',{name:'Módulos del plan',exact:true})).toBeVisible();
   await expect(subscription.getByRole('button',{name:'Iniciar suscripción'})).toHaveCount(0);
   await expect(subscription.locator('.onboarding-form')).toHaveCount(0);
- }finally{await Promise.all([ctx.dispose(),other.dispose(),plat.dispose(),auth.dispose(),second.close(),third.close()]);}
+ }finally{try{restoreRevision?.();}finally{await Promise.all([ctx.dispose(),other.dispose(),plat.dispose(),auth.dispose(),second.close(),third.close()]);}}
 });
