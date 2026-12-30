@@ -1,0 +1,1455 @@
+diff --git a/base/backend/ops/tenant-backup-manifest.qa.json b/work/backend/ops/tenant-backup-manifest.qa.json
+index 549a6b3..3aa9a37 100644
+--- a/base/backend/ops/tenant-backup-manifest.qa.json
++++ b/work/backend/ops/tenant-backup-manifest.qa.json
+@@ -1,6 +1,6 @@
+ {
+   "version": 2,
+-  "schemaBase": "20261229155000_QaHistorialCategoria",
++  "schemaBase": "20261230025000_QaCompraDocumentoReservaR2",
+   "expectedTables": 207,
+   "frequency": "weekly",
+   "rules": {
+@@ -1404,12 +1404,13 @@
+     },
+     "CompraDocumentos": {
+       "kind": "tenant",
+-      "predicate": "t.EmpresaId=@empresa",
++      "predicate": "t.EmpresaId=@empresa AND t.EstadoCarga IN (1,3)",
+       "attachments": "documento-compra",
+       "omit": [
+         "CreadoPorNombreUsuario",
+         "CreadoPorUsuarioId",
+         "EliminadoPorUsuarioId",
++        "OperacionCarga",
+         "PublicId",
+         "Url"
+       ],
+@@ -1421,12 +1422,15 @@
+         "Eliminado",
+         "EliminadoPorUsuarioId",
+         "EmpresaId",
++        "EstadoCarga",
+         "FechaCreacion",
+         "FechaEliminacion",
+         "Id",
+         "NombreOriginal",
++        "OperacionCarga",
+         "PublicId",
+         "ResourceType",
++        "Sha256",
+         "SizeBytes",
+         "Url"
+       ],
+@@ -1435,13 +1439,16 @@
+         "ContentType",
+         "Eliminado",
+         "EmpresaId",
++        "EstadoCarga",
+         "FechaCreacion",
+         "FechaEliminacion",
+         "Id",
+         "NombreOriginal",
+         "ResourceType",
++        "Sha256",
+         "SizeBytes"
+-      ]
++      ],
++      "restore": "Preservar identidad de documento e historial; no exportar reservas de carga ni retiro pendiente, token o localizador R2. No inferir huellas históricas."
+     },
+     "CompraImpuestos": {
+       "kind": "tenant",
+diff --git a/base/backend/src/API/Controllers/ComprasController.cs b/work/backend/src/API/Controllers/ComprasController.cs
+index 2d20e3e..6c85d14 100644
+--- a/base/backend/src/API/Controllers/ComprasController.cs
++++ b/work/backend/src/API/Controllers/ComprasController.cs
+@@ -146,9 +146,11 @@ public class ComprasController : ControllerBase
+     [Consumes("multipart/form-data")]
+     [RequierePermiso(ModuloSistema.Compras, AccionPermiso.Editar)]
+     [RequestSizeLimit(10 * 1024 * 1024)]
+-    public async Task<IActionResult> UploadDocumento(int id, IFormFile archivo)
++    public async Task<IActionResult> UploadDocumento(int id, IFormFile archivo, [FromForm] string? operacionCarga = null)
+     {
+-        var documento = await _documentoService.UploadAsync(id, archivo);
++        var documento = string.IsNullOrWhiteSpace(operacionCarga)
++            ? await _documentoService.UploadAsync(id, archivo)
++            : await _documentoService.UploadAsync(id, archivo, operacionCarga);
+         return Ok(ApiResponse<CompraDocumentoDto>.Ok(documento, "Comprobante adjuntado correctamente."));
+     }
+ 
+diff --git a/base/backend/src/Application/DTOs/CompraDocumentoDto.cs b/work/backend/src/Application/DTOs/CompraDocumentoDto.cs
+index 8214625..0e8bd46 100644
+--- a/base/backend/src/Application/DTOs/CompraDocumentoDto.cs
++++ b/work/backend/src/Application/DTOs/CompraDocumentoDto.cs
+@@ -8,6 +8,9 @@ public class CompraDocumentoDto
+     public string ContentType { get; set; } = string.Empty;
+     public long SizeBytes { get; set; }
+     public bool EsImagen { get; set; }
++    public bool CargaPendiente { get; set; }
++    public bool RetiroPendiente { get; set; }
++    public string? OperacionCarga { get; set; }
+     public DateTime FechaCreacion { get; set; }
+     public string? CreadoPorNombreUsuario { get; set; }
+ }
+diff --git a/work/backend/src/Application/Interfaces/ICompraDocumentoReserva.cs b/work/backend/src/Application/Interfaces/ICompraDocumentoReserva.cs
+new file mode 100644
+index 0000000..7044be4
+--- /dev/null
++++ b/work/backend/src/Application/Interfaces/ICompraDocumentoReserva.cs
+@@ -0,0 +1,30 @@
++using Microsoft.AspNetCore.Http;
++using Solqaryn.Domain.Entities;
++
++namespace Solqaryn.Application.Interfaces;
++
++/// Reuses the existing R2 storage without creating an independent queue or provider.
++/// No storage operation may run before the reservation has committed.
++public sealed record CompraDocumentoPreparado(string OperacionCarga, string Sha256,
++    DocumentoAlmacenado Metadata, byte[] Bytes);
++
++public interface ICompraDocumentoReservaStorage
++{
++    Task<CompraDocumentoPreparado> PrepararAsync(StorageTenantContext tenant,
++        int compraId, string nombreOriginal, IFormFile archivo, string? operacionCarga, CancellationToken ct);
++    Task SubirReservadoAsync(StorageTenantContext tenant, CompraDocumento reserva,
++        CompraDocumentoPreparado preparado, CancellationToken ct);
++}
++
++/// Implemented by the existing purchase-document repository, using its own DB transaction.
++public interface ICompraDocumentoReservaRepository
++{
++    Task<CompraDocumento> ReservarAsync(StorageTenantContext tenant, CompraDocumento candidato,
++        Func<CancellationToken,Task> autorizar, CancellationToken ct);
++    Task<CompraDocumento> ConfirmarAsync(StorageTenantContext tenant, CompraDocumento reserva,
++        Func<CompraDocumento,CancellationToken,Task> subir, Func<CancellationToken,Task> autorizar, CancellationToken ct);
++    Task<CompraDocumento?> IniciarRetiroAsync(StorageTenantContext tenant, int compraId, int documentoId,
++        Func<CancellationToken,Task> autorizar, CancellationToken ct);
++    Task TerminarRetiroAsync(StorageTenantContext tenant, CompraDocumento retiro,
++        Func<CancellationToken,Task> autorizar, CancellationToken ct);
++}
+diff --git a/base/backend/src/Application/Interfaces/ICompraDocumentoService.cs b/work/backend/src/Application/Interfaces/ICompraDocumentoService.cs
+index 2266a98..a0004b2 100644
+--- a/base/backend/src/Application/Interfaces/ICompraDocumentoService.cs
++++ b/work/backend/src/Application/Interfaces/ICompraDocumentoService.cs
+@@ -7,6 +7,8 @@ public interface ICompraDocumentoService
+ {
+     Task<List<CompraDocumentoDto>> GetByCompraAsync(int compraId);
+     Task<CompraDocumentoDto> UploadAsync(int compraId, IFormFile archivo);
++    Task<CompraDocumentoDto> UploadAsync(int compraId, IFormFile archivo, string? operacionCarga) =>
++        UploadAsync(compraId, archivo);
+     Task<(Stream Contenido, string ContentType, string NombreArchivo)?> DownloadAsync(int compraId, int documentoId);
+     Task<bool> DeleteAsync(int compraId, int documentoId);
+ }
+diff --git a/base/backend/src/Application/Services/CompraDocumentoService.cs b/work/backend/src/Application/Services/CompraDocumentoService.cs
+index 8032b27..6cb9a0d 100644
+--- a/base/backend/src/Application/Services/CompraDocumentoService.cs
++++ b/work/backend/src/Application/Services/CompraDocumentoService.cs
+@@ -4,6 +4,7 @@ using Solqaryn.Application.Interfaces;
+ using Solqaryn.Domain.Entities;
+ using Solqaryn.Domain.Enums;
+ using Microsoft.AspNetCore.Http;
++using System.Security.Cryptography;
+ 
+ namespace Solqaryn.Application.Services;
+ 
+@@ -32,6 +33,7 @@ public class CompraDocumentoService : ICompraDocumentoService
+     private readonly IAuditoriaService _auditoria;
+     private readonly IHttpContextAccessor? _httpContextAccessor;
+     private readonly IUsuarioScopeService? _usuarioScopeService;
++    private readonly IPermisoService? _permisos;
+ 
+     public CompraDocumentoService(
+         ICompraRepository compraRepository,
+@@ -40,7 +42,8 @@ public class CompraDocumentoService : ICompraDocumentoService
+         ICurrentUserService currentUser,
+         IAuditoriaService auditoria,
+         IHttpContextAccessor? httpContextAccessor = null,
+-        IUsuarioScopeService? usuarioScopeService = null)
++        IUsuarioScopeService? usuarioScopeService = null,
++        IPermisoService? permisos = null)
+     {
+         _compraRepository = compraRepository;
+         _documentoRepository = documentoRepository;
+@@ -49,17 +52,28 @@ public class CompraDocumentoService : ICompraDocumentoService
+         _auditoria = auditoria;
+         _httpContextAccessor = httpContextAccessor;
+         _usuarioScopeService = usuarioScopeService;
++        _permisos = permisos;
+     }
+ 
+     public async Task<List<CompraDocumentoDto>> GetByCompraAsync(int compraId)
+     {
+-        _ = await ResolverStorageTenantAsync();
++        var tenant = await ResolverStorageTenantAsync();
+         await ObtenerCompraAutorizadaAsync(compraId);
+         var documentos = await _documentoRepository.GetByCompraIdAsync(compraId);
+-        return documentos.Select(ToDto).ToList();
++        var puedeRecuperar = documentos.Any(d => d.EstadoCarga == 2 ||
++            (d.EstadoCarga == 0 && d.CreadoPorUsuarioId == tenant.UsuarioId)) &&
++            _permisos is not null && !tenant.SoloLecturaRespaldo &&
++            await _permisos.TienePermisoAsync(tenant.EmpresaId, ModuloSistema.Compras, AccionPermiso.Editar);
++        return documentos.Where(d => (d.EstadoCarga == 1 && !d.Eliminado) ||
++            (puedeRecuperar && ((d.EstadoCarga == 0 && d.CreadoPorUsuarioId == tenant.UsuarioId && !d.Eliminado) ||
++                                 (d.EstadoCarga == 2 && d.Eliminado))))
++            .Select(ToDto).ToList();
+     }
+ 
+-    public async Task<CompraDocumentoDto> UploadAsync(int compraId, IFormFile archivo)
++    public Task<CompraDocumentoDto> UploadAsync(int compraId, IFormFile archivo) =>
++        UploadAsync(compraId, archivo, null);
++
++    public async Task<CompraDocumentoDto> UploadAsync(int compraId, IFormFile archivo, string? operacionCarga)
+     {
+         var tenant = await ResolverStorageTenantAsync();
+         var cancellationToken = RequestAborted;
+@@ -69,6 +83,29 @@ public class CompraDocumentoService : ICompraDocumentoService
+         if (string.IsNullOrWhiteSpace(nombreOriginal) || nombreOriginal.Length > 255 || nombreOriginal.Any(char.IsControl))
+             throw new BusinessRuleException("El nombre del comprobante no es válido.");
+ 
++        if (_storage is ICompraDocumentoReservaStorage reservaStorage)
++        {
++            if (_documentoRepository is not ICompraDocumentoReservaRepository reservaRepository || _permisos is null)
++                throw new InvalidOperationException("El almacenamiento R2 exige reserva documental durable.");
++            await AutorizarEdicionReservaAsync(tenant,compraId);
++            var preparada=await reservaStorage.PrepararAsync(tenant,compraId,nombreOriginal,archivo,operacionCarga,cancellationToken);
++            var reserva=new CompraDocumento
++            {
++                CompraId=compraId, NombreOriginal=nombreOriginal, ContentType=preparada.Metadata.ContentType,
++                SizeBytes=preparada.Metadata.SizeBytes, Url=preparada.Metadata.Url, PublicId=preparada.Metadata.PublicId,
++                ResourceType=preparada.Metadata.ResourceType, CreadoPorUsuarioId=tenant.UsuarioId,
++                CreadoPorNombreUsuario=_currentUser.NombreUsuario, EstadoCarga=0,
++                OperacionCarga=preparada.OperacionCarga, Sha256=preparada.Sha256
++            };
++            var reservada=await reservaRepository.ReservarAsync(tenant,reserva,
++                _=>AutorizarEdicionReservaAsync(tenant,compraId),cancellationToken);
++            // Reservar completes a separate durable committed transaction BEFORE the first PUT.
++            var confirmada=await reservaRepository.ConfirmarAsync(tenant,reservada,
++                (row,ct)=>reservaStorage.SubirReservadoAsync(tenant,row,preparada,ct),
++                _=>AutorizarEdicionReservaAsync(tenant,compraId),cancellationToken);
++            return ToDto(confirmada);
++        }
++
+         var cantidad = await _documentoRepository.CountByCompraIdAsync(compraId);
+         if (cantidad >= MaxDocumentosPorCompra)
+             throw new BusinessRuleException($"Una compra puede tener como máximo {MaxDocumentosPorCompra} comprobantes adjuntos.");
+@@ -117,7 +154,7 @@ public class CompraDocumentoService : ICompraDocumentoService
+         var tenant = await ResolverStorageTenantAsync();
+         var compra = await ObtenerCompraAutorizadaAsync(compraId);
+         var documento = await _documentoRepository.GetByIdAsync(compraId, documentoId);
+-        if (documento is null || documento.Eliminado) return null;
++        if (documento is null || documento.Eliminado || documento.EstadoCarga != 1) return null;
+         if (documento.Id != documentoId || documento.CompraId != compraId)
+             throw new ForbiddenAccessException("El comprobante no pertenece a la compra autorizada.");
+ 
+@@ -132,6 +169,25 @@ public class CompraDocumentoService : ICompraDocumentoService
+             throw new ConflictException("El archivo descargado no coincide con los metadatos del comprobante.");
+         }
+ 
++        if(documento.Sha256 is not null)
++        {
++            try
++            {
++                if(!System.Text.RegularExpressions.Regex.IsMatch(documento.Sha256,@"\A[A-F0-9]{64}\z"))
++                    throw new ConflictException("Huella documental inválida.");
++                descarga.Value.Contenido.Position=0;
++                var sha=await SHA256.HashDataAsync(descarga.Value.Contenido,RequestAborted);
++                if(!CryptographicOperations.FixedTimeEquals(sha,Convert.FromHexString(documento.Sha256)))
++                    throw new ConflictException("El archivo descargado no coincide con la huella registrada.");
++                descarga.Value.Contenido.Position=0;
++            }
++            catch
++            {
++                await descarga.Value.Contenido.DisposeAsync();
++                throw;
++            }
++        }
++
+         await _auditoria.RegistrarAsync(
+             ModuloSistema.Compras,
+             AccionPermiso.Exportar,
+@@ -153,6 +209,25 @@ public class CompraDocumentoService : ICompraDocumentoService
+         if (documento.Id != documentoId || documento.CompraId != compraId)
+             throw new ForbiddenAccessException("El comprobante no pertenece a la compra autorizada.");
+ 
++        if (documento.OperacionCarga is not null)
++        {
++            if (_documentoRepository is not ICompraDocumentoReservaRepository reservaRepository || _permisos is null)
++                throw new InvalidOperationException("Se requiere el control de retiro de reservas.");
++            var retirado=await reservaRepository.IniciarRetiroAsync(tenant,compraId,documentoId,
++                _=>AutorizarEdicionReservaAsync(tenant,compraId),RequestAborted);
++            if(retirado is null)return false;
++            await _storage.DeleteAsync(tenant,retirado.PublicId,retirado.ResourceType,RequestAborted);
++            var remanente=await _storage.DownloadAsync(tenant,retirado.Url,RequestAborted);
++            if(remanente is not null)
++            {
++                await remanente.Value.Contenido.DisposeAsync();
++                throw new ConflictException("R2 todavía conserva el comprobante retirado; reintenta el mismo retiro.");
++            }
++            await reservaRepository.TerminarRetiroAsync(tenant,retirado,
++                _=>AutorizarEdicionReservaAsync(tenant,compraId),RequestAborted);
++            return true;
++        }
++
+         if (!documento.Eliminado)
+         {
+             // Confirm the logical retirement first; until then the file must remain intact.
+@@ -190,6 +265,15 @@ public class CompraDocumentoService : ICompraDocumentoService
+         return true;
+     }
+ 
++    private async Task AutorizarEdicionReservaAsync(StorageTenantContext tenant,int compraId)
++    {
++        tenant.ExigirEscritura();
++        if (_permisos is null || tenant.UsuarioId != _currentUser.UsuarioId)
++            throw new ForbiddenAccessException("No se acreditó el actor de la reserva documental.");
++        await _permisos.VerificarPermisoAsync(tenant.EmpresaId,ModuloSistema.Compras,AccionPermiso.Editar);
++        await ObtenerCompraAutorizadaAsync(compraId);
++    }
++
+     private CancellationToken RequestAborted =>
+         _httpContextAccessor?.HttpContext?.RequestAborted ?? default;
+ 
+@@ -257,6 +341,9 @@ public class CompraDocumentoService : ICompraDocumentoService
+         ContentType = documento.ContentType,
+         SizeBytes = documento.SizeBytes,
+         EsImagen = documento.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase),
++        CargaPendiente = documento.EstadoCarga == 0 && !documento.Eliminado,
++        RetiroPendiente = documento.EstadoCarga == 2 && documento.Eliminado,
++        OperacionCarga = documento.EstadoCarga == 0 ? documento.OperacionCarga : null,
+         FechaCreacion = documento.FechaCreacion,
+         CreadoPorNombreUsuario = documento.CreadoPorNombreUsuario
+     };
+diff --git a/base/backend/src/Domain/Entities/CompraDocumento.cs b/work/backend/src/Domain/Entities/CompraDocumento.cs
+index cd0e8a1..01d613a 100644
+--- a/base/backend/src/Domain/Entities/CompraDocumento.cs
++++ b/work/backend/src/Domain/Entities/CompraDocumento.cs
+@@ -16,6 +16,12 @@ public class CompraDocumento
+     public string PublicId { get; set; } = string.Empty;
+     public string ResourceType { get; set; } = "image";
+ 
++    // Legacy rows are confirmed by migration without reconstructing operation or hash.
++    // 0: reserved, 1: verified, 2: retirement pending, 3: physical retirement confirmed.
++    public int EstadoCarga { get; set; } = 1;
++    public string? OperacionCarga { get; set; }
++    public string? Sha256 { get; set; }
++
+     public bool Eliminado { get; set; }
+     public DateTime FechaCreacion { get; set; } = DateTime.UtcNow;
+     public int? CreadoPorUsuarioId { get; set; }
+diff --git a/base/backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs b/work/backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs
+index e83b746..787ec38 100644
+--- a/base/backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs
++++ b/work/backend/src/Infrastructure/Persistence/CanonicalMySqlPhysicalContract.cs
+@@ -63,6 +63,7 @@ public static class CanonicalMySqlPhysicalContract
+         await QaActivoCicloPhysicalContract.AdoptarFreshAsync(db,cancellationToken);
+         await QaActivoContablePhysicalContract.AdoptarFreshAsync(db,cancellationToken);
+         await QaHistorialCategoriaPhysicalContract.AdoptarFreshAsync(db,cancellationToken);
++        await QaCompraDocumentoReservaPhysicalContract.AdoptarFreshAsync(db,cancellationToken);
+         await SeedPaymentMethodsAsync(db, cancellationToken);
+         await SeedTipoClientePredeterminadoAsync(db, cancellationToken);
+     }
+@@ -392,6 +393,8 @@ public static class CanonicalMySqlPhysicalContract
+             await QaActivoContablePhysicalContract.VerificarAsync(db,cancellationToken);
+         if ((await db.Database.GetAppliedMigrationsAsync(cancellationToken)).Contains(QaHistorialCategoriaPhysicalContract.MigrationId))
+             await QaHistorialCategoriaPhysicalContract.VerificarAsync(db,cancellationToken);
++        if ((await db.Database.GetAppliedMigrationsAsync(cancellationToken)).Contains(QaCompraDocumentoReservaPhysicalContract.MigrationId))
++            await QaCompraDocumentoReservaPhysicalContract.VerificarAsync(db,cancellationToken);
+ 
+         var triggerCount = await db.Database
+             .SqlQueryRaw<long>("""
+diff --git a/base/backend/src/Infrastructure/Persistence/Configurations/CompraDocumentoConfiguration.cs b/work/backend/src/Infrastructure/Persistence/Configurations/CompraDocumentoConfiguration.cs
+index bf283d1..1f967bc 100644
+--- a/base/backend/src/Infrastructure/Persistence/Configurations/CompraDocumentoConfiguration.cs
++++ b/work/backend/src/Infrastructure/Persistence/Configurations/CompraDocumentoConfiguration.cs
+@@ -1,4 +1,5 @@
+ using Solqaryn.Domain.Entities;
++using Solqaryn.Infrastructure.Persistence;
+ using Microsoft.EntityFrameworkCore;
+ using Microsoft.EntityFrameworkCore.Metadata.Builders;
+ 
+@@ -8,7 +9,7 @@ public class CompraDocumentoConfiguration : IEntityTypeConfiguration<CompraDocum
+ {
+     public void Configure(EntityTypeBuilder<CompraDocumento> builder)
+     {
+-        builder.ToTable("CompraDocumentos");
++        builder.ToTable("CompraDocumentos",t=>t.HasCheckConstraint(QaCompraDocumentoReservaPhysicalContract.CheckName,QaCompraDocumentoReservaPhysicalContract.Check));
+         builder.HasKey(d => d.Id);
+ 
+         builder.Property(d => d.NombreOriginal).IsRequired().HasMaxLength(255);
+@@ -16,6 +17,12 @@ public class CompraDocumentoConfiguration : IEntityTypeConfiguration<CompraDocum
+         builder.Property(d => d.Url).IsRequired().HasMaxLength(1000);
+         builder.Property(d => d.PublicId).IsRequired().HasMaxLength(500);
+         builder.Property(d => d.ResourceType).IsRequired().HasMaxLength(20);
++        builder.Property(d => d.EstadoCarga).HasColumnType("int").HasDefaultValue(1).ValueGeneratedNever();
++        builder.Property(d => d.OperacionCarga).HasMaxLength(32);
++        builder.Property(d => d.Sha256).HasMaxLength(64);
++        builder.Property<int?>("EmpresaId");
++        builder.HasIndex("EmpresaId", nameof(CompraDocumento.OperacionCarga))
++            .IsUnique().HasDatabaseName("UX_CompraDocumentos_Empresa_OperacionCarga");
+         builder.Property(d => d.Eliminado).HasDefaultValue(false);
+ 
+         builder.HasIndex(d => new { d.CompraId, d.Eliminado });
+diff --git a/work/backend/src/Infrastructure/Persistence/QaCompraDocumentoReservaPhysicalContract.cs b/work/backend/src/Infrastructure/Persistence/QaCompraDocumentoReservaPhysicalContract.cs
+new file mode 100644
+index 0000000..9f111c3
+--- /dev/null
++++ b/work/backend/src/Infrastructure/Persistence/QaCompraDocumentoReservaPhysicalContract.cs
+@@ -0,0 +1,87 @@
++using Microsoft.EntityFrameworkCore;
++
++namespace Solqaryn.Infrastructure.Persistence;
++
++/// <summary>Durable private R2 upload/retirement; legacy historical metadata is not inferred.</summary>
++public static class QaCompraDocumentoReservaPhysicalContract
++{
++    public const string MigrationId="20261230025000_QaCompraDocumentoReservaR2";
++    public const string CheckName="CK_CompraDocumentos_ReservaCarga";
++    public const string IndexName="UX_CompraDocumentos_Empresa_OperacionCarga";
++    public const string Check =
++        """
++        ((OperacionCarga IS NULL AND Sha256 IS NULL AND EstadoCarga=1) OR
++         (OperacionCarga IS NOT NULL AND CHAR_LENGTH(OperacionCarga)=32 AND
++          Sha256 IS NOT NULL AND CHAR_LENGTH(Sha256)=64 AND EmpresaId IS NOT NULL AND EmpresaId>0 AND
++          CreadoPorUsuarioId IS NOT NULL AND CreadoPorUsuarioId>0 AND ResourceType='r2-private' AND
++          PublicId LIKE CONCAT('qa/v1/empresas/',EmpresaId,'/privado/compras/%') AND
++          Url=CONCAT('r2-private:v1:',PublicId) AND
++          ((EstadoCarga IN (0,1) AND Eliminado=0) OR (EstadoCarga IN (2,3) AND Eliminado=1))))
++        """;
++    public static IReadOnlyList<string> Sentencias() =>
++    [
++        $"""
++        ALTER TABLE `CompraDocumentos`
++          ADD COLUMN `EstadoCarga` int NOT NULL DEFAULT 1,
++          ADD COLUMN `OperacionCarga` varchar(32) NULL,
++          ADD COLUMN `Sha256` varchar(64) NULL,
++          ADD UNIQUE INDEX `{IndexName}` (`EmpresaId`,`OperacionCarga`),
++          ADD CONSTRAINT `{CheckName}` CHECK ({Check})
++        """,
++        """
++        CREATE TRIGGER `TR_QACDR_IMMUTABLE_BU` BEFORE UPDATE ON `CompraDocumentos` FOR EACH ROW
++        BEGIN
++          IF NOT (NEW.OperacionCarga <=> OLD.OperacionCarga) OR
++            (OLD.OperacionCarga IS NOT NULL AND
++             (NOT (NEW.EmpresaId <=> OLD.EmpresaId) OR NEW.CompraId<>OLD.CompraId OR
++              NOT (NEW.Sha256 <=> OLD.Sha256) OR NOT (NEW.PublicId <=> OLD.PublicId) OR
++              NOT (NEW.Url <=> OLD.Url) OR NOT (NEW.ResourceType <=> OLD.ResourceType) OR
++              NOT (NEW.NombreOriginal <=> OLD.NombreOriginal) OR NOT (NEW.ContentType <=> OLD.ContentType) OR
++              NEW.SizeBytes<>OLD.SizeBytes OR NOT (NEW.CreadoPorUsuarioId <=> OLD.CreadoPorUsuarioId) OR
++              NOT (NEW.FechaCreacion <=> OLD.FechaCreacion) OR
++              (OLD.Eliminado=1 AND (NEW.Eliminado<>1 OR NOT (NEW.FechaEliminacion <=> OLD.FechaEliminacion) OR
++               NOT (NEW.EliminadoPorUsuarioId <=> OLD.EliminadoPorUsuarioId))) OR
++              NOT (NEW.EstadoCarga=OLD.EstadoCarga OR (OLD.EstadoCarga=0 AND NEW.EstadoCarga IN(1,2)) OR
++                (OLD.EstadoCarga=1 AND NEW.EstadoCarga=2) OR (OLD.EstadoCarga=2 AND NEW.EstadoCarga=3)))) THEN
++            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='CompraDocumento: evidencia durable inmutable';
++          END IF;
++        END
++        """,
++        """
++        CREATE TRIGGER `TR_QACDR_PARENT_BU` BEFORE UPDATE ON `Compras` FOR EACH ROW
++        BEGIN
++          IF OLD.Eliminado=0 AND NEW.Eliminado=1 AND EXISTS(
++              SELECT 1 FROM CompraDocumentos d WHERE d.CompraId=OLD.Id
++                AND d.EmpresaId <=> OLD.EmpresaId AND (d.Eliminado=0 OR d.EstadoCarga=2)
++            ) THEN
++            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Retire los comprobantes pendientes antes de eliminar la compra';
++          END IF;
++        END
++        """
++    ];
++
++    public static async Task VerificarAsync(AppDbContext db,CancellationToken ct=default)
++    {
++        var columns=await db.Database.SqlQueryRaw<long>(
++            "SELECT COUNT(*) AS Value FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='CompraDocumentos' AND ((COLUMN_NAME='EstadoCarga' AND DATA_TYPE='int' AND IS_NULLABLE='NO' AND COLUMN_DEFAULT='1') OR (COLUMN_NAME='OperacionCarga' AND DATA_TYPE='varchar' AND CHARACTER_MAXIMUM_LENGTH=32 AND IS_NULLABLE='YES') OR (COLUMN_NAME='Sha256' AND DATA_TYPE='varchar' AND CHARACTER_MAXIMUM_LENGTH=64 AND IS_NULLABLE='YES'))").SingleAsync(ct);
++        var index=await db.Database.SqlQueryRaw<long>(
++            "SELECT COUNT(*) AS Value FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='CompraDocumentos' AND INDEX_NAME='UX_CompraDocumentos_Empresa_OperacionCarga' AND NON_UNIQUE=0 AND ((COLUMN_NAME='EmpresaId' AND SEQ_IN_INDEX=1) OR (COLUMN_NAME='OperacionCarga' AND SEQ_IN_INDEX=2))").SingleAsync(ct);
++        var ck=await db.Database.SqlQueryRaw<long>(
++            "SELECT COUNT(*) AS Value FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='CompraDocumentos' AND CONSTRAINT_NAME='CK_CompraDocumentos_ReservaCarga' AND CONSTRAINT_TYPE='CHECK' AND ENFORCED='YES'").SingleAsync(ct);
++        var triggers=await db.Database.SqlQueryRaw<long>(
++            "SELECT COUNT(*) AS Value FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND ACTION_TIMING='BEFORE' AND EVENT_MANIPULATION='UPDATE' AND ((TRIGGER_NAME='TR_QACDR_IMMUTABLE_BU' AND EVENT_OBJECT_TABLE='CompraDocumentos' AND ACTION_STATEMENT LIKE '%EstadoCarga%') OR (TRIGGER_NAME='TR_QACDR_PARENT_BU' AND EVENT_OBJECT_TABLE='Compras' AND ACTION_STATEMENT LIKE '%CompraDocumentos%'))").SingleAsync(ct);
++        if(columns!=3||index!=2||ck!=1||triggers!=2)
++            throw new InvalidOperationException("AUD05: contrato de reserva documental incompleto.");
++    }
++    public static async Task AdoptarFreshAsync(AppDbContext db,CancellationToken ct=default)
++    {
++        if((await db.Database.GetAppliedMigrationsAsync(ct)).Contains(MigrationId) ||
++            await db.Database.SqlQueryRaw<long>("SELECT ((SELECT COUNT(*) FROM Empresas)+(SELECT COUNT(*) FROM Usuarios)) AS Value").SingleAsync(ct)!=0)
++            throw new InvalidOperationException("AUD05: adopción sólo en base nueva y vacía.");
++        foreach(var ddl in Sentencias().Where(x=>x.StartsWith("CREATE TRIGGER",StringComparison.Ordinal)))
++            await db.Database.ExecuteSqlRawAsync(ddl,ct);
++        await VerificarAsync(db,ct);
++        await db.Database.ExecuteSqlRawAsync("INSERT INTO __EFMigrationsHistory (MigrationId,ProductVersion) VALUES ({0},{1})",
++            new object[]{MigrationId,"10.0.12"},ct);
++    }
++}
+diff --git a/base/backend/src/Infrastructure/Repositories/CompraDocumentoRepository.cs b/work/backend/src/Infrastructure/Repositories/CompraDocumentoRepository.cs
+index 4a5e55a..581a427 100644
+--- a/base/backend/src/Infrastructure/Repositories/CompraDocumentoRepository.cs
++++ b/work/backend/src/Infrastructure/Repositories/CompraDocumentoRepository.cs
+@@ -2,21 +2,29 @@ using Solqaryn.Application.Interfaces;
+ using Solqaryn.Domain.Entities;
+ using Solqaryn.Infrastructure.Persistence;
+ using Microsoft.EntityFrameworkCore;
++using Microsoft.EntityFrameworkCore.Storage;
++using System.Data;
++using MySql.Data.MySqlClient;
++using Solqaryn.Application.Exceptions;
++using Solqaryn.Domain.Enums;
+ 
+ namespace Solqaryn.Infrastructure.Repositories;
+ 
+-public class CompraDocumentoRepository : ICompraDocumentoRepository
++public class CompraDocumentoRepository : ICompraDocumentoRepository, ICompraDocumentoReservaRepository
+ {
+     private readonly AppDbContext _context;
++    private readonly IAuditoriaService? _auditoria;
+ 
+-    public CompraDocumentoRepository(AppDbContext context)
++    public CompraDocumentoRepository(AppDbContext context, IAuditoriaService? auditoria = null)
+     {
+         _context = context;
++        _auditoria = auditoria;
+     }
+ 
+     public async Task<List<CompraDocumento>> GetByCompraIdAsync(int compraId) =>
+         await _context.CompraDocumentos
+-            .Where(d => d.CompraId == compraId)
++            .IgnoreQueryFilters(new[]{QaCommercialOwnershipV1.SoftDeleteFilter})
++            .Where(d => d.CompraId == compraId && (!d.Eliminado || d.EstadoCarga==2))
+             .OrderByDescending(d => d.FechaCreacion)
+             .ToListAsync();
+ 
+@@ -46,4 +54,179 @@ public class CompraDocumentoRepository : ICompraDocumentoRepository
+ 
+     public async Task<bool> SaveChangesAsync() =>
+         await _context.SaveChangesAsync() > 0;
++
++    private void Scope(StorageTenantContext t,int compraId)
++    {
++        t.ExigirEscritura();
++        if(t.EmpresaId<=0||t.UsuarioId<=0||compraId<=0||_context.AuthorizedEmpresaId!=t.EmpresaId)
++            throw new ForbiddenAccessException("Compra no autorizada para reserva documental.");
++        if(_auditoria is null)throw new InvalidOperationException("La auditoría estricta es obligatoria.");
++    }
++
++    // Same database lock discipline as the existing patrimonial reserve/confirm flow.
++    // Never reuse an ambient transaction: the reservation commit must precede the PUT.
++    private async Task<T> Tx<T>(StorageTenantContext t,int compraId,Func<CancellationToken,Task> autorizar,
++        Func<Task<T>> operation,CancellationToken ct)
++    {
++        Scope(t,compraId);
++        if(_context.Database.CurrentTransaction is not null)
++            throw new InvalidOperationException("Reserva documental requiere transacción independiente.");
++        await using var tx=await _context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted,ct);
++        try
++        {
++            await using(var cmd=_context.Database.GetDbConnection().CreateCommand())
++            {
++                cmd.Transaction=tx.GetDbTransaction();
++                cmd.CommandText="SELECT Id FROM Compras WHERE EmpresaId=@e AND Id=@c AND Eliminado=0 FOR UPDATE";
++                var e=cmd.CreateParameter();e.ParameterName="@e";e.Value=t.EmpresaId;cmd.Parameters.Add(e);
++                var c=cmd.CreateParameter();c.ParameterName="@c";c.Value=compraId;cmd.Parameters.Add(c);
++                if(Convert.ToInt32(await cmd.ExecuteScalarAsync(ct))!=compraId)
++                    throw new ForbiddenAccessException("Compra no disponible para reserva documental.");
++            }
++            await autorizar(ct);Scope(t,compraId);
++            var result=await operation();
++            await tx.CommitAsync(ct);
++            return result;
++        }
++        catch(DbUpdateException ex) when(ex.InnerException is MySqlException mysql && mysql.Number==1062 &&
++            mysql.Message.Contains("UX_CompraDocumentos_Empresa_OperacionCarga",StringComparison.Ordinal))
++        {
++            _context.ChangeTracker.Clear();
++            throw new ConflictException("La operación documental ya está registrada; recarga antes de reintentar.");
++        }
++        catch(MySqlException ex) when(ex.Number is 1205 or 1213)
++        {
++            _context.ChangeTracker.Clear();
++            throw new ConflictException("El comprobante está siendo actualizado; recarga antes de reintentar.");
++        }
++        catch
++        {
++            // A lost commit acknowledgment is never a reason to delete R2. The
++            // independently committed reservation allows the same request to resume.
++            _context.ChangeTracker.Clear();
++            throw;
++        }
++    }
++
++    private IQueryable<CompraDocumento> Propios(StorageTenantContext t)=>
++        _context.CompraDocumentos.IgnoreQueryFilters(new[]{QaCommercialOwnershipV1.SoftDeleteFilter})
++            .AsNoTracking().Where(d=>EF.Property<int?>(d,"EmpresaId")==t.EmpresaId);
++
++    private static bool Misma(CompraDocumento a,CompraDocumento b)=>
++        a.CompraId==b.CompraId&&a.CreadoPorUsuarioId==b.CreadoPorUsuarioId&&
++        a.NombreOriginal==b.NombreOriginal&&a.ContentType==b.ContentType&&a.SizeBytes==b.SizeBytes&&
++        a.OperacionCarga==b.OperacionCarga&&a.Sha256==b.Sha256&&a.PublicId==b.PublicId&&a.Url==b.Url&&
++        a.ResourceType==b.ResourceType;
++
++    private static void ValidarCandidato(StorageTenantContext t,CompraDocumento row)
++    {
++        if(row.CreadoPorUsuarioId!=t.UsuarioId||row.OperacionCarga is null||
++            !Guid.TryParseExact(row.OperacionCarga,"N",out var id)||id==Guid.Empty||id.ToString("N")!=row.OperacionCarga||
++            row.Sha256 is null||!System.Text.RegularExpressions.Regex.IsMatch(row.Sha256,@"\A[A-F0-9]{64}\z")||
++            row.ResourceType!="r2-private"||row.Url!="r2-private:v1:"+row.PublicId||
++            row.EstadoCarga!=0||row.Eliminado||row.SizeBytes is <=0 or >10*1024*1024)
++            throw new ConflictException("Reserva documental no válida.");
++    }
++
++    private async Task Audit(CompraDocumento row,string mensaje,object? anterior=null)
++    {
++        var registros=_context.RegistrosAuditoria.AsNoTracking().Where(a=>
++            a.EmpresaId==_context.AuthorizedEmpresaId&&a.Modulo==ModuloSistema.Compras&&
++            a.Accion==AccionPermiso.Editar&&a.Entidad=="CompraDocumento"&&a.ReferenciaId==row.Id&&
++            a.Descripcion==mensaje&&a.Resultado=="Exito");
++        var antes=await registros.CountAsync();
++        await _auditoria!.RegistrarEstrictoAsync(ModuloSistema.Compras,AccionPermiso.Editar,mensaje,row.Id,
++            entidad:"CompraDocumento",valoresAnteriores:anterior,
++            valoresNuevos:new { row.CompraId,row.NombreOriginal,row.ContentType,row.SizeBytes,row.EstadoCarga,row.Eliminado });
++        if(await registros.CountAsync()!=antes+1)
++            throw new ConflictException("No se confirmó la entrada de auditoría documental.");
++    }
++
++    private Task<string> NumeroCompra(StorageTenantContext t,int compraId,CancellationToken ct)=>
++        _context.Compras.AsNoTracking().Where(c=>c.Id==compraId&&EF.Property<int?>(c,"EmpresaId")==t.EmpresaId)
++            .Select(c=>c.NumeroCompra).SingleAsync(ct);
++
++    public Task<CompraDocumento> ReservarAsync(StorageTenantContext t,CompraDocumento candidato,
++        Func<CancellationToken,Task> autorizar,CancellationToken ct)
++    {
++        ValidarCandidato(t,candidato);
++        return Tx(t,candidato.CompraId,autorizar,async()=>
++        {
++            var anterior=await Propios(t).SingleOrDefaultAsync(d=>d.OperacionCarga==candidato.OperacionCarga,ct);
++            if(anterior is not null)
++            {
++                if(!Misma(anterior,candidato)||anterior.Eliminado||anterior.EstadoCarga is not(0 or 1))
++                    throw new ConflictException("Operación documental incompatible o retirada.");
++                return anterior;
++            }
++            if(await Propios(t).CountAsync(d=>d.CompraId==candidato.CompraId&&!d.Eliminado,ct)>=10)
++                throw new BusinessRuleException("Una compra puede tener como máximo 10 comprobantes adjuntos.");
++            await _context.CompraDocumentos.AddAsync(candidato,ct);
++            _context.Entry(candidato).Property("EmpresaId").CurrentValue=t.EmpresaId;
++            if(await _context.SaveChangesAsync(ct)<=0||candidato.Id<=0)
++                throw new ConflictException("No se confirmó la reserva de comprobante.");
++            await Audit(candidato,"Reserva de comprobante privado de compra.");
++            return candidato;
++        },ct);
++    }
++
++    public Task<CompraDocumento> ConfirmarAsync(StorageTenantContext t,CompraDocumento reserva,
++        Func<CompraDocumento,CancellationToken,Task> subir,Func<CancellationToken,Task> autorizar,CancellationToken ct)=>
++        Tx(t,reserva.CompraId,autorizar,async()=>
++        {
++            var anterior=await Propios(t).SingleOrDefaultAsync(d=>d.CompraId==reserva.CompraId&&d.Id==reserva.Id,ct);
++            if(anterior is null||!Misma(anterior,reserva)||anterior.OperacionCarga is null||
++                anterior.CreadoPorUsuarioId!=t.UsuarioId||anterior.Eliminado||anterior.EstadoCarga is not(0 or 1))
++                throw new ConflictException("Reserva documental incompatible.");
++            if(anterior.EstadoCarga==1)return anterior;
++            await subir(anterior,ct);await autorizar(ct);Scope(t,reserva.CompraId);
++            if(await _context.Database.ExecuteSqlInterpolatedAsync(
++                $"UPDATE CompraDocumentos SET EstadoCarga=1 WHERE EmpresaId={t.EmpresaId} AND CompraId={reserva.CompraId} AND Id={reserva.Id} AND EstadoCarga=0 AND Eliminado=0",ct)!=1)
++                throw new ConflictException("La carga de comprobante no pudo confirmarse.");
++            var confirmado=await Propios(t).SingleAsync(d=>d.CompraId==reserva.CompraId&&d.Id==reserva.Id,ct);
++            await Audit(confirmado,"Comprobante adjuntado a la compra "+await NumeroCompra(t,reserva.CompraId,ct)+": "+confirmado.NombreOriginal+".",
++                new{anterior.EstadoCarga,anterior.Eliminado});
++            return confirmado;
++        },ct);
++
++    public Task<CompraDocumento?> IniciarRetiroAsync(StorageTenantContext t,int compraId,int documentoId,
++        Func<CancellationToken,Task> autorizar,CancellationToken ct)=>
++        Tx<CompraDocumento?>(t,compraId,autorizar,async()=>
++        {
++            var anterior=await Propios(t).SingleOrDefaultAsync(d=>d.CompraId==compraId&&d.Id==documentoId,ct);
++            if(anterior is null)return null;
++            if(anterior.OperacionCarga is null||anterior.EstadoCarga is <0 or >3)
++                throw new ConflictException("Reserva documental incompatible con retiro.");
++            if(anterior.Eliminado)
++            {
++                if(anterior.EstadoCarga is not(2 or 3))throw new ConflictException("Estado de retiro inconsistente.");
++                return anterior;
++            }
++            if(anterior.EstadoCarga is not(0 or 1))throw new ConflictException("Estado de carga inconsistente.");
++            if(await _context.Database.ExecuteSqlInterpolatedAsync(
++                $"UPDATE CompraDocumentos SET EstadoCarga=2, Eliminado=1, FechaEliminacion=UTC_TIMESTAMP(6), EliminadoPorUsuarioId={t.UsuarioId} WHERE EmpresaId={t.EmpresaId} AND CompraId={compraId} AND Id={documentoId} AND EstadoCarga IN (0,1) AND Eliminado=0",ct)!=1)
++                throw new ConflictException("Retiro de comprobante no confirmado.");
++            var retirado=await Propios(t).SingleAsync(d=>d.CompraId==compraId&&d.Id==documentoId,ct);
++            await Audit(retirado,"Comprobante retirado de la compra "+await NumeroCompra(t,compraId,ct)+": "+retirado.NombreOriginal+".",
++                new{anterior.EstadoCarga,anterior.Eliminado});
++            return retirado;
++        },ct);
++    public async Task TerminarRetiroAsync(StorageTenantContext t,CompraDocumento retiro,
++        Func<CancellationToken,Task> autorizar,CancellationToken ct)
++    {
++        await Tx(t,retiro.CompraId,autorizar,async()=>
++        {
++            var anterior=await Propios(t).SingleOrDefaultAsync(d=>d.CompraId==retiro.CompraId&&d.Id==retiro.Id,ct);
++            if(anterior is null||!Misma(anterior,retiro)||!anterior.Eliminado||anterior.EstadoCarga is not(2 or 3))
++                throw new ConflictException("Retiro documental incompatible.");
++            if(anterior.EstadoCarga==3)return true;
++            if(await _context.Database.ExecuteSqlInterpolatedAsync(
++                $"UPDATE CompraDocumentos SET EstadoCarga=3 WHERE EmpresaId={t.EmpresaId} AND CompraId={retiro.CompraId} AND Id={retiro.Id} AND EstadoCarga=2 AND Eliminado=1",ct)!=1)
++                throw new ConflictException("El retiro físico no pudo registrarse.");
++            var final=await Propios(t).SingleAsync(d=>d.CompraId==retiro.CompraId&&d.Id==retiro.Id,ct);
++            await Audit(final,"Retiro físico de comprobante privado confirmado.",
++                new{anterior.EstadoCarga,anterior.Eliminado});
++            return true;
++        },ct);
++    }
+ }
+diff --git a/base/backend/src/Infrastructure/Repositories/CompraRepository.cs b/work/backend/src/Infrastructure/Repositories/CompraRepository.cs
+index 419a2b1..42d9256 100644
+--- a/base/backend/src/Infrastructure/Repositories/CompraRepository.cs
++++ b/work/backend/src/Infrastructure/Repositories/CompraRepository.cs
+@@ -1,4 +1,6 @@
+ using Solqaryn.Application.Common;
++using Solqaryn.Application.Exceptions;
++using MySql.Data.MySqlClient;
+ using Solqaryn.Application.Interfaces;
+ using Solqaryn.Domain.Entities;
+ using Solqaryn.Domain.Enums;
+@@ -223,8 +225,20 @@ public class CompraRepository : ICompraRepository
+             entry.Entity.FechaActualizacion = DateTime.UtcNow;
+         }
+ 
++        var comprasRetiradas = _context.ChangeTracker.Entries<Compra>()
++            .Where(e=>e.State==EntityState.Modified&&e.Entity.Eliminado).Select(e=>e.Entity.Id).ToArray();
++        if(comprasRetiradas.Length>0&&await _context.CompraDocumentos
++            .IgnoreQueryFilters(new[]{QaCommercialOwnershipV1.SoftDeleteFilter})
++            .AnyAsync(d=>comprasRetiradas.Contains(d.CompraId)&&(!d.Eliminado||d.EstadoCarga==2)))
++            throw new BusinessRuleException("Retira los comprobantes y confirma su retiro antes de eliminar el borrador.");
++
+         await CompletarSnapshotImpuestosAsync();
+-        return await _context.SaveChangesAsync() > 0;
++        try { return await _context.SaveChangesAsync() > 0; }
++        catch(DbUpdateException ex) when(ex.InnerException is MySqlException mysql && mysql.Number==1644 &&
++            mysql.Message.Contains("Retire los comprobantes pendientes antes de eliminar la compra",StringComparison.Ordinal))
++        {
++            throw new ConflictException("Hay comprobantes vigentes o con retiro pendiente; recarga la compra.");
++        }
+     }
+ 
+     private async Task CompletarSnapshotImpuestosAsync()
+diff --git a/base/backend/src/Infrastructure/Services/Media/R2BusinessStorageAdapters.cs b/work/backend/src/Infrastructure/Services/Media/R2BusinessStorageAdapters.cs
+index e8cbe6d..c70049e 100644
+--- a/base/backend/src/Infrastructure/Services/Media/R2BusinessStorageAdapters.cs
++++ b/work/backend/src/Infrastructure/Services/Media/R2BusinessStorageAdapters.cs
+@@ -111,7 +111,7 @@ internal sealed class R2ProfileImageStorage(R2PrivateGalleryStorage store,ICurre
+ }
+ 
+ internal sealed class R2PurchaseDocumentStorage(R2PrivateGalleryStorage store,IHttpContextAccessor http,
+-    IUsuarioScopeService scopes) : ICompraDocumentoStorageService
++    IUsuarioScopeService scopes) : ICompraDocumentoStorageService, ICompraDocumentoReservaStorage
+ {
+     internal const string ResourceType="r2-private";
+     private CancellationToken RequestAborted=>http.HttpContext?.RequestAborted??default;
+@@ -119,24 +119,80 @@ internal sealed class R2PurchaseDocumentStorage(R2PrivateGalleryStorage store,IH
+     public async Task<DocumentoAlmacenado> UploadAsync(IFormFile file)=>await UploadAsync(await Tenant(),file,RequestAborted);
+     public async Task<DocumentoAlmacenado> UploadAsync(StorageTenantContext tenant,IFormFile file,CancellationToken ct=default)
+     {
++        // Transport contract retained for isolated adapter compatibility. The live QA
++        // CompraDocumentoService always uses the durable reservation contract.
+         tenant.ExigirEscritura();
++        var bytes=await LeerArchivoAsync(file,ct);
++        var key=R2TenantMediaKey.Document(tenant,Guid.NewGuid().ToString("N"),Extension(file.ContentType));
++        using var buffer=new MemoryStream(bytes,false);
++        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
++        deadline.CancelAfter(TimeSpan.FromSeconds(45));
++        await store.PutVerifiedAsync(key,buffer,file.ContentType,deadline.Token);
++        return Metadata(key,file.ContentType,bytes.Length);
++    }
++
++    public async Task<CompraDocumentoPreparado> PrepararAsync(StorageTenantContext tenant,int compraId,
++        string nombreOriginal,IFormFile archivo,string? operacionCarga,CancellationToken ct)
++    {
++        tenant.ExigirEscritura();
++        if(compraId<=0||tenant.EmpresaId<=0||tenant.UsuarioId<=0)throw Denied();
++        var bytes=await LeerArchivoAsync(archivo,ct);
++        var sha=Convert.ToHexString(SHA256.HashData(bytes));
++        var op=operacionCarga;
++        if(string.IsNullOrWhiteSpace(op))
++        {
++            // Older clients can retry the same file without creating another key.
++            // New clients provide an independent UUID for an intentional new attachment.
++            var identidad=System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new object[]{
++                "compra-documento-operacion-v1",tenant.EmpresaId,compraId,tenant.UsuarioId,nombreOriginal,archivo.ContentType,sha});
++            op=Convert.ToHexString(SHA256.HashData(identidad))[..32].ToLowerInvariant();
++        }
++        else if(!Guid.TryParseExact(op,"N",out var guid)||guid==Guid.Empty||guid.ToString("N")!=op)
++            throw new BusinessRuleException("Identificador de carga documental no válido.");
++        var material=System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new object[]{
++            "compra-documento-r2-v1",tenant.EmpresaId,compraId,tenant.UsuarioId,op});
++        var id=Convert.ToHexString(SHA256.HashData(material))[..32].ToLowerInvariant();
++        var key=R2TenantMediaKey.Document(tenant,id,Extension(archivo.ContentType));
++        return new(op,sha,Metadata(key,archivo.ContentType,bytes.Length),bytes);
++    }
++
++    public async Task SubirReservadoAsync(StorageTenantContext tenant,Solqaryn.Domain.Entities.CompraDocumento reserva,
++        CompraDocumentoPreparado preparado,CancellationToken ct)
++    {
++        tenant.ExigirEscritura();
++        if(reserva.Id<=0||reserva.EstadoCarga!=0||reserva.Eliminado||reserva.CreadoPorUsuarioId!=tenant.UsuarioId||
++            reserva.OperacionCarga!=preparado.OperacionCarga||reserva.Sha256!=preparado.Sha256||
++            reserva.PublicId!=preparado.Metadata.PublicId||reserva.Url!=preparado.Metadata.Url||
++            reserva.ResourceType!=ResourceType||reserva.ContentType!=preparado.Metadata.ContentType||
++            reserva.SizeBytes!=preparado.Bytes.LongLength||
++            !string.Equals(Convert.ToHexString(SHA256.HashData(preparado.Bytes)),reserva.Sha256,StringComparison.Ordinal))
++            throw new ConflictException("Reserva de comprobante no coincide con el archivo.");
++        var key=R2TenantMediaKey.Parse(reserva.PublicId);RequireDocument(tenant,key);
++        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
++        deadline.CancelAfter(TimeSpan.FromSeconds(45));
++        using var buffer=new MemoryStream(preparado.Bytes,false);
++        await store.PutVerifiedAsync(key,buffer,reserva.ContentType,deadline.Token);
++    }
++
++    private static DocumentoAlmacenado Metadata(R2TenantMediaKey key,string mime,long size)=>
++        new(R2TenantMediaKey.DocumentReference+key.Value,key.Value,ResourceType,mime,size);
++
++    private static async Task<byte[]> LeerArchivoAsync(IFormFile file,CancellationToken ct)
++    {
+         var ext=Extension(file.ContentType);
+-        var key=R2TenantMediaKey.Document(tenant,Guid.NewGuid().ToString("N"),ext);
+         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
+         deadline.CancelAfter(TimeSpan.FromSeconds(45));
+         if(file.Length is <=0 or >10*1024*1024)throw Error();
+         await using var input=file.OpenReadStream();
+         using var bytes=new MemoryStream();
+-        var buffer=new byte[64*1024]; int n;
++        var buffer=new byte[64*1024];int n;
+         while((n=await input.ReadAsync(buffer.AsMemory(),deadline.Token))!=0)
+         {
+-            if(bytes.Length+n>key.MaxBytes)throw Error();
++            if(bytes.Length+n>10*1024*1024)throw Error();
+             await bytes.WriteAsync(buffer.AsMemory(0,n),deadline.Token);
+         }
+-        if(bytes.Length!=file.Length || !ValidSignature(bytes,ext))throw Error();
+-        bytes.Position=0;
+-        await store.PutVerifiedAsync(key,bytes,file.ContentType,deadline.Token);
+-        return new(R2TenantMediaKey.DocumentReference+key.Value,key.Value,ResourceType,file.ContentType,bytes.Length);
++        if(bytes.Length!=file.Length||!ValidSignature(bytes,ext))throw Error();
++        return bytes.ToArray();
+     }
+     public async Task DeleteAsync(string publicId,string resourceType)=>
+         await DeleteAsync(await Tenant(),publicId,resourceType,RequestAborted);
+diff --git a/base/backend/src/Infrastructure/Services/TenantBackupAttachmentWriter.cs b/work/backend/src/Infrastructure/Services/TenantBackupAttachmentWriter.cs
+index 522f41c..fcf5e13 100644
+--- a/base/backend/src/Infrastructure/Services/TenantBackupAttachmentWriter.cs
++++ b/work/backend/src/Infrastructure/Services/TenantBackupAttachmentWriter.cs
+@@ -14,7 +14,7 @@ public sealed class TenantBackupAttachmentWriter(IImageStorageService imagenes,I
+     ISucursalGaleriaStorage sucursales,IRegistroGaleriaStorage registros,ILoteExpedienteStorage? expediente=null,ISerieExpedienteStorage? expedienteSerie=null,IActivoDocumentoStorage? activoDocumento=null):ITenantBackupAttachmentWriter
+ {
+     private sealed record Foto(string Id,string? ContentType,string? Url,string? PublicId);
+-    private sealed record Referencia(int Registro,string Id,int Orden,string? Url,string? Mime);
++    private sealed record Referencia(int Registro,string Id,int Orden,string? Url,string? Mime,long? Bytes=null,string? Sha256=null);
+     public async Task<IReadOnlyList<TenantBackupSnapshotWriter.Adjunto>> EscribirAsync(StorageTenantContext tenant,TenantBackupContract.Consulta consulta,
+         DbConnection c,DbTransaction tx,ZipArchive zip,long limite,CancellationToken ct)
+     {
+@@ -29,7 +29,7 @@ public sealed class TenantBackupAttachmentWriter(IImageStorageService imagenes,I
+         {
+             "logo-empresa" when consulta.Tabla=="Empresas"=>("SELECT Id,LogoUrl,LogoPublicId FROM Empresas WHERE Id=@empresa",false),
+             "imagen-producto" when consulta.Tabla=="ProductoImagenes"=>("SELECT Id,Url,PublicId FROM ProductoImagenes WHERE EmpresaId=@empresa ORDER BY Id",false),
+-            "documento-compra" when consulta.Tabla=="CompraDocumentos"=>("SELECT Id,Url,PublicId FROM CompraDocumentos WHERE EmpresaId=@empresa AND Eliminado=0 ORDER BY Id",false),
++            "documento-compra" when consulta.Tabla=="CompraDocumentos"=>("SELECT Id,Url,PublicId,ContentType,SizeBytes,Sha256 FROM CompraDocumentos WHERE EmpresaId=@empresa AND Eliminado=0 AND EstadoCarga=1 ORDER BY Id",false),
+             "galeria-categoria" when consulta.Tabla=="CategoriasGalerias"=>("SELECT CategoriaId,ImagenesJson FROM CategoriasGalerias WHERE EmpresaId=@empresa ORDER BY CategoriaId",true),
+             "galeria-sucursal" when consulta.Tabla=="SucursalesGalerias"=>("SELECT SucursalId,ImagenesJson FROM SucursalesGalerias WHERE EmpresaId=@empresa ORDER BY SucursalId",true),
+             "galeria-almacen" when consulta.Tabla=="AlmacenesGalerias"=>("SELECT AlmacenId,ImagenesJson FROM AlmacenesGalerias WHERE EmpresaId=@empresa ORDER BY AlmacenId",true),
+@@ -67,7 +67,9 @@ public sealed class TenantBackupAttachmentWriter(IImageStorageService imagenes,I
+                     var url=reader.IsDBNull(1)?null:reader.GetString(1);var locator=reader.IsDBNull(2)?null:reader.GetString(2);
+                     if(consulta.Adjuntos=="logo-empresa"&&string.IsNullOrEmpty(url)&&string.IsNullOrEmpty(locator))continue;
+                     if(string.IsNullOrWhiteSpace(url)||string.IsNullOrWhiteSpace(locator))throw new InvalidOperationException("Referencia de archivo incompleta.");
+-                    refs.Add(new(id,"original",0,url,null));
++                    refs.Add(consulta.Adjuntos=="documento-compra"
++                        ? new(id,"original",0,url,reader.GetString(3),reader.GetInt64(4),reader.IsDBNull(5)?null:reader.GetString(5))
++                        : new(id,"original",0,url,null));
+                 }
+                 if(refs.Count>100000)throw new InvalidOperationException("Cantidad de adjuntos excede capacidad.");
+             }
+@@ -105,7 +107,11 @@ public sealed class TenantBackupAttachmentWriter(IImageStorageService imagenes,I
+                     sha.AppendData(buffer,0,n);await dest.WriteAsync(buffer.AsMemory(0,n),ct);
+                 }
+                 if(count<=0)throw new IOException("Adjunto vacío.");
+-                ret.Add(new(consulta.Tabla,registro,route,bytes.Value.ContentType,count,Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant(),r.Orden));
++                var hash=Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
++                if((r.Bytes.HasValue&&r.Bytes.Value!=count)||
++                    (r.Sha256 is not null&&!string.Equals(r.Sha256,hash,StringComparison.OrdinalIgnoreCase)))
++                    throw new IOException("El adjunto no coincide con su integridad documental registrada.");
++                ret.Add(new(consulta.Tabla,registro,route,bytes.Value.ContentType,count,hash,r.Orden));
+             }
+             finally{CryptographicOperations.ZeroMemory(buffer);}
+         }
+diff --git a/work/backend/src/Infrastructure.Migrations/Migrations/20261230025000_QaCompraDocumentoReservaR2.cs b/work/backend/src/Infrastructure.Migrations/Migrations/20261230025000_QaCompraDocumentoReservaR2.cs
+new file mode 100644
+index 0000000..c19706e
+--- /dev/null
++++ b/work/backend/src/Infrastructure.Migrations/Migrations/20261230025000_QaCompraDocumentoReservaR2.cs
+@@ -0,0 +1,18 @@
++using Microsoft.EntityFrameworkCore.Infrastructure;
++using Microsoft.EntityFrameworkCore.Migrations;
++using Solqaryn.Infrastructure.Persistence;
++
++namespace Solqaryn.Infrastructure.Migrations.Oracle;
++
++[DbContext(typeof(AppDbContext))]
++[Migration(QaCompraDocumentoReservaPhysicalContract.MigrationId)]
++public sealed class QaCompraDocumentoReservaR2 : Migration
++{
++    protected override void Up(MigrationBuilder migrationBuilder)
++    {
++        foreach(var ddl in QaCompraDocumentoReservaPhysicalContract.Sentencias())
++            migrationBuilder.Sql(ddl,suppressTransaction:true);
++    }
++    protected override void Down(MigrationBuilder migrationBuilder) =>
++        throw new NotSupportedException("Preservar reservas y tombstones; recuperación institucional desde respaldo.");
++}
+diff --git a/base/backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs b/work/backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs
+index 8b6d732..ee23099 100644
+--- a/base/backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs
++++ b/work/backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs
+@@ -2011,7 +2011,11 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
+                     b.HasIndex("EmpresaId", "CompraId")
+                         .HasDatabaseName("IX_QACT_008");
+ 
+-                    b.ToTable("CompraDocumentos", (string)null);
++                    b.Property<int>("EstadoCarga").HasColumnType("int").HasDefaultValue(1).ValueGeneratedNever();
++                    b.Property<string>("OperacionCarga").HasMaxLength(32).HasColumnType("varchar(32)");
++                    b.Property<string>("Sha256").HasMaxLength(64).HasColumnType("varchar(64)");
++                    b.HasIndex("EmpresaId","OperacionCarga").IsUnique().HasDatabaseName(QaCompraDocumentoReservaPhysicalContract.IndexName);
++                    b.ToTable("CompraDocumentos", null, t=>t.HasCheckConstraint(QaCompraDocumentoReservaPhysicalContract.CheckName,QaCompraDocumentoReservaPhysicalContract.Check));
+                 });
+ 
+             modelBuilder.Entity("Solqaryn.Domain.Entities.CompraImpuesto", b =>
+diff --git a/base/backend/tests/Solqaryn.Tests/Application/Storage/QaAud05R2UploadAckTests.cs b/work/backend/tests/Solqaryn.Tests/Application/Storage/QaAud05R2UploadAckTests.cs
+index 15f2e8e..5f066ac 100644
+--- a/base/backend/tests/Solqaryn.Tests/Application/Storage/QaAud05R2UploadAckTests.cs
++++ b/work/backend/tests/Solqaryn.Tests/Application/Storage/QaAud05R2UploadAckTests.cs
+@@ -6,6 +6,7 @@ using Solqaryn.Application.Exceptions;
+ using Solqaryn.Application.Interfaces;
+ using Solqaryn.Application.Services;
+ using Solqaryn.Domain.Entities;
++using Solqaryn.Domain.Enums;
+ using Solqaryn.Infrastructure.Services.Media;
+ using System.Net;
+ using System.Security.Cryptography;
+@@ -15,95 +16,98 @@ namespace Solqaryn.Tests.Application.Storage;
+ 
+ public sealed class QaAud05R2UploadAckTests
+ {
+-    // Transport and repository doubles only: no shared QA database, R2, secret or fault injection.
++    // Regression of old a51c684 acknowledgment characterization. The expected
++    // invariant is now a durable reservation before any provider write.
+     [Theory]
+-    [InlineData(true, false)]
+-    [InlineData(false, false)]
+-    [InlineData(false, true)]
+-    public async Task Uncertain_upload_ack_never_blindly_deletes_and_unowned_candidate_remains_explicit(
+-        bool committedBeforeLostReply, bool returnedFalse)
++    [InlineData(true,false)]
++    [InlineData(false,false)]
++    [InlineData(false,true)]
++    public async Task LostAck_ResumesExactlySameReservation_WithoutUnownedObject(bool failReservationOnce,bool committedBeforeLostReply)
+     {
+-        const int tenantId=7, purchaseId=9, documentId=17, actorId=2;
+-        const string bucket="solqaryn-qa-media", mime="application/pdf", filename="qa-ack.pdf";
++        const int tenantId=7,purchaseId=9,documentId=17,actorId=2;
++        const string bucket="solqaryn-qa-media",mime="application/pdf",filename="qa-ack.pdf";
+         var bytes="%PDF-1.4 QA synthetic ack"u8.ToArray();
+-        var ctx=new DefaultHttpContext();
+-        ctx.Request.Headers[StorageTenantContextResolver.EmpresaHeader]="7";
++        var operation=Guid.NewGuid().ToString("N");
++        FormFile File()=>new(new MemoryStream(bytes,false),0,bytes.Length,"archivo",filename)
++            {Headers=new HeaderDictionary(),ContentType=mime};
++        var ctx=new DefaultHttpContext();ctx.Request.Headers[StorageTenantContextResolver.EmpresaHeader]="7";
+         var http=new HttpContextAccessor{HttpContext=ctx};
+         var scopes=new Mock<IUsuarioScopeService>(MockBehavior.Strict);
+         scopes.Setup(x=>x.ObtenerActualAsync(tenantId,It.IsAny<CancellationToken>()))
+             .ReturnsAsync(new UsuarioTenantScopeActual(actorId,tenantId,1,"QA synthetic",true));
+         var purchase=new Mock<ICompraRepository>(MockBehavior.Strict);
+-        purchase.Setup(x=>x.GetByIdAsync(purchaseId))
+-            .ReturnsAsync(new Compra{Id=purchaseId,NumeroCompra="QA-AUD05-ACK"});
++        purchase.Setup(x=>x.GetByIdAsync(purchaseId)).ReturnsAsync(new Compra{Id=purchaseId,NumeroCompra="QA-AUD05-ACK"});
+         var docs=new Mock<ICompraDocumentoRepository>(MockBehavior.Strict);
+-        CompraDocumento? submitted=null, persisted=null;
+-        docs.Setup(x=>x.CountByCompraIdAsync(purchaseId)).ReturnsAsync(0);
+-        docs.Setup(x=>x.AddAsync(It.IsAny<CompraDocumento>()))
+-            .Callback<CompraDocumento>(d=>submitted=d).Returns(Task.CompletedTask);
+-        docs.Setup(x=>x.SaveChangesAsync()).Returns(()=>{
+-            Assert.NotNull(submitted);
+-            if(committedBeforeLostReply){submitted!.Id=documentId;persisted=submitted;}
+-            return returnedFalse?Task.FromResult(false):
+-                Task.FromException<bool>(new InvalidOperationException("synthetic lost database acknowledgment"));
+-        });
+-        docs.Setup(x=>x.GetByCompraIdAsync(purchaseId))
+-            .ReturnsAsync(()=>persisted is null?new List<CompraDocumento>():new List<CompraDocumento>{persisted});
+-        docs.Setup(x=>x.GetByIdAsync(purchaseId,documentId)).ReturnsAsync(()=>persisted);
+-
++        var durable=docs.As<ICompraDocumentoReservaRepository>();
++        var permissions=new Mock<IPermisoService>(MockBehavior.Strict);
++        permissions.Setup(x=>x.VerificarPermisoAsync(tenantId,ModuloSistema.Compras,AccionPermiso.Editar)).Returns(Task.CompletedTask);
++        permissions.Setup(x=>x.TienePermisoAsync(tenantId,ModuloSistema.Compras,AccionPermiso.Editar)).ReturnsAsync(true);
++        CompraDocumento? row=null;
++        var reserveFails=failReservationOnce;
++        var confirmFails=!failReservationOnce;
++        int reservations=0, confirmations=0;
++        durable.Setup(x=>x.ReservarAsync(It.IsAny<StorageTenantContext>(),It.IsAny<CompraDocumento>(),
++            It.IsAny<Func<CancellationToken,Task>>(),It.IsAny<CancellationToken>()))
++            .Returns(async (StorageTenantContext t,CompraDocumento c,Func<CancellationToken,Task> auth,CancellationToken ct)=>{
++                await auth(ct);
++                if(reserveFails){reserveFails=false;throw new InvalidOperationException("synthetic reserve ack failure");}
++                if(row is null){reservations++;row=c;row.Id=documentId;Assert.Equal(0,row.EstadoCarga);}
++                else if(row.OperacionCarga!=c.OperacionCarga||row.Sha256!=c.Sha256||row.PublicId!=c.PublicId)
++                    throw new ConflictException("synthetic mismatch");
++                return row;
++            });
++        durable.Setup(x=>x.ConfirmarAsync(It.IsAny<StorageTenantContext>(),It.IsAny<CompraDocumento>(),
++            It.IsAny<Func<CompraDocumento,CancellationToken,Task>>(),It.IsAny<Func<CancellationToken,Task>>(),It.IsAny<CancellationToken>()))
++            .Returns(async (StorageTenantContext t,CompraDocumento c,Func<CompraDocumento,CancellationToken,Task> upload,
++                Func<CancellationToken,Task> auth,CancellationToken ct)=>{
++                Assert.Same(row,c);await auth(ct);
++                if(row!.EstadoCarga==1)return row;
++                await upload(row,ct);
++                if(confirmFails){confirmFails=false;if(committedBeforeLostReply){row.EstadoCarga=1;confirmations++;}
++                    throw new InvalidOperationException("synthetic confirmation ack failure");}
++                row.EstadoCarga=1;confirmations++;return row;
++            });
++        docs.Setup(x=>x.GetByCompraIdAsync(purchaseId)).ReturnsAsync(()=>row is null?new List<CompraDocumento>():new List<CompraDocumento>{row});
++        docs.Setup(x=>x.GetByIdAsync(purchaseId,documentId)).ReturnsAsync(()=>row);
+         var s3=new Mock<IAmazonS3>(MockBehavior.Strict);
+-        string? objectKey=null;
++        string? key=null;int puts=0;
+         s3.Setup(x=>x.PutObjectAsync(It.IsAny<PutObjectRequest>(),It.IsAny<CancellationToken>()))
+-            .Callback<PutObjectRequest,CancellationToken>((r,_)=>{
+-                Assert.Equal(bucket,r.BucketName);
+-                Assert.Equal("private, no-store",r.Headers.CacheControl);
+-                Assert.Equal("*",r.IfNoneMatch);
+-                Assert.Matches(@"^qa/v1/empresas/7/privado/compras/[a-f0-9]{32}\.pdf$",r.Key);
+-                objectKey=r.Key;
+-            }).ReturnsAsync(new PutObjectResponse{HttpStatusCode=HttpStatusCode.OK});
+-        s3.Setup(x=>x.GetObjectAsync(bucket,It.Is<string>(k=>k==objectKey),It.IsAny<CancellationToken>()))
++            .Returns((PutObjectRequest r,CancellationToken _)=>{
++                Assert.NotNull(row);Assert.Equal(0,row!.EstadoCarga);Assert.Equal(row.PublicId,r.Key);
++                Assert.Equal(bucket,r.BucketName);Assert.Equal("private, no-store",r.Headers.CacheControl);Assert.Equal("*",r.IfNoneMatch);
++                Assert.Equal(Convert.ToHexString(SHA256.HashData(bytes)),row.Sha256);
++                puts++;
++                if(key is not null){Assert.Equal(key,r.Key);return Task.FromException<PutObjectResponse>(new AmazonS3Exception("same object"){StatusCode=HttpStatusCode.PreconditionFailed});}
++                key=r.Key;return Task.FromResult(new PutObjectResponse{HttpStatusCode=HttpStatusCode.OK});
++            });
++        s3.Setup(x=>x.GetObjectAsync(bucket,It.Is<string>(k=>k==key),It.IsAny<CancellationToken>()))
+             .ReturnsAsync(()=>{
+                 var response=new GetObjectResponse{HttpStatusCode=HttpStatusCode.OK,ContentLength=bytes.Length,
+                     ResponseStream=new MemoryStream(bytes,false)};
+-                response.Headers.ContentType=mime; response.Metadata["sha256"]=Convert.ToHexString(SHA256.HashData(bytes));
+-                return response;
++                response.Headers.ContentType=mime;response.Metadata["sha256"]=Convert.ToHexString(SHA256.HashData(bytes));return response;
+             });
+         using var store=new R2PrivateGalleryStorage(s3.Object);
+         var storage=new R2PurchaseDocumentStorage(store,http,scopes.Object);
+         var user=new Mock<ICurrentUserService>();user.SetupGet(x=>x.UsuarioId).Returns(actorId);
+         var audit=new Mock<IAuditoriaService>();audit.SetReturnsDefault(Task.CompletedTask);
+-        var service=new CompraDocumentoService(purchase.Object,docs.Object,storage,user.Object,audit.Object,http,scopes.Object);
+-        var file=new FormFile(new MemoryStream(bytes,false),0,bytes.Length,"archivo",filename)
+-            { Headers=new HeaderDictionary(),ContentType=mime };
+-
+-        if(returnedFalse)
+-            await Assert.ThrowsAsync<ConflictException>(()=>service.UploadAsync(purchaseId,file));
+-        else
+-            await Assert.ThrowsAsync<InvalidOperationException>(()=>service.UploadAsync(purchaseId,file));
+-        Assert.NotNull(objectKey);Assert.NotNull(submitted);
+-        Assert.Equal(objectKey,submitted!.PublicId);Assert.Equal("r2-private:v1:"+objectKey,submitted.Url);
+-        Assert.Empty(audit.Invocations.Where(i=>i.Method.Name=="RegistrarAsync"));
+-        docs.Verify(x=>x.AddAsync(It.IsAny<CompraDocumento>()),Times.Once);
+-        docs.Verify(x=>x.SaveChangesAsync(),Times.Once);
+-
+-        var listed=await service.GetByCompraAsync(purchaseId);
+-        var downloaded=await service.DownloadAsync(purchaseId,documentId);
+-        if(committedBeforeLostReply)
+-        {
+-            Assert.Single(listed);Assert.Equal(documentId,listed[0].Id);
+-            Assert.NotNull(downloaded);
+-            using var stream=downloaded.Value.Contenido;
+-            using var copy=new MemoryStream();await stream.CopyToAsync(copy);Assert.Equal(bytes,copy.ToArray());
+-        }
++        var service=new CompraDocumentoService(purchase.Object,docs.Object,storage,user.Object,audit.Object,http,scopes.Object,permissions.Object);
++        await Assert.ThrowsAsync<InvalidOperationException>(()=>service.UploadAsync(purchaseId,File(),operation));
++        if(failReservationOnce){Assert.Null(row);Assert.Equal(0,puts);}
+         else
+         {
+-            // An unreferenced object is only a reconciliation candidate. This test does not claim
+-            // a production reconciler exists or that it may be removed on an ambiguous acknowledgment.
+-            Assert.Empty(listed);Assert.Null(downloaded);Assert.Null(persisted);
++            Assert.NotNull(row);Assert.Equal(1,puts);Assert.Equal(committedBeforeLostReply?1:0,row!.EstadoCarga);
++            if(!committedBeforeLostReply)
++            {
++                var list=await service.GetByCompraAsync(purchaseId);Assert.Single(list);Assert.True(list[0].CargaPendiente);Assert.Equal(operation,list[0].OperacionCarga);
++                Assert.Null(await service.DownloadAsync(purchaseId,documentId));
++            }
+         }
+-        s3.Verify(x=>x.PutObjectAsync(It.IsAny<PutObjectRequest>(),It.IsAny<CancellationToken>()),Times.Once);
+-        s3.Verify(x=>x.GetObjectAsync(bucket,It.IsAny<string>(),It.IsAny<CancellationToken>()),
+-            Times.Exactly(committedBeforeLostReply?2:1));
++        var dto=await service.UploadAsync(purchaseId,File(),operation);
++        Assert.Equal(documentId,dto.Id);Assert.False(dto.CargaPendiente);Assert.Null(dto.OperacionCarga);
++        Assert.Equal(1,reservations);Assert.Equal(1,confirmations);
++        Assert.Equal(failReservationOnce||committedBeforeLostReply?1:2,puts);
++        var download=await service.DownloadAsync(purchaseId,documentId);Assert.NotNull(download);
++        using var stream=download.Value.Contenido;using var copy=new MemoryStream();await stream.CopyToAsync(copy);Assert.Equal(bytes,copy.ToArray());
+         s3.Verify(x=>x.DeleteObjectAsync(bucket,It.IsAny<string>(),It.IsAny<CancellationToken>()),Times.Never);
+-        s3.VerifyNoOtherCalls();
+     }
+ }
+diff --git a/work/backend/tests/Solqaryn.Tests/QaAud05ReservaCompraMySqlTests.cs b/work/backend/tests/Solqaryn.Tests/QaAud05ReservaCompraMySqlTests.cs
+new file mode 100644
+index 0000000..9f05271
+--- /dev/null
++++ b/work/backend/tests/Solqaryn.Tests/QaAud05ReservaCompraMySqlTests.cs
+@@ -0,0 +1,140 @@
++using Microsoft.AspNetCore.Http;
++using Microsoft.EntityFrameworkCore;
++using Microsoft.Extensions.Logging.Abstractions;
++using Moq;
++using MySql.Data.MySqlClient;
++using MySql.EntityFrameworkCore.Extensions;
++using Solqaryn.Application.Exceptions;
++using Solqaryn.Application.Interfaces;
++using Solqaryn.Application.Services;
++using Solqaryn.Domain.Entities;
++using Solqaryn.Infrastructure.Persistence;
++using Solqaryn.Infrastructure.Repositories;
++using Xunit;
++
++namespace Solqaryn.Tests;
++
++public sealed class QaAud05ReservaCompraMySqlTests
++{
++    private sealed record Tenant(int Empresa,int Usuario,int Compra,int Historica);
++    private static IHttpContextAccessor Http(int empresa)
++    {
++        var ctx=new DefaultHttpContext();ctx.Items["SOLQARYN_AUTHORIZED_EMPRESA_ID"]=empresa;
++        var mock=new Mock<IHttpContextAccessor>();mock.SetupGet(x=>x.HttpContext).Returns(ctx);return mock.Object;
++    }
++    private static StorageTenantContext Scope(Tenant t)=>StorageTenantContext.Desde(new UsuarioTenantScopeActual(t.Usuario,t.Empresa,1,"QA synthetic",true));
++    private static IAuditoriaService Audit(AppDbContext db,Tenant t,IHttpContextAccessor h)
++    {
++        var u=new Mock<ICurrentUserService>();u.SetupGet(x=>x.UsuarioId).Returns(t.Usuario);u.SetupGet(x=>x.NombreUsuario).Returns("qa-aud05-"+t.Usuario);
++        return new AuditoriaService(new AuditoriaRepository(db),u.Object,h,NullLogger<AuditoriaService>.Instance);
++    }
++    private static CompraDocumento Reserva(Tenant t,string op,string hash)=>
++        new(){CompraId=t.Compra,NombreOriginal="qa.pdf",ContentType="application/pdf",SizeBytes=12,
++            EstadoCarga=0,OperacionCarga=op,Sha256=hash,ResourceType="r2-private",CreadoPorUsuarioId=t.Usuario,
++            PublicId=$"qa/v1/empresas/{t.Empresa}/privado/compras/{op}.pdf",
++            Url=$"r2-private:v1:qa/v1/empresas/{t.Empresa}/privado/compras/{op}.pdf"};
++
++    [Fact,Trait("Category","Integration")]
++    public async Task ReservaDurable_ConfirmacionAuditada_Recuperacion_TenantYRetiro()
++    {
++        Assert.Equal("true",Environment.GetEnvironmentVariable("GITHUB_ACTIONS"));
++        Assert.Equal("solqaryn/Solqaryn",Environment.GetEnvironmentVariable("GITHUB_REPOSITORY"));
++        Assert.Equal("refs/heads/qa",Environment.GetEnvironmentVariable("GITHUB_REF"));
++        var c=new MySqlConnectionStringBuilder("Server=127.0.0.1;Port=3306;User=root;Password=root;")
++            {Database="test_qa_aud05_reserva_"+Guid.NewGuid().ToString("N")};
++        var opt=new DbContextOptionsBuilder<AppDbContext>().UseMySQL(c.ConnectionString,m=>m.MigrationsAssembly("Solqaryn.Infrastructure.Migrations")).Options;
++        try
++        {
++            await using(var boot=new AppDbContext(opt)){
++                await Phase7MySqlTestDatabase.InitializeFreshAsync(boot);
++                await QaCompraDocumentoReservaPhysicalContract.VerificarAsync(boot);
++                await QaPhy11BackupPhysicalContract.VerificarAsync(boot);
++            }
++            async Task<Tenant> Crear(string k)
++            {
++                int e,u;
++                await using(var db=new AppDbContext(opt)){
++                    var empresa=new Empresa("AUD05 "+k);db.Add(empresa);await db.SaveChangesAsync();e=empresa.Id;
++                    var rol=new Rol{Nombre="AUD05 "+k,NombreNormalizado="AUD05-"+k,Activo=true};db.Add(rol);await db.SaveChangesAsync();
++                    var actor=new Usuario{NombreUsuario="aud05-"+k,NombreCompleto="QA "+k,PasswordHash="synthetic-disabled",RolId=rol.Id};
++                    db.Add(actor);await db.SaveChangesAsync();u=actor.Id;
++                    db.Add(new UsuarioEmpresa(u,e,rol.Id));await db.SaveChangesAsync();
++                    await using var tx=await db.Database.BeginTransactionAsync();await QaCommercialOwnershipV3.ProvisionDefaultsAsync(db,e);await tx.CommitAsync();
++                }
++                await using var scoped=new AppDbContext(opt,httpContextAccessor:Http(e));
++                var p=new Proveedor{Nombre="QA proveedor "+k};scoped.Add(p);await scoped.SaveChangesAsync();
++                var compra=new Compra{NumeroCompra="AUD05-"+k,ProveedorId=p.Id,ProveedorNombre=p.Nombre,CreadoPorUsuarioId=u,Subtotal=12,Total=12};
++                var vieja=new Compra{NumeroCompra="AUD05-LEG-"+k,ProveedorId=p.Id,ProveedorNombre=p.Nombre,CreadoPorUsuarioId=u,Subtotal=12,Total=12};
++                scoped.AddRange(compra,vieja);await scoped.SaveChangesAsync();
++                return new(e,u,compra.Id,vieja.Id);
++            }
++            var a=await Crear("A");var b=await Crear("B");
++            // Rehearse exact additive SQL against the known preceding disposable physical shape.
++            // Nothing outside the randomly named disposable database is changed.
++            await using(var upgrade=new AppDbContext(opt))
++            {
++                await upgrade.Database.ExecuteSqlRawAsync("DROP TRIGGER TR_QACDR_IMMUTABLE_BU");
++                await upgrade.Database.ExecuteSqlRawAsync("DROP TRIGGER TR_QACDR_PARENT_BU");
++                await upgrade.Database.ExecuteSqlRawAsync("ALTER TABLE CompraDocumentos DROP CHECK CK_CompraDocumentos_ReservaCarga, DROP INDEX UX_CompraDocumentos_Empresa_OperacionCarga, DROP COLUMN EstadoCarga, DROP COLUMN OperacionCarga, DROP COLUMN Sha256");
++                await upgrade.Database.ExecuteSqlRawAsync("DELETE FROM __EFMigrationsHistory WHERE MigrationId={0}",QaCompraDocumentoReservaPhysicalContract.MigrationId);
++                await upgrade.Database.ExecuteSqlInterpolatedAsync(
++                    $"INSERT INTO CompraDocumentos (CompraId,EmpresaId,NombreOriginal,ContentType,SizeBytes,Url,PublicId,ResourceType,Eliminado,FechaCreacion,CreadoPorUsuarioId) VALUES({a.Historica},{a.Empresa},'historico.pdf','application/pdf',12,'r2-private:v1:historico','historico','r2-private',0,UTC_TIMESTAMP(6),{a.Usuario})");
++                foreach(var ddl in QaCompraDocumentoReservaPhysicalContract.Sentencias())await upgrade.Database.ExecuteSqlRawAsync(ddl);
++                await upgrade.Database.ExecuteSqlRawAsync("INSERT INTO __EFMigrationsHistory(MigrationId,ProductVersion) VALUES({0},{1})",QaCompraDocumentoReservaPhysicalContract.MigrationId,"10.0.12");
++                await QaCompraDocumentoReservaPhysicalContract.VerificarAsync(upgrade);
++                Assert.Equal(1L,await upgrade.Database.SqlQuery<long>($"SELECT COUNT(*) AS Value FROM CompraDocumentos WHERE CompraId={a.Historica} AND NombreOriginal='historico.pdf' AND Url='r2-private:v1:historico' AND EstadoCarga=1 AND OperacionCarga IS NULL AND Sha256 IS NULL").SingleAsync());
++            }
++            var ah=Http(a.Empresa);var bh=Http(b.Empresa);
++            await using var adb=new AppDbContext(opt,httpContextAccessor:ah);
++            await using var bdb=new AppDbContext(opt,httpContextAccessor:bh);
++            var ar=new CompraDocumentoRepository(adb,Audit(adb,a,ah));var br=new CompraDocumentoRepository(bdb,Audit(bdb,b,bh));
++            var ta=Scope(a);var tb=Scope(b);var ct=CancellationToken.None;static Task Auth(CancellationToken t)=>Task.CompletedTask;
++            var token=Guid.NewGuid().ToString("N");var hash=new string('A',64);
++            var ra=await ar.ReservarAsync(ta,Reserva(a,token,hash),Auth,ct);
++            Assert.Equal(0,ra.EstadoCarga);Assert.Equal(ra.Id,(await ar.ReservarAsync(ta,Reserva(a,token,hash),Auth,ct)).Id);
++            await Assert.ThrowsAsync<ConflictException>(()=>ar.ReservarAsync(ta,Reserva(a,token,new string('B',64)),Auth,ct));
++            var rb=await br.ReservarAsync(tb,Reserva(b,token,hash),Auth,ct);
++            Assert.NotEqual(ra.Id,rb.Id);
++            await Assert.ThrowsAsync<ForbiddenAccessException>(()=>br.ConfirmarAsync(tb,ra,(_,__)=>throw new InvalidOperationException("R2 cross tenant"),Auth,ct));
++            await using(var independent=new AppDbContext(opt))
++                Assert.Equal(1L,await independent.Database.SqlQuery<long>($"SELECT COUNT(*) AS Value FROM CompraDocumentos WHERE Id={ra.Id} AND EstadoCarga=0 AND OperacionCarga={token}").SingleAsync());
++            await Assert.ThrowsAsync<InvalidOperationException>(()=>ar.ConfirmarAsync(ta,ra,(_,__)=>throw new InvalidOperationException("synthetic PUT failure"),Auth,ct));
++            // Strict audit failure after upload must roll back confirmation, not the reservation.
++            var badAudit=new Mock<IAuditoriaService>(MockBehavior.Strict);
++            var failingRepo=new CompraDocumentoRepository(adb,badAudit.Object);
++            int puts=0;Task Put(CompraDocumento row,CancellationToken _){Assert.Equal(ra.PublicId,row.PublicId);puts++;return Task.CompletedTask;}
++            await Assert.ThrowsAsync<MockException>(()=>failingRepo.ConfirmarAsync(ta,ra,Put,Auth,ct));
++            await using(var independent=new AppDbContext(opt))
++                Assert.Equal(0,await independent.Database.SqlQuery<int>($"SELECT EstadoCarga AS Value FROM CompraDocumentos WHERE Id={ra.Id}").SingleAsync());
++            var ca=await ar.ConfirmarAsync(ta,ra,Put,Auth,ct);Assert.Equal(1,ca.EstadoCarga);
++            Assert.Equal(1,(await ar.ConfirmarAsync(ta,ra,Put,Auth,ct)).EstadoCarga);Assert.Equal(2,puts);
++            // A different company's reservation still independently exists.
++            Assert.Equal(0,(await br.GetByCompraIdAsync(b.Compra)).Single().EstadoCarga);
++            await using(var independent=new AppDbContext(opt))
++            {
++                Assert.Equal(1L,await independent.Database.SqlQuery<long>($"SELECT COUNT(*) AS Value FROM RegistrosAuditoria WHERE EmpresaId={a.Empresa} AND Entidad='CompraDocumento' AND ReferenciaId={ra.Id} AND Descripcion LIKE 'Comprobante adjuntado%'").SingleAsync());
++                await Assert.ThrowsAsync<MySqlException>(()=>independent.Database.ExecuteSqlInterpolatedAsync($"UPDATE Compras SET Eliminado=1 WHERE Id={a.Compra} AND EmpresaId={a.Empresa}"));
++            }
++            var retiro=await ar.IniciarRetiroAsync(ta,a.Compra,ca.Id,Auth,ct);
++            Assert.NotNull(retiro);Assert.Equal(2,retiro.EstadoCarga);Assert.True(retiro.Eliminado);
++            Assert.Single(await ar.GetByCompraIdAsync(a.Compra));
++            await using(var independent=new AppDbContext(opt))
++                await Assert.ThrowsAsync<MySqlException>(()=>independent.Database.ExecuteSqlInterpolatedAsync($"UPDATE Compras SET Eliminado=1 WHERE Id={a.Compra} AND EmpresaId={a.Empresa}"));
++            await ar.TerminarRetiroAsync(ta,retiro,Auth,ct);await ar.TerminarRetiroAsync(ta,retiro,Auth,ct);
++            Assert.Empty(await ar.GetByCompraIdAsync(a.Compra));
++            var pendB=await br.IniciarRetiroAsync(tb,b.Compra,rb.Id,Auth,ct);Assert.NotNull(pendB);
++            await br.TerminarRetiroAsync(tb,pendB,Auth,ct);
++            await using(var independent=new AppDbContext(opt))
++            {
++                Assert.Equal(1L,await independent.Database.SqlQuery<long>($"SELECT COUNT(*) AS Value FROM RegistrosAuditoria WHERE EmpresaId={a.Empresa} AND Entidad='CompraDocumento' AND ReferenciaId={ra.Id} AND Descripcion LIKE 'Comprobante retirado%'").SingleAsync());
++                Assert.Equal(1L,await independent.Database.SqlQuery<long>($"SELECT COUNT(*) AS Value FROM RegistrosAuditoria WHERE EmpresaId={a.Empresa} AND Entidad='CompraDocumento' AND ReferenciaId={ra.Id} AND Descripcion LIKE 'Retiro físico%'").SingleAsync());
++                Assert.Equal(3,await independent.Database.SqlQuery<int>($"SELECT EstadoCarga AS Value FROM CompraDocumentos WHERE Id={ra.Id}").SingleAsync());
++                Assert.Equal(1,await independent.Database.ExecuteSqlInterpolatedAsync($"UPDATE Compras SET Eliminado=1 WHERE Id={a.Compra} AND EmpresaId={a.Empresa}"));
++                Assert.Equal(0L,await independent.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM MovimientosInventario").SingleAsync());
++                Assert.Equal(0L,await independent.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM MovimientosFinancieros").SingleAsync());
++                await QaPhy11BackupPhysicalContract.VerificarAsync(independent);
++            }
++        }
++        finally{await using var clean=new AppDbContext(opt);await clean.Database.EnsureDeletedAsync();}
++    }
++}
+diff --git a/base/backend/tests/Solqaryn.Tests/QaPhy11BackupPhysicalContract.cs b/work/backend/tests/Solqaryn.Tests/QaPhy11BackupPhysicalContract.cs
+index 82d1e2c..3a4a629 100644
+--- a/base/backend/tests/Solqaryn.Tests/QaPhy11BackupPhysicalContract.cs
++++ b/work/backend/tests/Solqaryn.Tests/QaPhy11BackupPhysicalContract.cs
+@@ -12,9 +12,9 @@ internal static class QaPhy11BackupPhysicalContract
+     // Phase7 inicializa un esquema vacío con EnsureCreated, adopción física y
+     // Migrate. El historial histórico de 160 filas se verifica por separado
+     // en la restauración QA, no se fabrica en la base descartable.
+-    internal const int FreshAppliedMigrations = 53;
++    internal const int FreshAppliedMigrations = 54;
+     internal const int ExportQueries = 148;
+-    internal const string Latest = "20261229155000_QaHistorialCategoria";
++    internal const string Latest = "20261230025000_QaCompraDocumentoReservaR2";
+ 
+     public static async Task<IReadOnlyList<TenantBackupContract.Consulta>> VerificarAsync(AppDbContext db)
+     {
+diff --git a/base/frontend/src/app/core/models/compra.model.ts b/work/frontend/src/app/core/models/compra.model.ts
+index e9ce202..887b2d7 100644
+--- a/base/frontend/src/app/core/models/compra.model.ts
++++ b/work/frontend/src/app/core/models/compra.model.ts
+@@ -26,6 +26,9 @@ export interface CompraDocumento {
+   contentType: string;
+   sizeBytes: number;
+   esImagen: boolean;
++  cargaPendiente?: boolean;
++  retiroPendiente?: boolean;
++  operacionCarga?: string | null;
+   fechaCreacion: string;
+   creadoPorNombreUsuario?: string;
+ }
+diff --git a/base/frontend/src/app/features/compras/compra-detail.component.html b/work/frontend/src/app/features/compras/compra-detail.component.html
+index f0b845a..c38f127 100644
+--- a/base/frontend/src/app/features/compras/compra-detail.component.html
++++ b/work/frontend/src/app/features/compras/compra-detail.component.html
+@@ -20,7 +20,7 @@
+       @if (retiroPorConfirmar()) {
+         <div class="documentos-error" role="alert"><mat-icon aria-hidden="true">error_outline</mat-icon><div><p>El retiro anterior no está confirmado. Puedes completar la misma operación sin crear otro registro.</p><button mat-icon-button type="button" [disabled]="procesando() || loadingDocumentos()" (click)="reintentarRetiroDocumento()" aria-label="Confirmar retiro pendiente" title="Confirmar retiro pendiente" matTooltip="Confirmar retiro pendiente"><mat-icon aria-hidden="true">check</mat-icon></button></div></div>
+       }
+-      @if (loadingDocumentos()) { <div class="loading-documentos" aria-live="polite"><mat-spinner diameter="28"></mat-spinner><span class="sr-only">Cargando comprobantes</span></div> } @else if (documentosError(); as error) { <div class="documentos-error" role="alert"><mat-icon>error_outline</mat-icon><div><p>{{ error }}</p><button mat-icon-button type="button" (click)="cargarDocumentos()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button></div></div> } @else if (documentos().length === 0) { <p class="empty">Esta compra todavía no tiene comprobantes adjuntos.</p> } @else { <div class="documentos-grid">@for (documento of documentos(); track documento.id) { <article class="documento-card"><mat-icon class="documento-icon">{{ iconoDocumento(documento) }}</mat-icon><div class="documento-info"><strong>{{ documento.nombreOriginal }}</strong><span>{{ tamanoLegible(documento.sizeBytes) }} · {{ documento.fechaCreacion | fechaRegional:'dd/MM/yyyy HH:mm' }}</span><span>Adjuntado por {{ documento.creadoPorNombreUsuario || '—' }}</span></div><div class="documento-actions">@if (puedeExportar()) { <button mat-icon-button type="button" title="Descargar" [attr.aria-label]="'Descargar ' + documento.nombreOriginal" [disabled]="procesando()" (click)="descargarDocumento(documento)">@if (descargandoDocumentoId() === documento.id) { <mat-spinner diameter="20"></mat-spinner> } @else { <mat-icon>download</mat-icon> }</button> } @if (puedeEditar()) { <button mat-icon-button type="button" title="Retirar comprobante" [attr.aria-label]="'Retirar ' + documento.nombreOriginal" [disabled]="procesando() || !!retiroPorConfirmar()" (click)="eliminarDocumento(documento)">@if (eliminandoDocumentoId() === documento.id) { <mat-spinner diameter="20"></mat-spinner> } @else { <mat-icon>delete_outline</mat-icon> }</button> }</div></article> }</div> }
++      @if (loadingDocumentos()) { <div class="loading-documentos" aria-live="polite"><mat-spinner diameter="28"></mat-spinner><span class="sr-only">Cargando comprobantes</span></div> } @else if (documentosError(); as error) { <div class="documentos-error" role="alert"><mat-icon>error_outline</mat-icon><div><p>{{ error }}</p><button mat-icon-button type="button" (click)="cargarDocumentos()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button></div></div> } @else if (documentos().length === 0) { <p class="empty">Esta compra todavía no tiene comprobantes adjuntos.</p> } @else { <div class="documentos-grid">@for (documento of documentos(); track documento.id) { <article class="documento-card"><mat-icon class="documento-icon">{{ iconoDocumento(documento) }}</mat-icon><div class="documento-info"><strong>{{ documento.nombreOriginal }}</strong><span>{{ tamanoLegible(documento.sizeBytes) }} · {{ documento.fechaCreacion | fechaRegional:'dd/MM/yyyy HH:mm' }}</span><span>Adjuntado por {{ documento.creadoPorNombreUsuario || '—' }}</span>@if (documento.cargaPendiente) { <span role="status">Carga pendiente: selecciona el mismo archivo para continuar o retíralo.</span> } @if (documento.retiroPendiente) { <span role="status">Retiro pendiente: confirma el retiro del mismo comprobante.</span> }</div><div class="documento-actions">@if (puedeExportar() && !documento.cargaPendiente && !documento.retiroPendiente) { <button mat-icon-button type="button" title="Descargar" [attr.aria-label]="'Descargar ' + documento.nombreOriginal" [disabled]="procesando()" (click)="descargarDocumento(documento)">@if (descargandoDocumentoId() === documento.id) { <mat-spinner diameter="20"></mat-spinner> } @else { <mat-icon>download</mat-icon> }</button> } @if (puedeEditar()) { <button mat-icon-button type="button" title="Retirar comprobante" [attr.aria-label]="'Retirar ' + documento.nombreOriginal" [disabled]="procesando() || !!retiroPorConfirmar()" (click)="eliminarDocumento(documento)">@if (eliminandoDocumentoId() === documento.id) { <mat-spinner diameter="20"></mat-spinner> } @else { <mat-icon>delete_outline</mat-icon> }</button> }</div></article> }</div> }
+     </section>
+     <div class="auditoria"><p>Creada por <strong>{{ c.creadoPorNombreUsuario || '—' }}</strong> el {{ c.fechaCreacion | fechaRegional:'dd/MM/yyyy HH:mm' }}</p>@if (c.confirmadoPorNombreUsuario) { <p>Confirmada por <strong>{{ c.confirmadoPorNombreUsuario }}</strong> el {{ c.fechaConfirmacion | fechaRegional:'dd/MM/yyyy HH:mm' }}</p> }</div>
+     <div class="actions">@if (c.estado === 'Borrador') { @if (puedeEditar()) { <button type="button" mat-icon-button (click)="editarBorrador()" [disabled]="procesando()" aria-label="Editar" title="Editar" matTooltip="Editar"><mat-icon aria-hidden="true">edit</mat-icon></button> } @if (puedeEliminar()) { <button mat-icon-button color="warn" [disabled]="procesando()" (click)="eliminarBorrador()" aria-label="Eliminar borrador" title="Eliminar borrador" matTooltip="Eliminar borrador"><mat-icon aria-hidden="true">delete_outline</mat-icon></button> } @if (puedeConfirmar()) { <button mat-icon-button color="primary" [disabled]="procesando()" (click)="confirmar()" aria-label="Confirmar compra" title="Confirmar compra" matTooltip="Confirmar compra"><mat-icon aria-hidden="true">check</mat-icon></button> } } @if (c.estado === 'Confirmada' && puedeAnular()) { <button mat-icon-button color="warn" [disabled]="procesando()" (click)="anular()" aria-label="Anular compra" title="Anular compra" matTooltip="Anular compra"><mat-icon aria-hidden="true">cancel</mat-icon></button> }</div>
+diff --git a/base/frontend/src/app/features/compras/compra-detail.component.ts b/work/frontend/src/app/features/compras/compra-detail.component.ts
+index 87b6a31..c44756d 100644
+--- a/base/frontend/src/app/features/compras/compra-detail.component.ts
++++ b/work/frontend/src/app/features/compras/compra-detail.component.ts
+@@ -66,7 +66,8 @@ export class CompraDetailComponent implements OnInit {
+   readonly subiendoDocumento = signal(false);
+   readonly descargandoDocumentoId = signal<number | null>(null);
+   readonly eliminandoDocumentoId = signal<number | null>(null);
+-  private readonly retiroPendiente = signal<{ compraId: number; documentoId: number } | null>(null);
++  private readonly retiroPendiente = signal<{ compraId: number; documentoId: number; operacionCarga?: string | null } | null>(null);
++  private readonly cargaPorConfirmar = signal<{ compraId: number; nombre: string; tipo: string; bytes: number; operacion: string } | null>(null);
+   readonly retiroPorConfirmar = computed(() => this.puedeEditar() && this.compra()?.id === this.retiroPendiente()?.compraId ? this.retiroPendiente() : null);
+   private consultaDocumentos?: Subscription;
+   private versionDocumentos = 0;
+@@ -101,6 +102,7 @@ export class CompraDetailComponent implements OnInit {
+     this.registrosDocumentos.set([]);
+     this.documentosError.set(null);
+     this.loadingDocumentos.set(false);
++    this.cargaPorConfirmar.set(null);
+     this.subiendoDocumento.set(false);
+     this.descargandoDocumentoId.set(null);
+     this.eliminandoDocumentoId.set(null);
+@@ -256,7 +258,7 @@ export class CompraDetailComponent implements OnInit {
+     const respuesta = await firstValueFrom(this.service.getDocumentos(op.id).pipe(takeUntilDestroyed(this.editor.destroyRef)));
+     if (!this.vigente(op.version, accion)) return false;
+     if (respuesta?.success !== true || !documentosCompraValidos(respuesta.data, op.id) ||
+-        respuesta.data.some(d => d.id === idDocumento) !== presente) { this.falloDocumentos(); return false; }
++        respuesta.data.some(d => d.id === idDocumento && (!presente || (!d.cargaPendiente && !d.retiroPendiente))) !== presente) { this.falloDocumentos(); return false; }
+     this.versionDocumentos++;
+     this.consultaDocumentos?.unsubscribe();
+     this.registrosDocumentos.set(respuesta.data);
+@@ -280,13 +282,32 @@ export class CompraDetailComponent implements OnInit {
+     try {
+       if (!await this.editor.confirmar('Editar', { titulo: 'Adjuntar comprobante', mensaje: '¿Deseas adjuntar «' + archivo.name + '» a esta compra?', confirmarTexto: 'Adjuntar' }) ||
+           !this.vigente(op.version, 'Editar')) return;
++      const coincide=(d:{nombreOriginal:string;contentType:string;sizeBytes:number})=>
++          d.nombreOriginal===archivo.name&&d.contentType===archivo.type&&d.sizeBytes===archivo.size;
++      const pendiente = this.cargaPorConfirmar();
++      if (pendiente && pendiente.compraId === op.id &&
++          (pendiente.nombre !== archivo.name || pendiente.tipo !== archivo.type || pendiente.bytes !== archivo.size)) {
++        this.snackBar.open('Selecciona el mismo comprobante para confirmar la carga anterior.', 'Cerrar', {duration:5000});
++        return;
++      }
++      const reservas=this.documentos().filter(d=>d.cargaPendiente&&coincide(d));
++      if(reservas.length>1&&!pendiente) {
++        this.snackBar.open('Hay varias cargas pendientes con el mismo archivo. Retira las reservas que no correspondan.', 'Cerrar', {duration:5000});
++        return;
++      }
++      const operacion=pendiente?.operacion ?? reservas[0]?.operacionCarga ?? crypto.randomUUID().replace(/-/g,'');
++      const reanudada=!!pendiente||reservas.length===1;
++      this.cargaPorConfirmar.set({compraId:op.id,nombre:archivo.name,tipo:archivo.type,bytes:archivo.size,operacion});
+       enviada = true; this.modificado = true;
+-      const respuesta = await firstValueFrom(this.service.subirDocumento(op.id, archivo).pipe(takeUntilDestroyed(this.editor.destroyRef)));
++      const respuesta = await firstValueFrom(this.service.subirDocumento(op.id, archivo, operacion).pipe(takeUntilDestroyed(this.editor.destroyRef)));
+       if (!this.vigente(op.version, 'Editar')) return;
+       if (respuesta?.success !== true || !documentoCompraValido(respuesta.data, op.id) ||
+-          this.documentos().some(d => d.id === respuesta.data.id)) { this.falloDocumentos(); return; }
+-      if (await this.reconciliarDocumentos(op, 'Editar', respuesta.data.id, true))
++          respuesta.data.cargaPendiente || respuesta.data.retiroPendiente ||
++          (!reanudada && this.documentos().some(d => d.id === respuesta.data.id))) { this.falloDocumentos(); return; }
++      if (await this.reconciliarDocumentos(op, 'Editar', respuesta.data.id, true)) {
++        this.cargaPorConfirmar.set(null);
+         this.snackBar.open('Comprobante adjuntado correctamente.', 'Cerrar', { duration: 3500 });
++      }
+     } catch {
+       if (enviada && this.consulta.vigente(op.version)) this.falloDocumentos();
+     } finally {
+@@ -298,6 +319,7 @@ export class CompraDetailComponent implements OnInit {
+ 
+   async descargarDocumento(documento: CompraDocumento): Promise<void> {
+     const actual = this.documentoVigente(documento);
++    if (!actual || actual.cargaPendiente || actual.retiroPendiente) return;
+     if (!actual) return;
+     const op = this.iniciar('Exportar');
+     if (!op) return;
+@@ -327,11 +349,13 @@ export class CompraDetailComponent implements OnInit {
+       if (!await this.editor.confirmar('Editar', { titulo: 'Retirar comprobante', mensaje: '¿Deseas retirar «' + actual.nombreOriginal + '»? La acción quedará registrada en auditoría.', tipo: 'peligro', confirmarTexto: 'Retirar' }) ||
+           !this.vigente(op.version, 'Editar') || !this.documentoVigente(actual)) return;
+       enviada = true; this.modificado = true;
+-      this.retiroPendiente.set({ compraId: op.id, documentoId: actual.id });
++      this.retiroPendiente.set({ compraId: op.id, documentoId: actual.id, operacionCarga: actual.operacionCarga });
+       const respuesta = await firstValueFrom(this.service.eliminarDocumento(op.id, actual.id).pipe(takeUntilDestroyed(this.editor.destroyRef)));
+       if (!this.vigente(op.version, 'Editar')) return;
+       if (respuesta?.success !== true || !eliminacionRegistroConfirmada(respuesta.data)) { this.falloDocumentos(); return; }
+       if (await this.reconciliarDocumentos(op, 'Editar', actual.id, false)) {
++        if (actual.operacionCarga && this.cargaPorConfirmar()?.operacion === actual.operacionCarga)
++          this.cargaPorConfirmar.set(null);
+         this.retiroPendiente.set(null);
+         this.snackBar.open('Comprobante retirado correctamente.', 'Cerrar', { duration: 3500 });
+       }
+@@ -356,6 +380,8 @@ export class CompraDetailComponent implements OnInit {
+       if (!this.vigente(op.version, 'Editar')) return;
+       if (respuesta?.success !== true || !eliminacionRegistroConfirmada(respuesta.data)) { this.falloDocumentos(); return; }
+       if (await this.reconciliarDocumentos(op, 'Editar', pendiente.documentoId, false)) {
++        if(pendiente.operacionCarga && this.cargaPorConfirmar()?.operacion === pendiente.operacionCarga)
++          this.cargaPorConfirmar.set(null);
+         this.retiroPendiente.set(null);
+         this.snackBar.open('Retiro del comprobante confirmado.', 'Cerrar', { duration: 3500 });
+       }
+diff --git a/base/frontend/src/app/services/compra.service.ts b/work/frontend/src/app/services/compra.service.ts
+index c4c9c2d..9a1fc55 100644
+--- a/base/frontend/src/app/services/compra.service.ts
++++ b/work/frontend/src/app/services/compra.service.ts
+@@ -70,9 +70,10 @@ export class CompraService {
+     return this.http.get<ApiResponse<CompraDocumento[]>>(`${this.apiUrl}/${compraId}/documentos`);
+   }
+ 
+-  subirDocumento(compraId: number, archivo: File): Observable<ApiResponse<CompraDocumento>> {
++  subirDocumento(compraId: number, archivo: File, operacionCarga?: string): Observable<ApiResponse<CompraDocumento>> {
+     const formData = new FormData();
+     formData.append('archivo', archivo, archivo.name);
++    if (operacionCarga) formData.append('operacionCarga', operacionCarga);
+     return this.http.post<ApiResponse<CompraDocumento>>(`${this.apiUrl}/${compraId}/documentos`, formData);
+   }
+ 
+diff --git a/work/frontend/src/app/shared/detalle-documental/detalle-operacion-aud05.spec.ts b/work/frontend/src/app/shared/detalle-documental/detalle-operacion-aud05.spec.ts
+new file mode 100644
+index 0000000..0423192
+--- /dev/null
++++ b/work/frontend/src/app/shared/detalle-documental/detalle-operacion-aud05.spec.ts
+@@ -0,0 +1,27 @@
++import { documentoCompraValido, documentosCompraValidos } from './detalle-operacion';
++import { CompraDocumento } from '../../core/models/compra.model';
++
++describe('AUD05: estado durable de comprobante de proveedor', () => {
++  const base: CompraDocumento = {
++    id: 1, compraId: 3, nombreOriginal: 'qa.pdf', contentType: 'application/pdf',
++    sizeBytes: 12, esImagen: false, fechaCreacion: '2026-12-29T20:00:00Z'
++  };
++  const token='cf2071d220de489b9a9b239d7e816d02';
++  it('preserva respuesta histórica y confirma nueva carga sin token', () => {
++    expect(documentoCompraValido(base,3)).toBe(true);
++    expect(documentoCompraValido({...base,cargaPendiente:false, retiroPendiente:false,operacionCarga:null},3)).toBe(true);
++    expect(documentoCompraValido({...base,operacionCarga:token},3)).toBe(false);
++  });
++  it('exige operación válida sólo para carga recuperable', () => {
++    expect(documentoCompraValido({...base,cargaPendiente:true,operacionCarga:token},3)).toBe(true);
++    expect(documentoCompraValido({...base,cargaPendiente:true},3)).toBe(false);
++    expect(documentoCompraValido({...base,cargaPendiente:true,operacionCarga:'otro'},3)).toBe(false);
++    expect(documentoCompraValido({...base,cargaPendiente:true,operacionCarga:token,retiroPendiente:true},3)).toBe(false);
++  });
++  it('retiro pendiente no es carga ni acepta operación y nunca cruza compra', () => {
++    expect(documentoCompraValido({...base,retiroPendiente:true},3)).toBe(true);
++    expect(documentoCompraValido({...base,retiroPendiente:true,operacionCarga:token},3)).toBe(false);
++    expect(documentoCompraValido({...base,retiroPendiente:true},4)).toBe(false);
++    expect(documentosCompraValidos([base,{...base,retiroPendiente:true}],3)).toBe(false);
++  });
++});
+diff --git a/base/frontend/src/app/shared/detalle-documental/detalle-operacion.ts b/work/frontend/src/app/shared/detalle-documental/detalle-operacion.ts
+index a2c626f..aabd704 100644
+--- a/base/frontend/src/app/shared/detalle-documental/detalle-operacion.ts
++++ b/work/frontend/src/app/shared/detalle-documental/detalle-operacion.ts
+@@ -41,7 +41,12 @@ export const TIPOS_COMPROBANTE = ['image/jpeg','image/png','image/webp','applica
+ export function documentoCompraValido(d: CompraDocumento, compraId: number): boolean {
+   return !!d && idComercial(d.id) && d.compraId === compraId && texto(d.nombreOriginal) && !!d.nombreOriginal.trim() &&
+     typeof d.contentType === 'string' && TIPOS_COMPROBANTE.some(tipo => tipo === d.contentType.toLowerCase()) && Number.isSafeInteger(d.sizeBytes) && d.sizeBytes > 0 &&
+-    typeof d.esImagen === 'boolean' && d.esImagen === d.contentType.toLowerCase().startsWith('image/') && fecha(d.fechaCreacion);
++    typeof d.esImagen === 'boolean' && d.esImagen === d.contentType.toLowerCase().startsWith('image/') && fecha(d.fechaCreacion) &&
++    (d.cargaPendiente === undefined || typeof d.cargaPendiente === 'boolean') &&
++    (d.retiroPendiente === undefined || typeof d.retiroPendiente === 'boolean') &&
++    !(d.cargaPendiente && d.retiroPendiente) &&
++    (d.cargaPendiente ? typeof d.operacionCarga === 'string' && /^[a-f0-9]{32}$/.test(d.operacionCarga) :
++      d.operacionCarga == null);
+ }
+ export function documentosCompraValidos(d: CompraDocumento[], compraId: number): boolean {
+   return unicos(d, x => x.id, x => documentoCompraValido(x, compraId));
