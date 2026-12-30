@@ -589,3 +589,8 @@ Colecciones 4/5 por empresa verificada, estado publicado y fecha UTC, orden prio
 - `QaAud06TransferenciaFxMySqlTests.AUD06_transferencia_multimoneda_AB_saldo_reintento_reversion`: credencial MySQL restrictiva también durante alta base y secundaria, no sólo durante transferencia. [ADR AUD-06](docs/adr/QA_AUD06_LIQUIDACION_MONETARIA.md).
 
 Validación causal de la corrección: MySQL desechable 1/1, compilación estricta sin fallos, [run 52701120391](https://github.com/solqaryn/Solqaryn/actions/runs/52701120391), job 163100504188; digest de evidencia 180372fe9f20c15552c12966997d4dd3ec153bea4a540486215c1c118e3716a8. Despliegue exacto QA y prueba autenticada final pendientes.
+
+## QA AUD-06 — representación monetaria accesible
+
+- `frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.html` y `.scss`: encabezado semántico sin duplicar controles, fichas móviles etiquetadas, tbody Material acotado al host, acciones de 48px y tooltip arriba. No cambia TS, autorizaciones ni persistencia.
+- `.github/qa/qa-aud06/visual-readonly.cjs`: 320/390/768/1280 A/B, 4 cotizaciones, no transferencias, 12 capturas, comprobación de foco, iconos reales, cierre y eliminación MySQL descartable. [run 52710788987](https://github.com/solqaryn/Solqaryn/actions/runs/52710788987). Manifiesto V3 de 63 fuentes, conserva V1/V2. Publicación QA y acta final pendientes.

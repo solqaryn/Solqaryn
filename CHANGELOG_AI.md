@@ -3966,3 +3966,7 @@ Proyección pública por tenant de colecciones 4/5, stock autoritativo >0, selec
 Se reproduce HTTP 500 en QA compartida exclusivamente por `SELECT ... FOR UPDATE` sobre catálogo de monedas de lectura. Se reemplazan las dos lecturas por `FOR SHARE` sin alterar exclusión del tenant ni permisos de aplicación. La prueba dirigida usa el usuario mínimo para crear las cuentas, no root. Se revocaron 3 usuarios, se archivaron 2 empresas, se desactivaron 2 cuentas bancarias históricas y se retiró secreto efímero; 0 movimientos/raíces/conciliaciones. Matriz sigue V100, 67/83.
 
 Validación causal de la corrección: MySQL desechable 1/1, compilación estricta sin fallos, [run 52701120391](https://github.com/solqaryn/Solqaryn/actions/runs/52701120391), job 163100504188; digest de evidencia 180372fe9f20c15552c12966997d4dd3ec153bea4a540486215c1c118e3716a8. Despliegue exacto QA y prueba autenticada final pendientes.
+
+## 2026-12-30 HN — AUD-06 validación financiera y ajuste visual
+
+LIVE 52702818809, SQL auditado y limpieza completa; FX 4 direcciones en MySQL descartable 52701264242. Hallazgo visual de nombres estrechos y tooltip; corrección limitada a presentación de cuentas bancarias, sin lógica ni permisos. 52710788987 pasa 8 geometrías A/B (320,390,768,1280), 4 cotizaciones, 4 tooltips sin solape, 12 capturas y SQL cero nuevos movimientos/raíces. Manifiesto V3 exacto, backend cdbc5132 permanece. MAPA_ARQUITECTURA: ACTUALIZADO. Despliegue admin QA y formalización pendientes, no producción.
