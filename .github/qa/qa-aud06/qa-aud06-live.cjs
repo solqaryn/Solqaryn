@@ -5,14 +5,14 @@ const {randomUUID}=require('node:crypto');
 const ADMIN='https://solqarynqa-nu.vercel.app',API='https://solqaryn.onrender.com',PUBLIC='https://solqarynqapublica.vercel.app';
 const backend=process.env.AUD06_BACKEND_SHA,frontend=process.env.AUD06_FRONTEND_SHA;
 const out=process.env.AUD06_EVIDENCE||'aud06-evidence';
-const prefix='qa.aud06.20261230a.',mark='QA AUD06 TEMP 20261230A',secret=(()=>{try{return JSON.parse(process.env.QA_AUD06_EPHEMERAL||'{}')}catch{throw Error('SECRET_FORMAT')}})();
+const prefix='qa.aud06.20261230b.',mark='QA AUD06 TEMP 20261230B',secret=(()=>{try{return JSON.parse(process.env.QA_AUD06_EPHEMERAL||'{}')}catch{throw Error('SECRET_FORMAT')}})();
 const f=secret.fixture||{},pw=secret.passwords||{};
 const result={preflight:false,postflight:false,auth:0,accounts:0,negatives:0,missingRates:0,transfers:0,replays:0,reversals:0,reader:false,reconciliations:0,periodGuards:0,uiFxGuard:0,visual:0,tenants:[]};
 let step='PREPARE';const stage=x=>{step=x;console.log('AUD06_STEP '+x)};const must=(v,k)=>{if(!v)throw Error(k)};const positive=x=>Number.isInteger(x)&&x>0;
 must(process.env.CI==='true'&&process.env.GITHUB_REPOSITORY==='solqaryn/Solqaryn'&&process.env.GITHUB_REF==='refs/heads/qa','QA_ONLY');
-must(backend==='294f81b726993efbe71eb625dd024b79bbadc956'&&frontend===backend,'EXACT_SHA');
+must(backend==='cdbc5132ba5b43c5555e81c059b652c852916534'&&frontend==='294f81b726993efbe71eb625dd024b79bbadc956','EXACT_SHA');
 for(const [k,t] of Object.entries({A:f.A,B:f.B})){
- must(t&&['empresa','usuario','banco'].every(x=>positive(t[x]))&&t.prefijo==='QA-AUD06-20261230A-'+k&&t.base===(k==='A'?'HNL':'GTQ'),'FIXTURE_'+k);
+ must(t&&['empresa','usuario','banco'].every(x=>positive(t[x]))&&t.prefijo==='QA-AUD06-20261230B-'+k&&t.base===(k==='A'?'HNL':'GTQ'),'FIXTURE_'+k);
 }
 must(f.A.empresa!==f.B.empresa&&f.A.banco===f.B.banco&&positive(f.A.reader)&&['companyA','companyB','readerA'].every(k=>typeof pw[k]==='string'&&pw[k].length>=24),'FIXTURE_ACCOUNTS');
 mkdirSync(out,{recursive:true});const persist=()=>writeFileSync(out+'/result.json',JSON.stringify(result,null,2)+'\n');
