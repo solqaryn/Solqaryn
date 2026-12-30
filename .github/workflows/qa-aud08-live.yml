@@ -25,10 +25,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 9cef67943837307ec1e203edae04616c8fb2157b
+          test "$(git rev-parse HEAD^)" = 6eea7f8c44af345b3502eabd7f8efe516d61c080
+          test "$(git rev-parse HEAD^^)" = 9cef67943837307ec1e203edae04616c8fb2157b
           node scripts/verify-project-scope.mjs
-          git diff --check HEAD^ HEAD
-          diff -u <(printf '%s\n' .github/qa/qa-aud08/live.cjs .github/workflows/qa-aud08-live.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          git diff --check HEAD^^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-aud08/live.cjs .github/workflows/qa-aud08-live.yml | sort) <(git diff --name-only HEAD^^ HEAD | sort)
           test "$(git hash-object .github/qa/qa-aud08/live.cjs)" = 540ebe2bff6e04b627b07331a1d771935ad1d28c
           node --check .github/qa/qa-aud08/live.cjs
           git diff --exit-code cdbc5132ba5b43c5555e81c059b652c852916534 HEAD -- backend/src
@@ -68,4 +69,3 @@ jobs:
           path: ${{ runner.temp }}/aud08-live/
           retention-days: 14
           if-no-files-found: warn
-
