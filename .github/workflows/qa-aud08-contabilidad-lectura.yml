@@ -1,0 +1,44 @@
+name: QA - AUD08 catálogo causal contable
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud08-contabilidad-lectura.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  catalogo:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Scope Lock, contrato y catálogo de pruebas (sólo lectura)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 5b88687457c490c6acae86547e2f9737db4b1dad
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-aud08-contabilidad-lectura.yml
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163165975470 | jq -e '.run_id==52720854915 and .conclusion=="success"' >/dev/null
+          python3 - <<'PY'
+          import subprocess,re,pathlib,hashlib
+          names=subprocess.check_output(['git','ls-tree','-r','--name-only','HEAD'],text=True).splitlines()
+          pats=re.compile(r'(QaFn04|QA_FN_04|qa-fn04|AsientoContable|asientos-contables|centros?-costo|CentroCosto|ContabilidadTransaccional|PeriodoContable|CompraService|CompraDto|CompraContable|qa-aud05|qa-phy07|qa-aud06)',re.I)
+          files=[p for p in names if re.match(r'^(backend/|frontend/src/|\.github/qa/|\.github/workflows/|docs/)',p) and pats.search(p) and not re.search(r'\.png$|\.jpg$|\.zip$|\.b64$',p,re.I)]
+          for f in files:
+              p=pathlib.Path(f)
+              if p.is_file():
+                  b=p.read_bytes()
+                  print('AUD08_PATH '+hashlib.sha256(b).hexdigest()+' '+f)
+                  if f.startswith('backend/tests/') and p.suffix=='.cs':
+                      for i,l in enumerate(b.decode('utf-8',errors='replace').splitlines(),1):
+                          if re.search(r'\b(?:public|internal)\s+(?:async\s+)?(?:Task(?:<[^>]+>)?|void)\s+[A-Za-z0-9_]+\s*\(',l):
+                              print(f'AUD08_TEST {f}:{i} {l.strip()}')
+          print('AUD08_SOURCE_CATALOG=PASS')
+          PY
