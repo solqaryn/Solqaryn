@@ -1,0 +1,81 @@
+name: QA - AUD06 tesoreria interna A B autenticada
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud06-live.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-aud06-live-exclusive
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validar alcance QA, esquema y pruebas exactas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 57601e06032d1e27bb8b6657f14b660f94249ab0
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          diff -u <(printf '%s\n' .github/qa/qa-aud06/qa-aud06-live.cjs .github/workflows/qa-aud06-live.yml | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git hash-object .github/qa/qa-aud06/qa-aud06-live.cjs)" = 2d249930e3cbd4cfd57ad7e9c879026c44bee87d
+          node --check .github/qa/qa-aud06/qa-aud06-live.cjs
+          gh api repos/solqaryn/Solqaryn/actions/runs/52694088155 | jq -e '.head_sha=="9e4d89e3500490bacc3cf9575fd939b1b8006b20" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163077576576 | jq -e '.run_id==52694088155 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18216847991/zip > "$RUNNER_TEMP/aud06-directed.zip"
+          printf '%s  %s\n' 8326e4fbd7d5ffa4da7224ebe362448af6c2385e24bc2932ae8e47f3d1505362 "$RUNNER_TEMP/aud06-directed.zip" | sha256sum -c -
+          gh api repos/solqaryn/Solqaryn/actions/runs/52697049311 | jq -e '.head_sha=="57601e06032d1e27bb8b6657f14b660f94249ab0" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163087250962 | jq -e '.run_id==52697049311 and .conclusion=="success"' >/dev/null
+          printf '%s  %s\n' cdf24ef0dd35b981cdd3dc3910003ba77685754a202a99a9ec31a37a4c41af24 .github/qa/qa-aud06/source-manifest.json | sha256sum -c -
+          python3 - <<'PY_SOURCE'
+          import hashlib,json,subprocess
+          from pathlib import Path
+          m=json.loads(Path('.github/qa/qa-aud06/source-manifest.json').read_text())
+          assert len(m['files'])==62
+          for f in m['files']:
+              p=Path(f['path']); assert hashlib.sha256(p.read_bytes()).hexdigest()==f['sha256']
+              assert subprocess.check_output(['git','hash-object',str(p)],text=True).strip()==f['blob']
+          print('QA_AUD06_SOURCE_EXACT=62/62')
+          PY_SOURCE
+          git diff --exit-code 294f81b726993efbe71eb625dd024b79bbadc956 HEAD -- backend frontend ':!frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.n43e.spec.ts'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparar Chromium
+        working-directory: frontend
+        run: |
+          npm install -g npm@11.19.0
+          npm ci
+          bash ../.github/qa/install-chromium.sh
+      - name: Tesoreria sintetica, aislamiento, FX fail-closed, conciliacion y reversión
+        working-directory: frontend
+        env:
+          QA_AUD06_EPHEMERAL: ${{ secrets.QA_AUD06_EPHEMERAL }}
+          AUD06_BACKEND_SHA: '294f81b726993efbe71eb625dd024b79bbadc956'
+          AUD06_FRONTEND_SHA: '294f81b726993efbe71eb625dd024b79bbadc956'
+          AUD06_EVIDENCE: ${{ runner.temp }}/aud06-live
+        run: |
+          set -euo pipefail
+          test -n "$QA_AUD06_EPHEMERAL"
+          NODE_PATH="$PWD/node_modules" timeout --signal=TERM --kill-after=10s 15m node ../.github/qa/qa-aud06/qa-aud06-live.cjs
+          jq -e '.preflight and .postflight and .auth==3 and .accounts==6 and .negatives>=24 and .missingRates==6 and .transfers==2 and .replays==2 and .reversals==2 and .reader and .reconciliations==2 and .periodGuards==4 and .uiFxGuard==2 and .visual==8 and (.tenants|length)==2' "$AUD06_EVIDENCE/result.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud06-live-sin-pii
+          path: ${{ runner.temp }}/aud06-live/
+          retention-days: 14
+          if-no-files-found: warn
