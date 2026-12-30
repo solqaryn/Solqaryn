@@ -33,16 +33,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 96353d60adb606f8956774f0795b35767f795b41
+          test "$(git rev-parse HEAD^)" = fbc2579a2fb0209112745759c2b5285d37a31c0b
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           diff -u <(printf '%s\n' .github/qa/qa-aud06/visual-readonly.cjs .github/workflows/qa-aud06-visual-readonly.yml frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.scss | sort) <(git diff --name-only HEAD^ HEAD | sort)
           git diff --exit-code cdbc5132ba5b43c5555e81c059b652c852916534 HEAD -- backend
           test "$(git hash-object .github/qa/qa-aud06/disposable-fixture.cs)" = 491d6b91f93a106a4a6fbaa9d144717d8897584f
-          test "$(git hash-object .github/qa/qa-aud06/visual-readonly.cjs)" = e6c487423f5fbb16a152d508fbf65f7b3f90462c
+          test "$(git hash-object .github/qa/qa-aud06/visual-readonly.cjs)" = bc10b7be8f006c7f31de41530481b92dade5d284
           test "$(git hash-object frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.html)" = abff7c7aee5cb58a3fb55e39496c6c4c8da1f15f
-          test "$(git hash-object frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.scss)" = 1330956f9f6f97dbed82db3e0e37e30f8b7cce68
+          test "$(git hash-object frontend/src/app/features/cuentas-bancarias/cuentas-bancarias.component.scss)" = 6decaed0d5ed22c3cb386e6de71ca27fee87547e
           node --check .github/qa/qa-aud06/visual-readonly.cjs
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163128965017 | jq -e '.run_id==52709803742 and .conclusion=="failure"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/163124943123 | jq -e '.run_id==52708587219 and .conclusion=="failure"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/163121454448 | jq -e '.run_id==52707517158 and .conclusion=="failure"' >/dev/null
           gh api repos/solqaryn/Solqaryn/actions/jobs/163118870701 | jq -e '.run_id==52706737274 and .conclusion=="failure"' >/dev/null

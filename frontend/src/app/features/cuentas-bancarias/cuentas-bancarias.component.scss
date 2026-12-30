@@ -94,13 +94,15 @@ table {
 
 @media (max-width: 900px) {
   .bank-account-table.mat-mdc-table {
-    display: block;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     width: 100%;
     min-width: 0;
     table-layout: auto;
   }
 
-  .bank-account-table > tbody {
+  /* mat-table genera tbody en su propia vista; acotar el selector al host. */
+  :host ::ng-deep .bank-account-table > tbody {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     width: 100%;
