@@ -36,7 +36,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 4fb0c09a4b0f57a66fcf0883c9f128a34e5ef21f
+          test "$(git rev-parse HEAD^)" = e4717a7ef01269b3b5056ab7e350760b407105fa
+          git diff --exit-code HEAD^ HEAD -- backend frontend
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           git diff --exit-code HEAD^ HEAD -- frontend backend/src/Infrastructure.Migrations
@@ -56,7 +57,7 @@ jobs:
               assert len(failures)==3 and all(any(k in f for f in failures) for k in ('QaAuth01ContactoRecuperacionMySqlTests','QaAuth03MotorRecuperacionMySqlTests','QaAuth04CorreoRecuperacionMySqlTests'))
           print('QA_AUTH10_PREVIOUS_60_PASS_RECONCILED')
           PYTHON
-          echo 'QA_AUTH10_EMAIL_TRIAL_RECOVERY_SCOPE_PASS' 
+          echo 'QA_AUTH10_EMAIL_TRIAL_RECOVERY_SCOPE_PASS'
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: '10.0.401'
