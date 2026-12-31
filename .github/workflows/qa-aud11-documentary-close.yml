@@ -1,0 +1,43 @@
+name: QA - AUD11 cierre documental exacto
+on:
+  push:
+    branches: [qa]
+    paths: ['docs/evidencias/QA_AUD_11_ACTA_CIERRE_2026-12-30.md']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cierre:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Cotejar identidad, autenticacion, smoke y evidencia oficial AUD11
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 8a60a500d9cf6514bebda29d76209241728f0933
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- backend frontend
+          git diff --exit-code 50855114db79499d5b41d7d11c4f6ee4580a6228 8a60a500d9cf6514bebda29d76209241728f0933 -- backend frontend/src frontend/api frontend/server frontend/angular.json frontend/package.json frontend/package-lock.json
+          diff -u <(printf '%s\n' .github/workflows/qa-aud11-documentary-close.yml docs/evidencias/QA_AUD_11_ACTA_CIERRE_2026-12-30.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          for job in 163694498147 163694641611 163694641845 163694641650 163694641681; do gh api "repos/solqaryn/Solqaryn/actions/jobs/$job" | jq -e '.run_id==52876499893 and .conclusion=="success"' >/dev/null; done
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163695769570 | jq -e '.run_id==52876881645 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163701610244 | jq -e '.run_id==52878633221 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163701800595 | jq -e '.run_id==52878633221 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/runs/52878633221 | jq -e '.head_branch=="qa" and .head_sha=="8a60a500d9cf6514bebda29d76209241728f0933" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18292568404/zip > "$RUNNER_TEMP/aud11-live.zip"
+          printf '%s  %s\n' 4669667fd346479345c81cab7efedf5abafdbb6924165079b37ec4bf1f18457d "$RUNNER_TEMP/aud11-live.zip" | sha256sum -c -
+          unzip -p "$RUNNER_TEMP/aud11-live.zip" result.json > "$RUNNER_TEMP/aud11-result.json"
+          printf '%s  %s\n' 1aaf34def4adf43a2315f21b56e201fcd1af00711d39494a3d894d4385003230 "$RUNNER_TEMP/aud11-result.json" | sha256sum -c -
+          jq -e '.result=="PASS" and .sha=="2de2a26b1947d651adf3740b5c6b5e7381e61be7" and (.staff|length)==3 and (.clients|length)==2 and (.routes|length)==2 and (.negatives|length)==10 and .backend=="2e8c7af57767031ddccde1f7a6e1645efb7d2c1e" and .admin=="50855114db79499d5b41d7d11c4f6ee4580a6228"' "$RUNNER_TEMP/aud11-result.json" >/dev/null
+          test "$(unzip -Z1 "$RUNNER_TEMP/aud11-live.zip" | grep -c '\.png$')" = 4
+          doc=docs/evidencias/QA_AUD_11_ACTA_CIERRE_2026-12-30.md
+          for expected in 'AUD11_QA_CLEANUP=PASS' 'QA_AUD11_EPHEMERAL' 'cinco secretos originales intactos' '13 controles PASS' '21 contenedores históricos detenidos' 'persiste un HTTP 403' 'AUD-12'; do grep -Fq "$expected" "$doc"; done
+          echo 'AUD11 DOCUMENTARY GATE PASS exact authenticated QA, smoke and cleanup; shared browser residual explicit; no production approval'
