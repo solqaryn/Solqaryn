@@ -1,0 +1,59 @@
+name: QA - AUD12 cierre documental exacto
+on:
+  push:
+    branches: [qa]
+    paths: ['docs/evidencias/QA_AUD_12_ACTA_CIERRE_2026-12-30.md']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cierre:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Reconciliar scope, pruebas, evidencias y disposición QA exacta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = a1ab71d1539b110cffdeee1b6f1e0d7f3e0cbaf8
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code 8a60a500d9cf6514bebda29d76209241728f0933 HEAD -- backend frontend
+          diff -u <(printf '%s\n' .github/workflows/qa-aud12-documentary-close.yml docs/evidencias/QA_AUD_12_ACTA_CIERRE_2026-12-30.md | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          for job in 163705149533 163705321429 163705321458 163705321475 163705321497 163717973722; do
+            gh api "repos/solqaryn/Solqaryn/actions/jobs/$job" | jq -e '.run_id==52879708003 and .conclusion=="success"' >/dev/null
+          done
+          gh api repos/solqaryn/Solqaryn/actions/runs/52879708003 | jq -e '.head_branch=="qa" and .head_sha=="a1ab71d1539b110cffdeee1b6f1e0d7f3e0cbaf8" and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163703469733 | jq -e '.run_id==52879199060 and .conclusion=="success"' >/dev/null
+          mkdir -p "$RUNNER_TEMP/aud12"
+          for entry in '0 18295099749 9ab1a55873f6120e125c3ab6265c9f858fc75aafc5dd71decbce6155feaf4891' '1 18295363139 817c4b72503c10ae20335634b3cd6aa3c215f2e05ec2e40f0b7202213b4fbc0e' '2 18295842095 7cd82d470d7185d6a3956600f3b28bff590c4a28eb47b66b346634eb7ec369f7' '3 18296200322 d2f4955083c68db04d14ac118ba990fcb9421717e5a7e242100214615b597cf9'; do
+            read -r group id hash <<< "$entry"
+            gh api "repos/solqaryn/Solqaryn/actions/artifacts/$id/zip" > "$RUNNER_TEMP/aud12/$group.zip"
+            printf '%s  %s\n' "$hash" "$RUNNER_TEMP/aud12/$group.zip" | sha256sum -c -
+          done
+          python3 - <<'PY'
+          import json, os, pathlib, re, zipfile
+          data=pathlib.Path('frontend/src/app/testing/qa-responsive-catalog.ts').read_text()
+          routes=re.findall(r"'([^']+)'", data.split('] as const;')[0]); expected=set(routes)
+          assert len(routes)==len(expected)==150
+          widths=set(); combos=0
+          for p in pathlib.Path(os.environ['RUNNER_TEMP'],'aud12').glob('*.zip'):
+              with zipfile.ZipFile(p) as z:
+                  assert len(z.namelist())==4
+                  for n in z.namelist():
+                      j=json.loads(z.read(n)); assert j['sha']=='a1ab71d1539b110cffdeee1b6f1e0d7f3e0cbaf8'
+                      assert j['width'] not in widths; widths.add(j['width']); r=j['resultados']
+                      assert len(r)==150 and {x['ruta'] for x in r}==expected
+                      assert all(x['estado']=='PASS' and x['interfaz']['apiAborted']==0 for x in r); combos+=len(r)
+          assert widths=={320,360,375,390,412,414,430,480,768,1024,1280,1440,1920,2048,2400,2560} and combos==2400
+          print('QA_AUD12_2400_ROUTE_WIDTH_PASS no_api_aborts=YES')
+          PY
+          doc=docs/evidencias/QA_AUD_12_ACTA_CIERRE_2026-12-30.md
+          for expected in '616/616' '2.400/2.400' 'AUTH09_EXACT_ACTOR_REVOCATION=PASS' '9 diferidos' 'HTTP 403' 'producción bloqueada' 'autorización expresa'; do grep -Fq "$expected" "$doc"; done
+          echo 'QA_AUD12_DOCUMENTARY_GATE_PASS alcance técnico QA; residual explícito; no producción'
