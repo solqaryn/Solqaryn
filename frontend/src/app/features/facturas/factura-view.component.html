@@ -1,114 +1,169 @@
-@if (factura(); as f) {
-  <section class="card print-profile no-print" aria-labelledby="perfil-impresion-titulo">
-    <div class="profile-copy">
-      <h2 id="perfil-impresion-titulo"><mat-icon>print</mat-icon> Perfil de impresión</h2>
-      <p>Selecciona el papel que corresponde a la impresora. La descarga y la impresión usan exactamente este perfil.</p>
-    </div>
-
-    <mat-form-field appearance="outline" class="formato-field">
-      <mat-label>Formato del PDF</mat-label>
-      <mat-select
-        [(ngModel)]="formatoSeleccionado"
-        (selectionChange)="onFormatoChange($event.value)"
-        aria-label="Formato de papel para la factura">
-        @for (formato of formatosPdf(); track formato.codigo) {
-          <mat-option [value]="formato.codigo">
-            {{ formato.nombre }} — {{ formato.descripcion }}
-          </mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
-
-    <div class="profile-summary" aria-live="polite">
-      <strong>{{ formatoActual().nombre }}</strong>
-      <span>{{ formatoActual().descripcion }}</span>
-      <span>{{ formatoActual().usoRecomendado }}</span>
-      @if (formatoActual().esContinuo) {
-        <span class="profile-badge">Rollo continuo</span>
-        @if (alturaTermicaMm(); as altura) {
-          <span class="profile-measure">Altura real del PDF: {{ altura | numeroRegional:'1.0-1' }} mm</span>
-        }
+@if (loading()) {
+  <div class="loading no-print" role="status" aria-label="Cargando factura"><mat-spinner></mat-spinner></div>
+} @else if (errorCarga(); as error) {
+<section class="card factura-read-error no-print" aria-labelledby="factura-read-error-title">
+    <div role="alert">
+      <h2 id="factura-read-error-title">No se pudo abrir la factura</h2>
+      @if (error === 'no-disponible') {
+        <p>La factura no está disponible o no tienes acceso a ella.</p>
+      } @else if (error === 'invalida') {
+        <p>Los datos recibidos no son válidos para esta factura.</p>
       } @else {
-        <span class="profile-badge">Página fija</span>
+        <p>No se pudo consultar la factura. Comprueba la conexión y vuelve a intentarlo.</p>
       }
     </div>
+    <div class="factura-read-actions">
+      <button type="button" mat-icon-button color="primary" (click)="reintentarCarga()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
+      <a mat-icon-button routerLink="/ventas" aria-label="Volver a ventas" title="Volver a ventas" matTooltip="Volver a ventas"><mat-icon aria-hidden="true">arrow_back</mat-icon></a>
+    </div>
+  </section>
 
-    <p class="profile-note">
-      Correo, WhatsApp y enlaces públicos conservan A4 como documento oficial compartido.
-    </p>
-
-    @if (formatoActual().esContinuo) {
-      <div class="thermal-driver-warning" role="note">
-        <mat-icon>info</mat-icon>
-        <span>
-          El PDF térmico usa altura automática. Si el diálogo muestra {{ formatoActual().anchoMm }} × 297 mm,
-          el controlador de la impresora está imponiendo ese largo. Solqaryn mostrará el tamaño real y los pasos
-          para configurar papel Receipt, Rollo o Continuous antes de abrir el PDF.
-        </span>
+} @else if (factura(); as f) {
+  <section class="invoice-workspace" [attr.inert]="dialogoActivo() ? '' : null">
+    <header class="invoice-heading no-print">
+      <div class="invoice-title-wrap">
+        <a routerLink="/ventas" mat-icon-button aria-label="Volver a ventas" matTooltip="Volver a ventas"><mat-icon aria-hidden="true">arrow_back</mat-icon></a>
+        <div><p class="eyebrow">Facturación / Detalle de factura</p><h1>Factura {{ f.numeroFactura }}</h1><p>{{ f.fechaEmision | fechaRegional:'dd/MM/yyyy HH:mm' }}</p></div>
+      </div>
+      <span class="invoice-badge" [class.invoice-badge--danger]="f.estado === 'Anulada' || f.estado === 'Cancelada'">{{ f.estado }}</span>
+    </header>
+    <div class="invoice-grid">
+      <section class="invoice-preview" aria-label="Vista previa de factura">
+        <div class="preview-controls no-print">
+          <strong>Vista previa · {{ formatoActual().nombre }}</strong>
+          <div class="zoom-controls">
+            <button mat-icon-button type="button" (click)="cambiarZoom(-25)" [disabled]="zoomVista() === 50" aria-label="Reducir zoom" matTooltip="Reducir zoom"><mat-icon aria-hidden="true">remove</mat-icon></button>
+            <button mat-button type="button" (click)="zoomVista.set(100)" aria-label="Restablecer zoom" matTooltip="Restablecer zoom">{{ zoomVista() }}%</button>
+            <button mat-icon-button type="button" (click)="cambiarZoom(25)" [disabled]="zoomVista() === 150" aria-label="Aumentar zoom" matTooltip="Aumentar zoom"><mat-icon aria-hidden="true">add</mat-icon></button>
+          </div>
+        </div>
+        <div class="preview-shell invoice-paper-host" [attr.data-formato]="formatoSeleccionado" [style.--factura-zoom]="zoomVista()/100">
+          <ng-container *ngTemplateOutlet="hojaFactura; context: { $implicit:f, formato:formatoSeleccionado }"></ng-container>
+        </div>
+      </section>
+      <aside class="invoice-aside no-print">
+        <section class="invoice-card"><h2>Acciones de factura</h2>
+          <div class="action-tiles">
+            @if (f.estado !== 'Anulada' && f.estado !== 'Cancelada' && puedeCompartir()) {
+              <div><button mat-icon-button class="action-icon" type="button" (click)="toggleWhatsApp()" [disabled]="preparandoWhatsApp() || revocandoEnlaces()" aria-label="Compartir por WhatsApp" matTooltip="Compartir por WhatsApp"><mat-icon aria-hidden="true">chat</mat-icon></button><span>WhatsApp</span></div>
+              <div><button mat-icon-button class="action-icon" type="button" (click)="toggleCorreo()" [disabled]="enviandoCorreo() || cargandoEstadoSmtp() || diagnosticandoSmtp()" aria-label="Enviar por correo" matTooltip="Enviar por correo"><mat-icon aria-hidden="true">email</mat-icon></button><span>Correo</span></div>
+            }
+            @if (puedeExportar()) {
+              <div><button mat-icon-button class="action-icon" type="button" (click)="descargarPdf()" [disabled]="descargandoPdf()" [attr.aria-label]="'Descargar ' + formatoActual().nombre" [matTooltip]="'Descargar ' + formatoActual().nombre">@if(descargandoPdf()) {<mat-spinner diameter="18"></mat-spinner>} @else {<mat-icon aria-hidden="true">picture_as_pdf</mat-icon>}</button><span>PDF</span></div>
+            }
+            @if (puedeImprimir()) {
+              <div><button mat-icon-button class="action-icon" type="button" (click)="abrirConfiguracionImpresion()" [disabled]="imprimiendoPdf()" aria-label="Configurar impresión" matTooltip="Configurar impresión"><mat-icon aria-hidden="true">print</mat-icon></button><span>Imprimir</span></div>
+            }
+          </div>
+          <p class="hint">Los envíos requieren un destinatario autorizado y una confirmación previa.</p>
+          <div class="secondary-actions">
+            <a mat-icon-button [routerLink]="['/facturas', f.id, 'pagos']" aria-label="Pagos y saldo" matTooltip="Pagos y saldo"><mat-icon aria-hidden="true">payments</mat-icon></a>
+            @if (f.estado !== 'Anulada' && f.estado !== 'Cancelada' && puedeCompartir()) {
+              <button mat-icon-button type="button" (click)="revocarEnlaces()" [disabled]="revocandoEnlaces() || preparandoWhatsApp()" aria-label="Revocar enlaces" matTooltip="Revocar enlaces"><mat-icon aria-hidden="true">link_off</mat-icon></button>
+            }
+          </div>
+        </section>
+        @if (puedeExportar() || puedeImprimir()) {
+          <section class="invoice-card"><div class="format-picker"><h3>Formato de impresión</h3>
+  <fieldset class="format-options"><legend class="sr-only">Papel del PDF</legend>
+  @for (formato of formatosPdf(); track formato.codigo) {
+    <label class="format-option" [class.selected]="formatoSeleccionado === formato.codigo">
+      <input type="radio" name="factura-papel" [value]="formato.codigo" [checked]="formatoSeleccionado === formato.codigo" (change)="onFormatoChange(formato.codigo)">
+      <mat-icon aria-hidden="true">{{ formato.esContinuo ? 'receipt_long' : 'description' }}</mat-icon>
+      <span><strong>{{ formato.nombre }}</strong><small>{{ formato.descripcion }}</small></span>
+    </label>
+  }</fieldset>
+  <p class="hint">Correo y WhatsApp comparten A4; la impresión y descarga respetan el papel seleccionado.</p>
+</div>
+            @if(puedeImprimir()) {<button mat-flat-button class="print-action" type="button" (click)="abrirConfiguracionImpresion()" [disabled]="imprimiendoPdf()" aria-label="Configurar impresión" matTooltip="Configurar impresión"><mat-icon aria-hidden="true">print</mat-icon><span>Vista previa de impresión</span></button>}
+          </section>
+        }
+        @if(puedeCompartir()) {
+          <section class="invoice-card history-section">
+            <div class="card-heading"><h2>Historial de envíos</h2><button mat-icon-button type="button" (click)="toggleHistorial()" aria-label="Consultar historial de envíos" matTooltip="Consultar historial de envíos"><mat-icon aria-hidden="true">history</mat-icon></button></div>
+            @if (!mostrarHistorial()) { <p class="hint">Consulta el historial y el estado registrado de cada intento.</p> }
+            @if (mostrarHistorial() && puedeCompartir()) {
+  <div class="panel-historial no-print">
+    
+    @if (cargandoHistorial()) {
+      <div role="status" class="loading"><mat-spinner diameter="28" aria-label="Cargando historial de envíos"></mat-spinner></div>
+    } @else if (errorHistorial()) {
+      <p role="alert">No se pudo consultar el historial de envíos.</p>
+      <button mat-icon-button type="button" (click)="cargarHistorial(true)" aria-label="Reintentar historial" title="Reintentar historial" matTooltip="Reintentar historial"><mat-icon aria-hidden="true">refresh</mat-icon></button>
+    } @else if (historial().length === 0) {
+      <p class="empty">Esta factura no se ha compartido todavía.</p>
+    } @else {
+      <div class="table-scroll">
+        <table class="table">
+          <thead><tr><th>Fecha</th><th>Canal</th><th>Destinatario</th><th>Resultado</th><th>Usuario</th></tr></thead>
+          <tbody>
+            @for (h of historial(); track h.id) {
+              <tr>
+                <td>{{ h.fecha | fechaRegional:'dd/MM/yyyy HH:mm' }}</td>
+                <td>{{ h.canal }}</td>
+                <td>{{ h.destinatario }}</td>
+                <td [class.error-text]="h.resultado === 'Error'">{{ h.resultado }}</td>
+                <td>{{ h.usuarioNombre || '-' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
       </div>
     }
+  </div>
+}
+
+
+          </section>
+        }
+      </aside>
+    </div>
+    <app-factura-fiscal-emision [factura]="f" />
   </section>
-}
-
-<div class="toolbar no-print">
-  <a routerLink="/ventas" mat-icon-button aria-label="Volver a ventas"><mat-icon>arrow_back</mat-icon></a>
-  <span class="spacer"></span>
-
-  @if (factura(); as f) {
-    <a mat-button class="toolbar-pagos" [routerLink]="['/facturas', f.id, 'pagos']">
-      <mat-icon aria-hidden="true">payments</mat-icon> Pagos y saldo
-    </a>
-  }
-
-  @if (factura(); as f) {
-    @if (f.estado !== 'Anulada' && puedeCompartir()) {
-      <button mat-flat-button color="primary" class="btn-whatsapp" (click)="toggleWhatsApp()" [disabled]="preparandoWhatsApp() || revocandoEnlaces()">
-        @if (preparandoWhatsApp()) {
-          <mat-spinner diameter="18"></mat-spinner>
-        } @else {
-          <mat-icon>chat</mat-icon>
-        }
-        Compartir por WhatsApp
-      </button>
-    }
-  }
-
-  @if (factura() && puedeExportar()) {
-    <button mat-icon-button (click)="descargarPdf()" [disabled]="descargandoPdf()" [attr.aria-label]="'Descargar ' + formatoActual().nombre" [title]="'Descargar ' + formatoActual().nombre" [matTooltip]="'Descargar ' + formatoActual().nombre">@if (descargandoPdf()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">picture_as_pdf</mat-icon> }</button>
-  }
-
-  @if (factura(); as f) {
-    @if (f.estado !== 'Anulada' && puedeCompartir()) {
-      <button mat-icon-button (click)="toggleCorreo()" [disabled]="enviandoCorreo() || cargandoEstadoSmtp() || diagnosticandoSmtp()" aria-label="Enviar por correo" title="Enviar por correo" matTooltip="Enviar por correo"><mat-icon aria-hidden="true">email</mat-icon></button>
-      <button mat-button color="warn" (click)="revocarEnlaces()" [disabled]="revocandoEnlaces() || preparandoWhatsApp()">
-        @if (revocandoEnlaces()) {
-          <mat-spinner diameter="18"></mat-spinner>
-        } @else {
-          <mat-icon>link_off</mat-icon>
-        }
-        Revocar enlaces
-      </button>
-    }
-  }
-
-  @if (factura() && puedeImprimir()) {
-    <button mat-icon-button (click)="imprimir()" [disabled]="imprimiendoPdf()" [attr.aria-label]="(formatoActual().esContinuo ? 'Preparar' : 'Abrir') + ' ' + formatoActual().nombre + ' para imprimir'" [title]="(formatoActual().esContinuo ? 'Preparar' : 'Abrir') + ' ' + formatoActual().nombre + ' para imprimir'" [matTooltip]="(formatoActual().esContinuo ? 'Preparar' : 'Abrir') + ' ' + formatoActual().nombre + ' para imprimir'">@if (imprimiendoPdf()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">print</mat-icon> }</button>
-  }
-
-  @if (factura() && puedeCompartir()) {
-    <button mat-button (click)="toggleHistorial()">
-      <mat-icon>history</mat-icon> Historial de envíos
-    </button>
-  }
+  @if (dialogoActivo(); as canal) {
+    <div class="invoice-dialog-backdrop no-print">
+      <section class="invoice-dialog" role="dialog" aria-modal="true" aria-labelledby="invoice-dialog-title"
+        cdkTrapFocus [cdkTrapFocusAutoCapture]="true" (keydown.escape)="cerrarDialogo()">
+        <header class="dialog-heading">
+          <mat-icon aria-hidden="true">{{ canal === 'impresion' ? 'print' : canal === 'correo' ? 'email' : 'chat' }}</mat-icon>
+          <h2 id="invoice-dialog-title">{{ canal === 'impresion' ? 'Configurar impresión' : canal === 'correo' ? 'Enviar factura por correo' : 'Compartir factura por WhatsApp' }}</h2>
+          <button cdkFocusInitial mat-icon-button type="button" (click)="cerrarDialogo()" [disabled]="imprimiendoPdf() || enviandoCorreo() || preparandoWhatsApp()" aria-label="Cerrar vista previa" matTooltip="Cerrar vista previa"><mat-icon aria-hidden="true">close</mat-icon></button>
+        </header>
+        <div class="invoice-dialog-grid">
+          <div class="dialog-preview">
+            <div class="preview-controls no-print"><strong>Vista previa de factura · {{ canal === 'impresion' ? formatoActual().nombre : 'A4' }}</strong></div>
+            <div class="preview-shell invoice-paper-host" [attr.data-formato]="canal === 'impresion' ? formatoSeleccionado : 'a4'">
+              <ng-container *ngTemplateOutlet="hojaFactura; context: { $implicit:f, formato:canal === 'impresion' ? formatoSeleccionado : 'a4' }"></ng-container>
+            </div>
+          </div>
+          <div class="dialog-settings">
+            @if(canal === 'impresion' && puedeImprimir()) {
+              <section class="modal-controls"><h3>Destino</h3><p class="system-print-choice"><mat-icon aria-hidden="true">print</mat-icon> Elegir impresora en el sistema</p>
+              <div class="format-picker"><h3>Formato de impresión</h3>
+  <fieldset class="format-options"><legend class="sr-only">Papel del PDF</legend>
+  @for (formato of formatosPdf(); track formato.codigo) {
+    <label class="format-option" [class.selected]="formatoSeleccionado === formato.codigo">
+      <input type="radio" name="factura-papel-dialogo" [value]="formato.codigo" [checked]="formatoSeleccionado === formato.codigo" (change)="onFormatoChange(formato.codigo)">
+      <mat-icon aria-hidden="true">{{ formato.esContinuo ? 'receipt_long' : 'description' }}</mat-icon>
+      <span><strong>{{ formato.nombre }}</strong><small>{{ formato.descripcion }}</small></span>
+    </label>
+  }</fieldset>
+  <p class="hint">Correo y WhatsApp comparten A4; la impresión y descarga respetan el papel seleccionado.</p>
 </div>
-
-@if (factura(); as f) {
-  <app-factura-fiscal-emision [factura]="f" />
-}
-
-@if (mostrarPanelCorreo() && puedeCompartir()) {
-  <div class="card panel-correo no-print">
-    <h3><mat-icon>email</mat-icon> Enviar por correo</h3>
+              <div class="message-review"><h4>Opciones del sistema</h4><div class="native-options">
+                <span>Orientación</span><span>Copias</span><span>Escala</span><span>Márgenes</span><span>Color</span>
+                </div><p>Configura estas opciones y selecciona la impresora en el visor PDF o diálogo nativo. La aplicación no cambia el controlador de tu impresora.</p></div>
+                @if(formatoActual().esContinuo) {<p class="hint" role="note">El PDF térmico genera altura automática; el controlador debe usar rollo continuo.</p>}
+                <div class="panel-actions">
+                  <button mat-icon-button type="button" (click)="cerrarDialogo()" [disabled]="imprimiendoPdf()" aria-label="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
+                  <button mat-flat-button type="button" (click)="imprimir()" [disabled]="imprimiendoPdf()" aria-label="Continuar a imprimir" matTooltip="Continuar a imprimir">@if(imprimiendoPdf()) {<mat-spinner diameter="18"></mat-spinner>} @else {<mat-icon aria-hidden="true">print</mat-icon>}<span>Continuar a imprimir</span></button>
+                </div>
+              </section>
+            } @else if(canal === 'correo' && puedeCompartir()) {
+              @if (puedeCompartir()) {
+  <div class="panel-correo no-print modal-controls">
+    <h3>Destinatario</h3>
+    <p class="contact-summary"><mat-icon aria-hidden="true">person</mat-icon> {{ f.clienteNombre }}</p>
 
     @if (cargandoEstadoSmtp()) {
       <div class="smtp-status smtp-loading" aria-live="polite">
@@ -169,7 +224,14 @@
       }
     </mat-form-field>
 
-    <p class="hint">Se adjuntará el PDF oficial A4, independientemente del perfil de impresión seleccionado.</p>
+    <p class="hint">@if (f.clienteCorreo) { Correo precargado desde el registro del cliente. } @else { El cliente no tiene correo registrado. Introduce un destino autorizado. }</p>
+    <div class="message-review">
+      <h4>Vista previa del correo</h4>
+      <p class="subject-line">Factura {{ f.numeroFactura }} — {{ f.empresaNombre }}</p>
+      <p>Le compartimos la factura correspondiente a su compra.</p>
+      <p class="attachment-line"><mat-icon aria-hidden="true">picture_as_pdf</mat-icon> {{ f.numeroFactura }}.pdf · A4</p>
+    </div>
+    <p class="hint">El servidor genera el PDF A4. Revisa el destinatario antes de confirmar. La aceptación del servidor no acredita recepción.</p>
 
     @if (correoUltimoError()) {
       <div class="smtp-status smtp-error" role="alert">
@@ -180,14 +242,17 @@
 
     <div class="panel-actions">
       <button mat-icon-button color="primary" [disabled]="!puedeEnviarCorreo()" (click)="enviarCorreo()" [attr.aria-label]="enviandoCorreo() ? 'Enviando…' : 'Enviar'" [title]="enviandoCorreo() ? 'Enviando…' : 'Enviar'" [matTooltip]="enviandoCorreo() ? 'Enviando…' : 'Enviar'">@if (enviandoCorreo()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">send</mat-icon> }</button>
-      <button mat-icon-button (click)="toggleCorreo()" [disabled]="enviandoCorreo() || cargandoEstadoSmtp() || diagnosticandoSmtp()" aria-label="Cerrar" title="Cerrar" matTooltip="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button>
+      <button mat-icon-button (click)="cerrarDialogo()" [disabled]="enviandoCorreo()" aria-label="Cerrar" title="Cerrar" matTooltip="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button>
     </div>
   </div>
 }
 
-@if (mostrarPanelWhatsApp() && puedeCompartir() && enlaceCompartir(); as e) {
-  <div class="card panel-whatsapp no-print">
-    <h3><mat-icon>chat</mat-icon> Compartir por WhatsApp</h3>
+
+            } @else if(canal === 'whatsapp' && puedeCompartir()) {
+              @if(enlaceWhatsAppListo()) {
+                @if (puedeCompartir() && enlaceCompartir(); as e) {
+  <div class="panel-whatsapp no-print modal-controls">
+    <h3>Destinatario</h3><p class="contact-summary"><mat-icon aria-hidden="true">person</mat-icon> {{ f.clienteNombre }}</p>
     <mat-form-field appearance="outline" class="full-width">
       <mat-label>Número de teléfono (con código de país)</mat-label>
       <input matInput [(ngModel)]="telefonoEditable" placeholder="Número internacional con +">
@@ -196,12 +261,13 @@
       }
     </mat-form-field>
     <app-telefono-regla-selector #selectorTelefono [valor]="telefonoEditable" [original]="telefonoOriginal"></app-telefono-regla-selector>
+    <h4>Vista previa del mensaje</h4>
     <mat-form-field appearance="outline" class="full-width">
       <mat-label>Mensaje</mat-label>
       <textarea matInput [(ngModel)]="mensajeEditable" rows="5"></textarea>
     </mat-form-field>
     <p class="hint">
-      WhatsApp prepara el mensaje y el enlace seguro al PDF oficial A4; el usuario debe pulsar Enviar en WhatsApp.
+      WhatsApp prepara el mensaje y el enlace seguro al PDF A4; el usuario debe pulsar Enviar en WhatsApp.
       El enlace vence el {{ e.fechaExpiracion | fechaRegional:'dd/MM/yyyy HH:mm' }}. Generar otro enlace revoca automáticamente el anterior.
     </p>
     @if (enlaceWhatsAppFallback()) {
@@ -210,68 +276,33 @@
     <div class="panel-actions">
       <button mat-icon-button color="primary" [disabled]="!telefonoValido() || !mensajeEditable.trim() || revocandoEnlaces() || preparandoWhatsApp()" (click)="abrirWhatsApp()" aria-label="Abrir WhatsApp" title="Abrir WhatsApp" matTooltip="Abrir WhatsApp"><mat-icon aria-hidden="true">open_in_new</mat-icon></button>
       <button mat-icon-button color="warn" [disabled]="revocandoEnlaces() || preparandoWhatsApp()" (click)="revocarEnlaces()" aria-label="Revocar enlace" title="Revocar enlace" matTooltip="Revocar enlace"><mat-icon aria-hidden="true">link_off</mat-icon></button>
-      <button mat-icon-button (click)="toggleWhatsApp()" aria-label="Cerrar" title="Cerrar" matTooltip="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button>
+      <button mat-icon-button (click)="cerrarDialogo()" aria-label="Cerrar" title="Cerrar" matTooltip="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button>
     </div>
   </div>
 }
 
-@if (mostrarHistorial() && puedeCompartir()) {
-  <div class="card panel-historial no-print">
-    <h3><mat-icon>history</mat-icon> Historial de envíos</h3>
-    @if (cargandoHistorial()) {
-      <div role="status" class="loading"><mat-spinner diameter="28" aria-label="Cargando historial de envíos"></mat-spinner></div>
-    } @else if (errorHistorial()) {
-      <p role="alert">No se pudo consultar el historial de envíos.</p>
-      <button mat-icon-button type="button" (click)="cargarHistorial(true)" aria-label="Reintentar historial" title="Reintentar historial" matTooltip="Reintentar historial"><mat-icon aria-hidden="true">refresh</mat-icon></button>
-    } @else if (historial().length === 0) {
-      <p class="empty">Esta factura no se ha compartido todavía.</p>
-    } @else {
-      <div class="table-scroll">
-        <table class="table">
-          <thead><tr><th>Fecha</th><th>Canal</th><th>Destinatario</th><th>Resultado</th><th>Usuario</th></tr></thead>
-          <tbody>
-            @for (h of historial(); track h.id) {
-              <tr>
-                <td>{{ h.fecha | fechaRegional:'dd/MM/yyyy HH:mm' }}</td>
-                <td>{{ h.canal }}</td>
-                <td>{{ h.destinatario }}</td>
-                <td [class.error-text]="h.resultado === 'Error'">{{ h.resultado }}</td>
-                <td>{{ h.usuarioNombre || '-' }}</td>
-              </tr>
+
+              } @else {
+                <section class="modal-controls"><h3>Destinatario</h3><p class="contact-summary"><mat-icon aria-hidden="true">person</mat-icon> {{ f.clienteNombre }}</p>
+                  <p class="system-print-choice"><mat-icon aria-hidden="true">chat</mat-icon> {{ telefonoEditable || 'Sin teléfono registrado' }}</p>
+                  <p class="hint">El teléfono proviene del registro de la factura. Revisa el número antes de abrir WhatsApp.</p>
+                  <div class="message-review"><h4>Vista previa del mensaje</h4><p>Le compartimos la factura {{ f.numeroFactura }} de {{ f.empresaNombre }}.</p>
+                    <p class="attachment-line"><mat-icon aria-hidden="true">link</mat-icon> Enlace temporal al PDF A4 (se crea al confirmar).</p></div>
+                  <p class="hint">Preparar el enlace revoca los anteriores. Abrir WhatsApp no envía el mensaje: confirma dentro de WhatsApp.</p>
+                  <div class="panel-actions"><button mat-icon-button type="button" (click)="cerrarDialogo()" [disabled]="preparandoWhatsApp()" aria-label="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
+                    <button mat-flat-button type="button" (click)="prepararEnlaceWhatsApp()" [disabled]="preparandoWhatsApp() || revocandoEnlaces()" aria-label="Preparar enlace" matTooltip="Preparar enlace">@if(preparandoWhatsApp()){<mat-spinner diameter="18"></mat-spinner>}@else{<mat-icon aria-hidden="true">link</mat-icon>}<span>Preparar enlace</span></button></div>
+                </section>
+              }
             }
-          </tbody>
-        </table>
-      </div>
-    }
-  </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  }
 }
 
-@if (loading()) {
-  <div class="loading no-print" role="status" aria-label="Cargando factura"><mat-spinner></mat-spinner></div>
-} @else if (errorCarga(); as error) {
-  <section class="card factura-read-error no-print" aria-labelledby="factura-read-error-title">
-    <div role="alert">
-      <h2 id="factura-read-error-title">No se pudo abrir la factura</h2>
-      @if (error === 'no-disponible') {
-        <p>La factura no está disponible o no tienes acceso a ella.</p>
-      } @else if (error === 'invalida') {
-        <p>Los datos recibidos no son válidos para esta factura.</p>
-      } @else {
-        <p>No se pudo consultar la factura. Comprueba la conexión y vuelve a intentarlo.</p>
-      }
-    </div>
-    <div class="factura-read-actions">
-      <button type="button" mat-icon-button color="primary" (click)="reintentarCarga()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
-      <a mat-icon-button routerLink="/ventas" aria-label="Volver a ventas" title="Volver a ventas" matTooltip="Volver a ventas"><mat-icon aria-hidden="true">arrow_back</mat-icon></a>
-    </div>
-  </section>
-} @else if (factura(); as f) {
-  <div class="preview-shell" [attr.data-formato]="formatoSeleccionado">
-    <div class="preview-label no-print">
-      Vista previa proporcional · {{ formatoActual().nombre }} · {{ formatoActual().descripcion }}
-    </div>
-
-    <div class="factura-sheet" [attr.data-formato]="formatoSeleccionado">
+<ng-template #hojaFactura let-f let-formato="formato">
+<div class="factura-sheet" [attr.data-formato]="formato">
       @if (f.estado === 'Anulada') {
         <div class="sello-anulada">ANULADA</div>
       }
@@ -359,7 +390,9 @@
         @if (f.impuestoAdicional > 0) {
           <div><span>Impuesto adicional</span><span>+ {{ prefijoMoneda(f.moneda) }} {{ f.impuestoAdicional | numeroRegional:'1.2-2' }}</span></div>
         }
-        <div><span>{{ f.envioExonerado ? 'Envío exonerado' : (f.costoEnvioNombre || 'Costo de envío') }}</span><span>{{ prefijoMoneda(f.moneda) }} {{ (f.envioExonerado ? 0 : f.costoEnvio) | numeroRegional:'1.2-2' }}</span></div>
+        @if (tieneEnvio(f)) {
+          <div><span>{{ f.envioExonerado ? 'Envío exonerado' : (f.costoEnvioNombre || 'Costo de envío') }}</span><span>{{ prefijoMoneda(f.moneda) }} {{ (f.envioExonerado ? 0 : f.costoEnvio) | numeroRegional:'1.2-2' }}</span></div>
+        }
         @if (f.envioExonerado && f.motivoExoneracionEnvio) {
           <div><span>Motivo de exoneración</span><span>{{ f.motivoExoneracionEnvio }}</span></div>
         }
@@ -385,7 +418,7 @@
             <div>
               <h3>Impuestos aplicados</h3>
               @for (i of f.impuestosAplicados; track i.impuestoId) {
-                <p>{{ i.nombre }}: {{ prefijoMoneda(f.moneda) }} {{ i.monto | numeroRegional:'1.2-2' }} ({{ i.incluidoEnPrecio ? 'incluido' : 'adicional' }})</p>
+                <p>{{ i.nombre }} ({{ i.tasa | numeroRegional:'1.0-2' }}%): {{ prefijoMoneda(f.moneda) }} {{ i.monto | numeroRegional:'1.2-2' }} ({{ i.incluidoEnPrecio ? 'incluido' : 'adicional' }})</p>
               }
             </div>
           }
@@ -407,5 +440,4 @@
         @if (f.empresaCopyright) { <p class="marca">{{ f.empresaCopyright }}</p> }
       </footer>
     </div>
-  </div>
-}
+</ng-template>

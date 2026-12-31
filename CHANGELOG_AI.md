@@ -4065,3 +4065,7 @@ Validación causal de la corrección: MySQL desechable 1/1, compilación estrict
 ## 2026-12-30 HN — AUD-06 validación financiera y ajuste visual
 
 LIVE 52702818809, SQL auditado y limpieza completa; FX 4 direcciones en MySQL descartable 52701264242. Hallazgo visual de nombres estrechos y tooltip; corrección limitada a presentación de cuentas bancarias, sin lógica ni permisos. 52710788987 pasa 8 geometrías A/B (320,390,768,1280), 4 cotizaciones, 4 tooltips sin solape, 12 capturas y SQL cero nuevos movimientos/raíces. Manifiesto V3 exacto, backend cdbc5132 permanece. MAPA_ARQUITECTURA: ACTUALIZADO. Despliegue admin QA y formalización pendientes, no producción.
+
+
+## 2026-12-31 HN — Factura premium QA, candidato
+- Rediseño de detalle, confirmación y vistas previas de impresión, WhatsApp y correo; identidad visual efectiva y PDF condicionado al envío real. Sin proveedor externo, sin DDL, sin cambios en montos ni producción. [ADR](docs/adr/QA_FACTURA_PREMIUM_20261231.md); CI causal y validación LIVE pendientes.

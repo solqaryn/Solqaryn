@@ -1,6 +1,8 @@
 using Solqaryn.Application.Common;
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Interfaces;
+using Solqaryn.Application.Services;
+using Solqaryn.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -27,9 +29,10 @@ public sealed class QuestPdfFacturaService : IFacturaPdfService
         IConfiguration configuration,
         ILogger<QuestPdfFacturaPerfilesService> logger,
         IHttpContextAccessor? httpContextAccessor = null,
-        IUsuarioScopeService? usuarioScopeService = null)
+        IUsuarioScopeService? usuarioScopeService = null,
+        AppDbContext? db = null, TemaCalendarioService? calendario = null)
     {
-        _inner = new QuestPdfFacturaPerfilesService(configuration, logger);
+        _inner = new QuestPdfFacturaPerfilesService(configuration, logger, db, calendario);
         _httpContextAccessor = httpContextAccessor;
         _usuarioScopeService = usuarioScopeService;
     }

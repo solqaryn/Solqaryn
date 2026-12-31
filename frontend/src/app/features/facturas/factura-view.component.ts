@@ -8,6 +8,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Subject, distinctUntilChanged, map, takeUntil } from 'rxjs';
 import { CommonModule } from '@angular/common';
+import { A11yModule } from '@angular/cdk/a11y';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -53,7 +54,7 @@ interface DimensionesPdf {
   selector: 'app-factura-view',
   standalone: true,
   imports: [FechaRegionalPipe, NumeroRegionalPipe, TelefonoReglaSelectorComponent, MatTooltipModule,
-    CommonModule, FormsModule, RouterLink, MatButtonModule, MatIconModule,
+    CommonModule, A11yModule, FormsModule, RouterLink, MatButtonModule, MatIconModule,
     MatFormFieldModule, MatInputModule, MatSelectModule, MatProgressSpinnerModule,
     FacturaFiscalEmisionComponent
   ],
@@ -87,6 +88,25 @@ export class FacturaViewComponent implements OnInit {
   readonly puedeImprimir = signal(false);
   readonly puedeCompartir = signal(false);
   readonly alturaTermicaMm = signal<number | null>(null);
+  readonly mostrarPanelImpresion = signal(false);
+  readonly zoomVista = signal(100);
+  readonly dialogoActivo = computed(() => this.mostrarPanelImpresion() ? 'impresion' : this.mostrarPanelWhatsApp() ? 'whatsapp' : this.mostrarPanelCorreo() ? 'correo' : null);
+  cambiarZoom(delta: number): void { this.zoomVista.update(v => Math.min(150, Math.max(50, v + delta))); }
+  abrirConfiguracionImpresion(): void {
+    if (!this.factura() || !this.puedeImprimir() || !this.permisosRuntime.puede('Facturacion', 'Imprimir') || this.imprimiendoPdf() || this.dialogoActivo()) return;
+    this.mostrarPanelImpresion.set(true);
+  }
+  cerrarDialogo(): void {
+    if (this.confirmandoCompartir() || this.imprimiendoPdf() || this.enviandoCorreo() || this.preparandoWhatsApp() || this.revocandoEnlaces()) return;
+    this.mostrarPanelImpresion.set(false);
+    this.mostrarPanelWhatsApp.set(false);
+    this.mostrarPanelCorreo.set(false);
+    this.enlaceWhatsAppFallback.set('');
+  }
+  tieneEnvio(factura: Factura): boolean {
+    return factura.envioExonerado || factura.costoEnvio > 0 || (factura.costoEnvioId ?? 0) > 0 || !!factura.costoEnvioNombre?.trim();
+  }
+  enlaceWhatsAppListo(): boolean { return this.enlaceValido(this.enlaceCompartir()); }
 
   readonly mostrarPanelWhatsApp = signal(false);
   readonly preparandoWhatsApp = signal(false);
@@ -157,6 +177,8 @@ export class FacturaViewComponent implements OnInit {
     this.descargandoPdf.set(false);
     this.imprimiendoPdf.set(false);
     this.alturaTermicaMm.set(null);
+    this.mostrarPanelImpresion.set(false);
+    this.zoomVista.set(100);
     this.preparandoWhatsApp.set(false);
     this.revocandoEnlaces.set(false);
     this.mostrarPanelWhatsApp.set(false);
@@ -260,7 +282,7 @@ export class FacturaViewComponent implements OnInit {
   }
 
   imprimir(): void {
-    if (!this.puedeImprimir() || !this.permisosRuntime.puede('Facturacion', 'Imprimir') || this.imprimiendoPdf()) return;
+    if (!this.mostrarPanelImpresion() || !this.puedeImprimir() || !this.permisosRuntime.puede('Facturacion', 'Imprimir') || this.imprimiendoPdf()) return;
     const factura = this.factura();
     if (!factura) return;
     const formato = this.formatoActual();
@@ -300,6 +322,7 @@ export class FacturaViewComponent implements OnInit {
             }
             this.ventanaImpresionPendiente = null;
             this.imprimiendoPdf.set(false);
+            this.mostrarPanelImpresion.set(false);
           } catch {
             if (url) window.URL.revokeObjectURL(url);
             error();
@@ -350,25 +373,27 @@ export class FacturaViewComponent implements OnInit {
     this.confirmandoCompartir.set(false);
     return aceptado===true&&this.comparteVigente(factura,contexto)&&comprobar()?contexto:null;
   }
-  async toggleWhatsApp():Promise<void> {
+  toggleWhatsApp(): void {
     if (!this.puedeCompartir() || !this.permisosRuntime.puede('Facturacion', 'Compartir') || this.preparandoWhatsApp() || this.revocandoEnlaces()) return;
-
-    if (this.mostrarPanelWhatsApp()) {
-      this.mostrarPanelWhatsApp.set(false);
-      this.enlaceWhatsAppFallback.set('');
-      return;
-    }
-
+    if (this.mostrarPanelWhatsApp()) { this.cerrarDialogo(); return; }
+    if (this.dialogoActivo()) return;
     const factura = this.factura();
-    if (!factura) return;
+    if (!factura || factura.estado === 'Anulada' || factura.estado === 'Cancelada') return;
+    const enlace = this.enlaceCompartir();
+    this.telefonoOriginal = this.enlaceValido(enlace) ? enlace.telefonoSugerido : (factura.clienteTelefono || '');
+    this.telefonoEditable = this.telefonoOriginal;
+    this.mensajeEditable = this.enlaceValido(enlace) ? enlace.mensajeWhatsApp : '';
+    this.enlaceWhatsAppFallback.set('');
+    this.mostrarPanelWhatsApp.set(true);
+  }
 
+  async prepararEnlaceWhatsApp(): Promise<void> {
+    if (!this.mostrarPanelWhatsApp() || !this.puedeCompartir() || !this.permisosRuntime.puede('Facturacion', 'Compartir') || this.preparandoWhatsApp() || this.revocandoEnlaces()) return;
+    const factura = this.factura();
+    if (!factura || factura.estado === 'Anulada' || factura.estado === 'Cancelada') return;
     const enlaceActual = this.enlaceCompartir();
-    if (this.enlaceValido(enlaceActual)) {
-      this.mostrarPanelWhatsApp.set(true);
-      return;
-    }
-
-    const contexto=await this.confirmarCompartir(factura,'Preparar enlace para WhatsApp','Se generará un enlace temporal de la factura y se revocarán los enlaces anteriores. No se enviará ningún mensaje.','Preparar enlace',()=>!this.preparandoWhatsApp()&&!this.revocandoEnlaces()&&this.enlaceCompartir()===enlaceActual);
+    if (this.enlaceValido(enlaceActual)) return;
+    const contexto=await this.confirmarCompartir(factura,'Preparar enlace para WhatsApp','Se generará un enlace temporal de la factura y se revocarán los enlaces anteriores. No se enviará ningún mensaje.','Preparar enlace',()=>this.mostrarPanelWhatsApp()&&!this.preparandoWhatsApp()&&!this.revocandoEnlaces()&&this.enlaceCompartir()===enlaceActual);
     if(!contexto)return;
     this.preparandoWhatsApp.set(true);
     this.facturaService.prepararWhatsApp(factura.id).pipe(takeUntil(this.cambioFactura), takeUntilDestroyed(this.destroyRef)).subscribe({
@@ -450,7 +475,7 @@ export class FacturaViewComponent implements OnInit {
   telefonoValido(): boolean { return !!this.telefonoConfirmable(); }
 
   async abrirWhatsApp():Promise<void> {
-    if (!this.puedeCompartir() || !this.permisosRuntime.puede('Facturacion', 'Compartir') || this.revocandoEnlaces() || this.preparandoWhatsApp()) return;
+    if (!this.mostrarPanelWhatsApp() || !this.puedeCompartir() || !this.permisosRuntime.puede('Facturacion', 'Compartir') || this.revocandoEnlaces() || this.preparandoWhatsApp()) return;
     const factura = this.factura();
     if (!factura || !this.telefonoValido() || !this.mensajeEditable.trim()) return;
     if (!this.enlaceValido(this.enlaceCompartir())) {
@@ -511,7 +536,7 @@ export class FacturaViewComponent implements OnInit {
     }
 
     const factura = this.factura();
-    if (!factura) return;
+    if (!factura || this.dialogoActivo() || factura.estado === 'Anulada' || factura.estado === 'Cancelada') return;
 
     this.correoEditable = factura.clienteCorreo || '';
     this.correoUltimoError.set('');
@@ -531,7 +556,7 @@ export class FacturaViewComponent implements OnInit {
   }
 
   puedeEnviarCorreo(): boolean {
-    return this.correoValido() &&
+    return this.correoValido() && this.mostrarPanelCorreo() &&
       this.estadoSmtp()?.configurado === true &&
       this.diagnosticoSmtp()?.exito === true &&
       !this.cargandoEstadoSmtp() &&
@@ -575,7 +600,7 @@ export class FacturaViewComponent implements OnInit {
   }
 
   async enviarCorreo():Promise<void> {
-    if (!this.puedeCompartir() || !this.permisosRuntime.puede('Facturacion', 'Compartir') || !this.puedeEnviarCorreo()) return;
+    if (!this.mostrarPanelCorreo() || !this.puedeCompartir() || !this.permisosRuntime.puede('Facturacion', 'Compartir') || !this.puedeEnviarCorreo()) return;
 
     const factura = this.factura();
     if (!factura) return;

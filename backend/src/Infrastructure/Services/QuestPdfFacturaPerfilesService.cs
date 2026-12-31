@@ -1,6 +1,10 @@
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Interfaces;
 using Solqaryn.Application.Services;
+using Solqaryn.Domain.Entities;
+using Solqaryn.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using QuestPDF.Fluent;
@@ -17,6 +21,8 @@ namespace Solqaryn.Infrastructure.Services;
 public sealed class QuestPdfFacturaPerfilesService : IFacturaPdfService
 {
     private readonly ILogger<QuestPdfFacturaPerfilesService> _logger;
+    private readonly AppDbContext? _db;
+    private readonly TemaCalendarioService? _calendario;
 
     static QuestPdfFacturaPerfilesService()
     {
@@ -25,8 +31,10 @@ public sealed class QuestPdfFacturaPerfilesService : IFacturaPdfService
 
     public QuestPdfFacturaPerfilesService(
         IConfiguration configuration,
-        ILogger<QuestPdfFacturaPerfilesService> logger)
+        ILogger<QuestPdfFacturaPerfilesService> logger,
+        AppDbContext? db = null, TemaCalendarioService? calendario = null)
     {
+        _db = db; _calendario = calendario;
         _ = configuration; // Compatibilidad DI; el logo fallback global dejó de ser autoridad multiempresa.
         _logger = logger;
     }
@@ -40,16 +48,40 @@ public sealed class QuestPdfFacturaPerfilesService : IFacturaPdfService
         var logo = await ObtenerLogoAsync(factura.EmpresaLogoUrl);
         var monogramaEmpresa = ConstruirMonogramaEmpresa(factura.EmpresaNombre);
 
-        return formato is FacturaFormatoPdf.Pos58 or FacturaFormatoPdf.Pos80
-            ? GenerarTermico(factura, formato, logo, monogramaEmpresa)
-            : GenerarPapel(factura, formato, logo, monogramaEmpresa);
+        if (formato is FacturaFormatoPdf.Pos58 or FacturaFormatoPdf.Pos80)
+            return GenerarTermico(factura, formato, logo, monogramaEmpresa);
+        var tema = await ResolverTemaDocumentoAsync();
+        return GenerarPapel(factura, formato, logo, monogramaEmpresa, ColorLegibleDeDocumento(tema?.ColorPrimario), ColorLegibleDeDocumento(tema?.ColorAcento));
     }
 
-    private static byte[] GenerarPapel(FacturaDto factura, FacturaFormatoPdf formato, byte[]? logo, string monogramaEmpresa)
+    private async Task<TemaVisualDto?> ResolverTemaDocumentoAsync()
+    {
+        // Sólo el contexto comercial de lectura verificado (incluye el capability público de factura).
+        if (_db is null || _calendario is null || _db.CommercialReadEmpresaId is not int empresaId || empresaId <= 0)
+            return null;
+        var config = await _db.Set<ConfigEmpresa>().AsNoTracking().SingleOrDefaultAsync(c => c.EmpresaId == empresaId);
+        return await _calendario.ResolverAsync(empresaId, IdentidadVisualEmpresaCodec.LeerConfig(config)?.Tema);
+    }
+
+    internal static bool TieneEnvio(FacturaDto factura) => factura.EnvioExonerado || factura.CostoEnvio > 0 || (factura.CostoEnvioId ?? 0) > 0 || !string.IsNullOrWhiteSpace(factura.CostoEnvioNombre);
+
+    // Papel blanco: ajustar sólo el tono cuando el color institucional no alcanza contraste AA.
+    internal static string ColorLegibleDeDocumento(string? valor)
+    {
+        var hex = valor?.Trim();
+        if (hex is null || hex.Length is not (4 or 7) || !hex.StartsWith('#')) return Colors.Grey.Darken3;
+        if (hex.Length == 4) hex = "#" + string.Concat(hex.Skip(1).Select(c => new string(c, 2)));
+        if (!int.TryParse(hex.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var rgb)) return Colors.Grey.Darken3;
+        int r = (rgb >> 16) & 255, g = (rgb >> 8) & 255, b = rgb & 255;
+        static double Lineal(int c) { var n = c / 255d; return n <= 0.04045 ? n / 12.92 : Math.Pow((n + 0.055) / 1.055, 2.4); }
+        while ((1.05 / (0.2126 * Lineal(r) + 0.7152 * Lineal(g) + 0.0722 * Lineal(b) + 0.05)) < 4.5)
+        { r = (int)(r * 0.94); g = (int)(g * 0.94); b = (int)(b * 0.94); }
+        return $"#{r:X2}{g:X2}{b:X2}";
+    }
+
+    private static byte[] GenerarPapel(FacturaDto factura, FacturaFormatoPdf formato, byte[]? logo, string monogramaEmpresa, string colorPrimario, string colorAcento)
     {
         var compacto = formato == FacturaFormatoPdf.A5;
-        var colorPrimario = Colors.Blue.Darken2;
-        var colorAcento = Colors.Orange.Darken1;
         var grisFondo = Colors.Grey.Lighten4;
         var importeBruto = ObtenerImporteBruto(factura);
 
@@ -110,6 +142,8 @@ public sealed class QuestPdfFacturaPerfilesService : IFacturaPdfService
                         {
                             meta.Item().AlignRight().Text("FACTURA").FontSize(compacto ? 12 : 18).Bold().FontColor(colorPrimario);
                             meta.Item().AlignRight().Text(factura.NumeroFactura).FontSize(compacto ? 10 : 14).Bold().FontColor(colorAcento);
+                            if (!string.IsNullOrWhiteSpace(factura.NumeroSerieInterna))
+                                meta.Item().AlignRight().Text($"Serie interna: {factura.NumeroSerieInterna}").FontSize(compacto ? 6.5f : 8f);
                             meta.Item().AlignRight().Text($"Fecha: {FacturaMonedaFormato.Fecha(factura.FechaEmision,factura.LocalePresentacion,factura.ZonaPresentacion)}").FontSize(compacto ? 6.5f : 8f);
                             meta.Item().AlignRight().Text($"Venta: {factura.NumeroVentaOrigen}").FontSize(compacto ? 6.5f : 8f);
                             meta.Item().PaddingTop(2).AlignRight().Text(factura.Estado.ToUpperInvariant())
@@ -219,7 +253,8 @@ public sealed class QuestPdfFacturaPerfilesService : IFacturaPdfService
                                 FilaTotal(totales, factura, "Impuesto incluido", factura.ImpuestoIncluido, false, compacto);
                             if (factura.ImpuestoAdicional > 0)
                                 FilaTotal(totales, factura, "Impuesto adicional", factura.ImpuestoAdicional, false, compacto);
-                            FilaTotal(totales, factura, factura.EnvioExonerado ? "Envío exonerado" : (factura.CostoEnvioNombre ?? "Costo de envío"), factura.EnvioExonerado ? 0 : factura.CostoEnvio, false, compacto);
+                            if (TieneEnvio(factura))
+                                FilaTotal(totales, factura, factura.EnvioExonerado ? "Envío exonerado" : (factura.CostoEnvioNombre ?? "Costo de envío"), factura.EnvioExonerado ? 0 : factura.CostoEnvio, false, compacto);
                             FilaTotal(totales, factura, "TOTAL A PAGAR", factura.Total, true, compacto, colorPrimario);
                         });
                     });
@@ -281,6 +316,8 @@ public sealed class QuestPdfFacturaPerfilesService : IFacturaPdfService
                     Separador(content);
                     content.Item().AlignCenter().Text("FACTURA").FontSize(compacto ? 9 : 11).Bold();
                     content.Item().AlignCenter().Text(factura.NumeroFactura).FontSize(compacto ? 8 : 10).Bold();
+                    if (!string.IsNullOrWhiteSpace(factura.NumeroSerieInterna))
+                        content.Item().AlignCenter().Text($"Serie interna: {factura.NumeroSerieInterna}");
                     content.Item().AlignCenter().Text($"{FacturaMonedaFormato.Fecha(factura.FechaEmision,factura.LocalePresentacion,factura.ZonaPresentacion)}");
                     content.Item().AlignCenter().Text($"Venta: {factura.NumeroVentaOrigen}");
                     content.Item().AlignCenter().Text(factura.Estado.ToUpperInvariant()).Bold();
@@ -319,7 +356,8 @@ public sealed class QuestPdfFacturaPerfilesService : IFacturaPdfService
                         FilaTermica(content, factura, "Impuesto incluido", factura.ImpuestoIncluido, compacto);
                     if (factura.ImpuestoAdicional > 0)
                         FilaTermica(content, factura, "Impuesto adicional", factura.ImpuestoAdicional, compacto);
-                    FilaTermica(content, factura, factura.EnvioExonerado ? "Envío exonerado" : (factura.CostoEnvioNombre ?? "Costo de envío"), factura.EnvioExonerado ? 0 : factura.CostoEnvio, compacto);
+                    if (TieneEnvio(factura))
+                        FilaTermica(content, factura, factura.EnvioExonerado ? "Envío exonerado" : (factura.CostoEnvioNombre ?? "Costo de envío"), factura.EnvioExonerado ? 0 : factura.CostoEnvio, compacto);
                     if (factura.EnvioExonerado && !string.IsNullOrWhiteSpace(factura.MotivoExoneracionEnvio))
                         content.Item().Text($"Motivo envío: {factura.MotivoExoneracionEnvio}").FontSize(compacto ? 5.5f : 6.5f);
                     content.Item().PaddingTop(2).BorderTop(1).PaddingTop(3).Row(row =>
@@ -410,11 +448,14 @@ public sealed class QuestPdfFacturaPerfilesService : IFacturaPdfService
                 columna.Item().Text($"• {descuento.Nombre}: - {Importe(factura, descuento.Monto)}").FontSize(compacto ? 6 : 8);
         }
 
-        columna.Item().PaddingTop(4).Text("ENVÍO").FontSize(compacto ? 6 : 8).Bold().FontColor(color);
-        columna.Item().Text(factura.EnvioExonerado
-                ? $"• Exonerado: {factura.MotivoExoneracionEnvio ?? "Sin motivo"}"
-                : $"• {factura.CostoEnvioNombre ?? "Costo de envío"}: {Importe(factura, factura.CostoEnvio)}")
-            .FontSize(compacto ? 6 : 8);
+        if (TieneEnvio(factura))
+        {
+            columna.Item().PaddingTop(4).Text("ENVÍO").FontSize(compacto ? 6 : 8).Bold().FontColor(color);
+            columna.Item().Text(factura.EnvioExonerado
+                    ? $"• Exonerado: {factura.MotivoExoneracionEnvio ?? "Sin motivo"}"
+                    : $"• {factura.CostoEnvioNombre ?? "Costo de envío"}: {Importe(factura, factura.CostoEnvio)}")
+                .FontSize(compacto ? 6 : 8);
+        }
 
         if (factura.ImpuestosAplicados.Any())
         {
