@@ -136,6 +136,38 @@ try {
   }
 }
 if (!failures.length) console.log('QA_PROXY_LOGIN_TIMEOUT=PASS cases=8 no_retries=1');
+// AUD-11: the reserved canonical admin QA host is not a public tenant domain.
+// Verify the actual proxy's network decision; caller-supplied forwarding headers never authorize a store host.
+const hostCases = [
+  ['admin.solqarynqa.cloud', undefined, true],
+  ['solqarynqa-nu.vercel.app', undefined, true],
+  ['varistorehn.solqarynqa.cloud', 'admin.solqarynqa.cloud', false],
+  ['qa-aud11-a.solqarynqa.cloud', undefined, false],
+  ['varistorehn.com', 'admin.solqarynqa.cloud', false],
+  ['solqarynqa.cloud', undefined, false],
+  ['admin.solqarynqa.cloud.example.invalid', undefined, false],
+];
+try {
+  for (const key of envKeys) delete process.env[key];
+  process.env.VERCEL_PROJECT_ID = QA_PROJECT_ID;
+  process.env.VERCEL_GIT_COMMIT_REF = 'qa';
+  for (const [host, forwarded, allows] of hostCases) {
+    let requests = 0, target;
+    https.request = (url) => {
+      requests++; target = url;
+      const fake = new EventEmitter();
+      fake.setTimeout = () => fake; fake.end = () => {}; return fake;
+    };
+    const response = {headersSent:false,statusCode:0,setHeader(){},end(){},destroy(){}};
+    handler({method:'GET',query:{path:'health'},headers:{host,...(forwarded?{'x-forwarded-host':forwarded}:{})},pipe(upstream){upstream.end();}},response);
+    expect(allows ? requests===1 && target?.origin===CANONICAL_API_UPSTREAMS.QA : requests===0 && response.statusCode===404, 'QA host exact isolation: '+host);
+  }
+} finally {
+  https.request=originalRequest;
+  for(const key of envKeys) { if(savedEnv[key]===undefined) delete process.env[key]; else process.env[key]=savedEnv[key]; }
+}
+if (!failures.length) console.log('QA_CANONICAL_ADMIN_PROXY=PASS cases=7 isolated_tenant_hosts=5');
+
 
 if (failures.length) {
   console.error('Environment routing contract FAILED:');
@@ -143,3 +175,4 @@ if (failures.length) {
   process.exit(1);
 }
 console.log('Environment routing contract: OK (VERCEL_PROJECT_ID canonical, no host fallback, fail-closed).');
+

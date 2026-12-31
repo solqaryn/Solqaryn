@@ -51,8 +51,12 @@ module.exports = function handler(req, res) {
   try { binding = resolveEnvironmentBinding(); }
   catch { fail(res, 503, 'Configuración de entorno no disponible.'); return; }
 
-  // A tenant host serves only the dedicated read-only publication endpoint in P2.
-  if (isDedicatedQaStoreHost(req.headers?.host, binding)) {
+  // The exact administrative QA hostname belongs to the QA project, not a tenant.
+  // Keep the dedicated store-host denial for every other hostname or project.
+  const canonicalQaAdmin = binding.environment === 'QA' &&
+    binding.projectId === 'prj_BIjoIFQz2oSHCosjj7lcc5blck9E' &&
+    req.headers?.host === 'admin.solqarynqa.cloud';
+  if (!canonicalQaAdmin && isDedicatedQaStoreHost(req.headers?.host, binding)) {
     fail(res, 404, 'Ruta API no disponible en esta dirección.'); return;
   }
   const path = normalizePath(req.query?.path);
@@ -91,3 +95,4 @@ module.exports = function handler(req, res) {
   upstreamReq.on('error', () => fail(res, 502, 'API upstream no disponible.'));
   if (bodyBuffer) upstreamReq.end(bodyBuffer); else req.pipe(upstreamReq);
 };
+
