@@ -14934,6 +14934,7 @@ namespace Solqaryn.Infrastructure.Migrations.Oracle
             QaTemaCalendario(modelBuilder);
             QaCampanasVitrina(modelBuilder);
             QaCajaFisica(modelBuilder);
+            QaVerificacionContactoCorreo(modelBuilder);
 
 #pragma warning restore 612, 618
         }

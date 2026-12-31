@@ -66,6 +66,7 @@ public static class CanonicalMySqlPhysicalContract
         await QaCompraDocumentoReservaPhysicalContract.AdoptarFreshAsync(db,cancellationToken);
         await QaAud06CuentaMonedaPhysicalContract.AdoptarFreshAsync(db,cancellationToken);
         await QaAud06LiquidacionPhysicalContract.AdoptarFreshAsync(db,cancellationToken);
+        await QaVerificacionContactoCorreoPhysicalContract.AdoptarFreshAsync(db,cancellationToken);
         await SeedPaymentMethodsAsync(db, cancellationToken);
         await SeedTipoClientePredeterminadoAsync(db, cancellationToken);
     }
@@ -401,6 +402,8 @@ public static class CanonicalMySqlPhysicalContract
             await QaAud06CuentaMonedaPhysicalContract.VerificarAsync(db,cancellationToken);
         if ((await db.Database.GetAppliedMigrationsAsync(cancellationToken)).Contains(QaAud06LiquidacionPhysicalContract.MigrationId))
             await QaAud06LiquidacionPhysicalContract.VerificarAsync(db,cancellationToken);
+        if ((await db.Database.GetAppliedMigrationsAsync(cancellationToken)).Contains(QaVerificacionContactoCorreoPhysicalContract.MigrationId))
+            await QaVerificacionContactoCorreoPhysicalContract.VerificarAsync(db,cancellationToken);
 
         var triggerCount = await db.Database
             .SqlQueryRaw<long>("""

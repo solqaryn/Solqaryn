@@ -36,6 +36,8 @@ public partial class AppDbContext
 
     private void ConfigurarFiltrosRecuperacion(ModelBuilder modelBuilder)
     {
+        // Candidato físico inactivo: sin autoridad de lectura hasta integrar el trabajador.
+        modelBuilder.Entity<VerificacionContactoCorreoOutbox>().HasQueryFilter("VerificacionContactoCorreoInactiva",x=>false);
         modelBuilder.Entity<TiendaCuentaCliente>().HasAlternateKey(x=>new{x.EmpresaId,x.Id}).HasName("AK_TiendaCuenta_Recuperacion");
         modelBuilder.Entity<TiendaSesionCliente>().HasAlternateKey(x=>new{x.CuentaClienteId,x.Id}).HasName("AK_TiendaSesion_Recuperacion");
         modelBuilder.Entity<UsuarioContactoRecuperacion>().HasAlternateKey(x=>new{x.UsuarioId,x.Id}).HasName("AK_UContacto_Usuario");
@@ -55,6 +57,9 @@ public partial class AppDbContext
     }
     private void ValidarEscriturasContactoRecuperacion()
     {
+        // Fail-closed para el candidato físico. Ni siquiera la autogestión puede crear entregas aún.
+        if(ChangeTracker.Entries<VerificacionContactoCorreoOutbox>().Any(x=>x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+            throw new ForbiddenAccessException("Entrega de verificación de contacto aún no autorizada.");
         if(!CommercialRequestRequiresTenant)return;
         foreach(var e in ChangeTracker.Entries().Where(x=>x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
         {

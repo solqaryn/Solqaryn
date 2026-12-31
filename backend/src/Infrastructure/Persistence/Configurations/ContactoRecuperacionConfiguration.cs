@@ -68,6 +68,7 @@ public sealed class UsuarioDesafioContactoConfiguration : IEntityTypeConfigurati
     {
         b.ToTable("UsuarioDesafiosContacto");
         b.HasKey(x=>x.Id);
+        b.HasAlternateKey(x=>new{x.UsuarioId,x.Id}).HasName("AK_UDesafioContacto_Dueno");
         b.HasOne(x=>x.Usuario).WithMany().HasForeignKey(x=>x.UsuarioId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_UDesafio_Usuario");
         b.HasIndex(x=>new{x.UsuarioId,x.Canal,x.Proposito,x.Estado,x.ExpiraUtc}).HasDatabaseName("IX_UDesafio_Contexto");
         b.HasIndex(x=>x.ExpiraUtc).HasDatabaseName("IX_UDesafio_Expira");
@@ -82,6 +83,7 @@ public sealed class CuentaClienteDesafioContactoConfiguration : IEntityTypeConfi
     {
         b.ToTable("CuentaClienteDesafiosContacto");
         b.HasKey(x=>x.Id);
+        b.HasAlternateKey(x=>new{x.EmpresaId,x.CuentaClienteId,x.Id}).HasName("AK_CDesafioContacto_Dueno");
         b.HasOne(x=>x.CuentaCliente).WithMany().HasForeignKey(x=>new{x.EmpresaId,x.CuentaClienteId})
             .HasPrincipalKey(x=>new{x.EmpresaId,x.Id}).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_CDesafio_CuentaEmpresa");
         // Este FK impide incluso una sesión existente de otra cuenta.

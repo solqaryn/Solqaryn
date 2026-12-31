@@ -69,22 +69,23 @@ public sealed class QaAuth01ContactoRecuperacionMySqlTests
             Assert.Empty(await setup.Set<UsuarioContactoRecuperacion>().ToListAsync(ct));
             Assert.Empty(await setup.Set<CuentaClienteContactoRecuperacion>().ToListAsync(ct));
             var prev=await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").SingleAsync(ct);
-            Assert.Equal(208L,prev);
+            Assert.Equal(209L,prev);
             await QaAuth03ReconstruccionDesechable.RetirarAsync(setup,ct);
             foreach(var sql in new[]{
                 "DROP TABLE CuentaClienteEstadoIntentos","DROP TABLE UsuarioEstadoIntentos","DROP TABLE PoliticasIntentosEmpresa","DROP TABLE PoliticasIntentosGlobales",
-                "DROP TABLE CuentaClienteDesafiosContacto","DROP TABLE UsuarioDesafiosContacto",
+                "DROP TABLE VerificacionContactoCorreoOutbox","DROP TABLE CuentaClienteDesafiosContacto","DROP TABLE UsuarioDesafiosContacto",
                 "DROP TABLE CuentaClienteContactosRecuperacion","DROP TABLE UsuarioContactosRecuperacion",
                 "ALTER TABLE TiendaSesionesCliente DROP INDEX AK_TiendaSesion_Recuperacion",
                 "ALTER TABLE TiendaCuentasCliente DROP INDEX AK_TiendaCuenta_Recuperacion",
                 "ALTER TABLE RegistrosAuditoria DROP CHECK CK_RegistrosAuditoria_OrigenAutorizacion",
                 "ALTER TABLE RegistrosAuditoria ADD CONSTRAINT CK_RegistrosAuditoria_OrigenAutorizacion CHECK(OrigenAutorizacion IS NULL OR OrigenAutorizacion IN (1,2))"
             })await setup.Database.ExecuteSqlRawAsync(sql,ct);
+            await setup.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM __EFMigrationsHistory WHERE MigrationId={QaVerificacionContactoCorreoPhysicalContract.MigrationId}",ct);
             await setup.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM __EFMigrationsHistory WHERE MigrationId={QaPoliticasIntentosPhysicalContract.MigrationId}",ct);
             await setup.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM __EFMigrationsHistory WHERE MigrationId={QaContactosRecuperacionPhysicalContract.MigrationId}",ct);
-            Assert.Equal(new[]{QaContactosRecuperacionPhysicalContract.MigrationId,QaPoliticasIntentosPhysicalContract.MigrationId,QaMotorRecuperacionPhysicalContract.MigrationId},(await setup.Database.GetPendingMigrationsAsync(ct)).ToArray());
+            Assert.Equal(new[]{QaContactosRecuperacionPhysicalContract.MigrationId,QaPoliticasIntentosPhysicalContract.MigrationId,QaMotorRecuperacionPhysicalContract.MigrationId,QaVerificacionContactoCorreoPhysicalContract.MigrationId},(await setup.Database.GetPendingMigrationsAsync(ct)).ToArray());
             // El esquema actual ya contiene las migraciones posteriores. Aplicar sólo
-            // las tres pendientes, en orden, sin migrar hacia un destino histórico
+            // las cuatro pendientes, en orden, sin migrar hacia un destino histórico
             // que revertiría catorce cambios posteriores. El replay histórico se conserva
             // acreditado en el SHA original de AUTH-01.
             Assert.Equal(194L,await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").SingleAsync(ct));
@@ -93,7 +94,7 @@ public sealed class QaAuth01ContactoRecuperacionMySqlTests
             await QaContactosRecuperacionPhysicalContract.VerificarAsync(setup,ct);
             await QaPoliticasIntentosPhysicalContract.VerificarAsync(setup,ct);
             await QaMotorRecuperacionPhysicalContract.VerificarAsync(setup,ct);
-            Assert.Equal(208L,await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").SingleAsync(ct));
+            Assert.Equal(209L,await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").SingleAsync(ct));
             var a=new Empresa("QA AUTH A");var b=new Empresa("QA AUTH B");setup.AddRange(a,b);await setup.SaveChangesAsync();
             await using(var tx=await setup.Database.BeginTransactionAsync())
             {
@@ -148,6 +149,28 @@ public sealed class QaAuth01ContactoRecuperacionMySqlTests
             Assert.Empty(transporte.Pruebas);
             var d=await Cliente(ca,s=>s.SolicitarVerificacionPropiaAsync(ca.Autoridad,Entrada(),ct));
             Assert.DoesNotContain(Email,d.DestinoEnmascarado);
+            // Candidato de cola todavía inactivo: comprobar la FK física en esta
+            // copia descartable, sin crear envío real ni ampliar las guardas EF.
+            await QaVerificacionContactoCorreoPhysicalContract.VerificarAsync(setup,ct);
+            async Task<int> InsertarOutbox(int? usuario,int? empresa,int? cuenta,byte[] cifrado)
+                =>await setup.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO VerificacionContactoCorreoOutbox
+                    (DesafioId,UsuarioId,EmpresaId,CuentaClienteId,Estado,Intentos,Revision,NoAntesUtc,ExpiraUtc,ClaveVersion,Nonce,Cifrado,Tag)
+                VALUES ({d.Referencia.ToString("D")},{usuario},{empresa},{cuenta},1,0,1,{clock.Ahora.UtcDateTime},{d.ExpiraUtc},1,{new byte[12]},{cifrado},{new byte[16]})
+                """,ct);
+            await Assert.ThrowsAnyAsync<System.Data.Common.DbException>(()=>InsertarOutbox(null,b.Id,ca.Autoridad.CuentaClienteId,new byte[6]));
+            await Assert.ThrowsAnyAsync<System.Data.Common.DbException>(()=>InsertarOutbox(personal.Id,a.Id,ca.Autoridad.CuentaClienteId,new byte[6]));
+            await Assert.ThrowsAnyAsync<System.Data.Common.DbException>(()=>InsertarOutbox(null,a.Id,ca.Autoridad.CuentaClienteId,new byte[5]));
+            Assert.Equal(1,await InsertarOutbox(null,a.Id,ca.Autoridad.CuentaClienteId,new byte[6]));
+            Assert.Equal(1L,await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM VerificacionContactoCorreoOutbox").SingleAsync(ct));
+            Assert.Empty(await setup.Set<VerificacionContactoCorreoOutbox>().AsNoTracking().ToListAsync(ct));
+            await using(var cerrado=new AppDbContext(opts))
+            {
+                cerrado.Add(new VerificacionContactoCorreoOutbox{DesafioId=Guid.NewGuid()});
+                await Assert.ThrowsAsync<ForbiddenAccessException>(()=>cerrado.SaveChangesAsync(ct));
+            }
+            Assert.Equal(1,await setup.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM VerificacionContactoCorreoOutbox WHERE DesafioId={d.Referencia.ToString("D")}",ct));
+
             string prueba=transporte.Pruebas[d.Referencia];
             await Assert.ThrowsAsync<ForbiddenAccessException>(()=>Cliente(ca,s=>s.ConfirmarPropioAsync(ca.Autoridad,new(d.Referencia,prueba),ct),tenant:b.Id));
             await Assert.ThrowsAsync<BusinessRuleException>(()=>Cliente(cb,s=>s.ConfirmarPropioAsync(cb.Autoridad,new(d.Referencia,prueba),ct)));
@@ -179,8 +202,8 @@ public sealed class QaAuth01ContactoRecuperacionMySqlTests
             var eventos=await setup.RegistrosAuditoria.AsNoTracking().Where(x=>x.Entidad=="ContactoRecuperacion").ToListAsync();
             Assert.NotEmpty(eventos);Assert.All(eventos,x=>{Assert.Null(x.ValoresNuevos);Assert.Null(x.ValoresAnteriores);Assert.DoesNotContain(Email,x.Descripcion);Assert.Null(x.Error);});
             var schema=TenantBackupContract.Cargar();
-            Assert.Equal(208,schema.Tablas);
-            Assert.DoesNotContain(schema.Preparar(schema.EsquemaEsperado(),schema.MigracionBase),x=>x.Tabla.Contains("Recuperacion")||x.Tabla.Contains("DesafiosContacto"));
+            Assert.Equal(209,schema.Tablas);
+            Assert.DoesNotContain(schema.Preparar(schema.EsquemaEsperado(),schema.MigracionBase),x=>x.Tabla.Contains("Recuperacion")||x.Tabla.Contains("DesafiosContacto")||x.Tabla==QaVerificacionContactoCorreoPhysicalContract.Tabla);
         }
         finally{await setup.Database.EnsureDeletedAsync();}
     }

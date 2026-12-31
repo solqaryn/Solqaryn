@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "schemaBase": "20261230053000_QaLiquidacionMonetaria",
-  "expectedTables": 208,
+  "schemaBase": "20261231162100_QaVerificacionContactoCorreoOutbox",
+  "expectedTables": 209,
   "frequency": "weekly",
   "rules": {
     "ActivosFijos": {
@@ -7687,6 +7687,28 @@
         "HuellaSolicitud"
       ],
       "restore": "Snapshot histórico inmutable: importar sólo en ensayo acreditado; no volver a liquidar, recotizar, ni recrear autoridad de actor o claves. Referencias de catálogo se resuelven por identidad acreditada."
+    },
+    "VerificacionContactoCorreoOutbox": {
+      "kind": "excluded",
+      "reason": "Comprobante cifrado de verificación de contacto privado, no se exporta en el respaldo empresarial.",
+      "physicalColumns": [
+        "DesafioId",
+        "UsuarioId",
+        "EmpresaId",
+        "CuentaClienteId",
+        "Estado",
+        "Intentos",
+        "Revision",
+        "LeaseId",
+        "LeaseHastaUtc",
+        "NoAntesUtc",
+        "ExpiraUtc",
+        "CerradoUtc",
+        "ClaveVersion",
+        "Nonce",
+        "Cifrado",
+        "Tag"
+      ]
     }
   },
   "notes": [

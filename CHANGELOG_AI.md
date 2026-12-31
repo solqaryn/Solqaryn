@@ -1,3 +1,9 @@
+## 2026-12-31 — QA: candidato físico inactivo de verificación de contacto
+
+- CI de contrato de dominio 52998172460 job 164097397828: 4/4, Release 0 advertencias y 0 errores, artefacto 18342359968. Se conserva la evidencia de 12/12 criptografía previa.
+- Migración candidata 20261231162100_QaVerificacionContactoCorreoOutbox: una tabla privada, dos referencias compuestas mutuamente exclusivas a desafíos de contacto existentes, siete controles físicos de forma/finalidad/identidad e índices de adjudicación. El esquema histórico mantiene sus columnas; se agregan únicamente claves alternativas necesarias. Contrato físico/adopción fresca, modelo EF y manifiesto empresarial excluyen todo el outbox. Ni API ni worker lo habilitan, lectura y escritura EF denegadas explícitamente.
+- Se adaptan únicamente los controles históricos de conteo de esquema a 209 tablas/57 migraciones compiladas y se incluye replay exacto de la migración nueva en MySQL desechable. Pruebas de FK cruzada, propietario ambiguo, longitud inválida y guardas EF. No cambio físico Hostinger, no envío, no nuevas identidades, no producción. CI pendiente.
+
 ## 2026-12-31 — QA: contrato de entrega de verificación de contacto
 
 - CI criptografía previa 52997490874/164095117537: 12/12, cero fallos y build correcto. Se conserva como evidencia; este candidato no altera criptografía. Se añade modelo de dominio para entrega autenticada separada, con propietario global o cliente compuesto, desafío exacto, validación de contexto y cierre reutilizando el contrato existente de outbox. No se mapea a base ni se activa entrega.
