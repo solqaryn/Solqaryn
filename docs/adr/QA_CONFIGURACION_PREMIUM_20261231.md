@@ -9,3 +9,5 @@ Identidad visual: se conservan paletas, contraste, preview, calendario y persist
 Rollback: revertir este commit preservando el historial; no hay DDL, ni cambio de datos ni rollback de backend.
 
 - Candidato c87c871: compuerta exacta y Lote 30 aprobados. Lint 53039464541/53039464600 detuvo una regla que eliminaba el outline del buscador; se conserva foco visible explícito en el input. UX04H 53039464214 se detuvo antes de ejecutar por anclaje de alcance histórico; se fija cadena QA exacta y diff esperado, protege backend y scripts, mantiene MySQL TLS descartable y aserciones originales. El recorrido selecciona la tarjeta Numeraciones, regresa y abre Correo, y abre Suscripción en B antes de las comprobaciones existentes. No se alteran permisos, backend, controles ni efectos.
+
+- UX04H 53039852158: alcance, bootstrap API/MySQL local TLS, build y unitarias PASS; recorrido rechazado HTTP 400 en consulta global antes de cualquier mutación del caso. Se informa el detalle de error seguro de la respuesta JSON en el arnés para diagnosticar sin alterar backend, permisos ni aserciones. No se presume la causa.

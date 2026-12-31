@@ -7,7 +7,8 @@ if(process.env.CI!=='true'||process.env.GITHUB_REPOSITORY!=='solqaryn/Solqaryn'|
 type Envelope<T>={success:boolean;data:T};
 function match(u:URL,path:string){return u.protocol==='http:'&&['127.0.0.1','localhost'].includes(u.hostname)&&u.port==='5005'&&u.pathname===path&&!u.username&&!u.password;}
 async function data<T>(r:{ok():boolean;status():number;json():Promise<unknown>},stage:string){
- expect(r.ok(),stage+' HTTP '+r.status()).toBe(true);const j=await r.json() as Envelope<T>;expect(j.success,stage).toBe(true);expect(j.data).not.toBeNull();return j.data;
+ const j=await r.json().catch(()=>({})) as Envelope<T>&{message?:string;title?:string;detail?:string;code?:string};
+ expect(r.ok(),stage+' HTTP '+r.status()+': '+String(j.message??j.detail??j.title??j.code??'sin detalle JSON').slice(0,180)).toBe(true);expect(j.success,stage).toBe(true);expect(j.data).not.toBeNull();return j.data;
 }
 function pending(page:Page,path:string){return page.waitForResponse(r=>r.request().method()==='GET'&&match(new URL(r.url()),path),{timeout:45000});}
 async function login(page:Page,user:string,empresa?:number){

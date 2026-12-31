@@ -1,3 +1,7 @@
+## 2026-12-31 — QA: diagnóstico aislado UX04H HTTP 400
+
+- El recorrido 53039852158 pasó alcance, API/MySQL desechable, compilación y unitarias; HTTP 400 en consulta de capacidades globales, antes del recorrido funcional. Diagnóstico del mensaje de respuesta local sin alterar runtime, autoridades ni aserciones. No se da por certificado el control.
+
 ## 2026-12-31 — QA: preservar foco de búsqueda y regresión real de configuración
 
 - Recuperación de c87c871: mantener outline visible del input y recuperar gate histórico UX04H mediante anclaje exacto del candidato y mismo backend; adaptar recorrido a navegación aprobada manteniendo todas las comprobaciones contables, correo, secuencias, suscripción y autoridad. Sin cambios de datos, backend ni producción.

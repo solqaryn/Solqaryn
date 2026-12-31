@@ -83,7 +83,12 @@ jobs:
           git diff --check HEAD^ HEAD
           # Anclaje actualizado al cierre QA de acceso/roles (acta del 25-12-2026).
           # El diff 3105d406..d2f882a no modifica ningún path protegido; la barrera sigue siendo exacta.
-          if [ "$GITHUB_EVENT_BEFORE" = "c87c8716435786e6709fad796a5f79d6cde8cbf2" ]; then
+          if [ "$GITHUB_EVENT_BEFORE" = "9e3081cf81947d2f07d4e2e6dce3334b65bee7ab" ]; then
+            # Diagnóstico del HTTP inesperado exclusivamente en el fixture local; no cambia runtime.
+            test "$(git rev-parse HEAD^)" = "9e3081cf81947d2f07d4e2e6dce3334b65bee7ab"
+            diff -u <(printf '%s\n' '.github/workflows/qa-ux04-config-transiciones.yml' '.github/qa/qa-ux04-config-transiciones/qa-ux04-config-transiciones.qa.ts' 'docs/adr/QA_CONFIGURACION_PREMIUM_20261231.md' 'CHANGELOG_AI.md' | sort) <(git diff --name-only HEAD^ HEAD | sort)
+            git diff --exit-code 9e3081cf81947d2f07d4e2e6dce3334b65bee7ab HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml ops
+          elif [ "$GITHUB_EVENT_BEFORE" = "c87c8716435786e6709fad796a5f79d6cde8cbf2" ]; then
             # Recuperación del candidato premium: conserva las verificaciones causales, el backend de QA acreditado y el aislamiento local.
             test "$(git rev-parse HEAD^)" = "c87c8716435786e6709fad796a5f79d6cde8cbf2"
             test "$(git rev-parse HEAD^^)" = "9a97ebef317d9db938803d23744df53fe4543e1a"
