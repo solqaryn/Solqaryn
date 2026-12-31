@@ -23,6 +23,37 @@ public static class QaCorreoRecuperacionGrants
         return CrearGrants(schema,usuario,host);
     }
 
+    // Candidato combinado: mismo principal temporal nativo del correo de QA.
+    // La verificación añade solamente lectura de desafío/sesión y de su cola,
+    // más UPDATE de los campos estrictos de entrega; no agrega permisos de negocio.
+    public static IReadOnlyList<string> ParaEnsayoVerificacionHostingerTemporal(string schema,string usuario,string host)
+    {
+        if(schema!="solqaryn_qa"||usuario!="solqaryn_qa_recovery_mail"||host!="172.29.20.1")
+            throw new ArgumentException("Principal temporal QA de verificación no acreditado.");
+        return CrearGrantsVerificacion(schema,usuario,host);
+    }
+
+    public static IReadOnlyList<string> ParaFixtureVerificacion(string schema,string usuario,string host)
+    {
+        if(!Regex.IsMatch(schema,@"\Atest_qa_auth01_[a-f0-9]{32}\z")||
+           !Regex.IsMatch(usuario,@"\Aqa_vmail_[a-f0-9]{16}\z")||host!="%")
+            throw new ArgumentException("Principal descartable de verificación no acreditado.");
+        return CrearGrantsVerificacion(schema,usuario,host);
+    }
+
+    private static IReadOnlyList<string> CrearGrantsVerificacion(string schema,string usuario,string host)
+    {
+        var grants=CrearGrants(schema,usuario,host).ToList();
+        string principal=$"'{usuario}'@'{host}'";
+        void Leer(string tabla,string columnas)=>grants.Add($"GRANT SELECT ({columnas}) ON `{schema}`.`{tabla}` TO {principal}");
+        Leer("TiendaSesionesCliente","Id,CuentaClienteId,RevocadaUtc,ExpiraUtc");
+        Leer("UsuarioDesafiosContacto","Id,UsuarioId,VersionSesion,Canal,Proposito,Estado,Intentos,Version,ClaveVersion,DestinoNonce,DestinoCifrado,DestinoTag,ComprobanteHmac,ConsentimientoUtc,ConsentimientoVersion,ExpiraUtc,CerradoUtc");
+        Leer("CuentaClienteDesafiosContacto","Id,EmpresaId,CuentaClienteId,SesionClienteId,Canal,Proposito,Estado,Intentos,Version,ClaveVersion,DestinoNonce,DestinoCifrado,DestinoTag,ComprobanteHmac,ConsentimientoUtc,ConsentimientoVersion,ExpiraUtc,CerradoUtc");
+        Leer("VerificacionContactoCorreoOutbox","DesafioId,UsuarioId,EmpresaId,CuentaClienteId,Estado,Intentos,Revision,LeaseId,LeaseHastaUtc,NoAntesUtc,ExpiraUtc,CerradoUtc,ClaveVersion,Nonce,Cifrado,Tag");
+        grants.Add($"GRANT UPDATE (Estado,Revision,Intentos,LeaseId,LeaseHastaUtc,NoAntesUtc,CerradoUtc,ClaveVersion,Nonce,Cifrado,Tag) ON `{schema}`.`VerificacionContactoCorreoOutbox` TO {principal}");
+        return grants;
+    }
+
     // Only channel-specific validated entry points may invoke this builder.
     private static IReadOnlyList<string> CrearGrants(string schema,string usuario,string host)
     {

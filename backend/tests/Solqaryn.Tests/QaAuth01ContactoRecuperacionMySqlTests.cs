@@ -77,6 +77,7 @@ public sealed class QaAuth01ContactoRecuperacionMySqlTests
             ["RecuperacionContacto:Claves:1:Comprobante"]=Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
         }).Build());
         var telefono=Mock.Of<IContactoTelefonicoService>();
+        string? usuarioWorker=null;
         try
         {
             await Phase7MySqlTestDatabase.InitializeFreshAsync(setup);
@@ -274,9 +275,39 @@ public sealed class QaAuth01ContactoRecuperacionMySqlTests
                 await Assert.ThrowsAsync<ForbiddenAccessException>(()=>limitada.SaveChangesAsync(ct));
                 await tx.RollbackAsync(ct);
             }
+            // Principal sólo en el MySQL descartable. La prueba del trabajador
+            // deja de usar root; grants exactos del correo y la verificación.
+            new HttpContextAccessor().HttpContext=null;
+            string esquema=setup.Database.GetDbConnection().Database;
+            Assert.Matches(@"^test_qa_auth01_[a-f0-9]{32}$",esquema);
+            usuarioWorker="qa_vmail_"+Guid.NewGuid().ToString("N")[..16];
+            string claveWorker=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            string crearUsuario=$"CREATE USER '{usuarioWorker}'@'%' IDENTIFIED BY '{claveWorker}'";
+            await setup.Database.ExecuteSqlRawAsync(crearUsuario,ct);
+            foreach(var sentencia in QaCorreoRecuperacionGrants.ParaFixtureVerificacion(esquema,usuarioWorker,"%"))
+                await setup.Database.ExecuteSqlRawAsync(sentencia,ct);
+            var workerOpts=new DbContextOptionsBuilder<AppDbContext>().UseMySQL(
+                $"Server=localhost;Port=3306;Database={esquema};User={usuarioWorker};Password={claveWorker};Pooling=false;",
+                x=>x.MigrationsAssembly("Solqaryn.Infrastructure.Migrations")).Options;
+            static async Task DenegadoSql(Func<Task> accion)
+            {
+                var ex=await Assert.ThrowsAsync<MySql.Data.MySqlClient.MySqlException>(accion);
+                Assert.Contains(ex.Number,new[]{1142,1143});
+            }
+            await using(var limitadoSql=new AppDbContext(workerOpts))
+            {
+                await DenegadoSql(async()=>{await limitadoSql.Database.SqlQueryRaw<string>("SELECT PasswordHash AS Value FROM Usuarios LIMIT 1").ToListAsync(ct);});
+                await DenegadoSql(async()=>{await limitadoSql.Database.SqlQueryRaw<string>("SELECT TokenHash AS Value FROM TiendaSesionesCliente LIMIT 1").ToListAsync(ct);});
+                await DenegadoSql(async()=>{await limitadoSql.Database.ExecuteSqlRawAsync("UPDATE Usuarios SET VersionSesion=VersionSesion WHERE Id=0",ct);});
+                await DenegadoSql(async()=>{await limitadoSql.Database.ExecuteSqlRawAsync("UPDATE UsuarioDesafiosContacto SET Intentos=Intentos WHERE UsuarioId=0",ct);});
+                await DenegadoSql(async()=>{await limitadoSql.Database.ExecuteSqlRawAsync("UPDATE VerificacionContactoCorreoOutbox SET UsuarioId=UsuarioId WHERE UsuarioId=0",ct);});
+                await DenegadoSql(async()=>{await limitadoSql.Database.ExecuteSqlRawAsync("DELETE FROM VerificacionContactoCorreoOutbox WHERE UsuarioId=0",ct);});
+                await DenegadoSql(async()=>{await limitadoSql.Database.ExecuteSqlRawAsync("INSERT INTO VerificacionContactoCorreoOutbox (DesafioId) VALUES ('00000000-0000-0000-0000-000000000000')",ct);});
+                await DenegadoSql(async()=>{await limitadoSql.Database.SqlQueryRaw<int>("SELECT Id AS Value FROM Productos LIMIT 1").ToListAsync(ct);});
+            }
             var coleccion=new ServiceCollection();
             coleccion.AddSingleton<IHttpContextAccessor,HttpContextAccessor>();
-            coleccion.AddScoped(sp=>new AppDbContext(opts,httpContextAccessor:sp.GetRequiredService<IHttpContextAccessor>()));
+            coleccion.AddScoped(sp=>new AppDbContext(workerOpts,httpContextAccessor:sp.GetRequiredService<IHttpContextAccessor>()));
             coleccion.AddScoped<RecuperacionBloqueos>();coleccion.AddSingleton(claves);coleccion.AddSingleton<TimeProvider>(clock);
             using var proveedor=coleccion.BuildServiceProvider();
             var captura=new CapturaCorreoVerificacion();
@@ -321,6 +352,14 @@ public sealed class QaAuth01ContactoRecuperacionMySqlTests
             Assert.Equal(209,schema.Tablas);
             Assert.DoesNotContain(schema.Preparar(schema.EsquemaEsperado(),schema.MigracionBase),x=>x.Tabla.Contains("Recuperacion")||x.Tabla.Contains("DesafiosContacto")||x.Tabla==QaVerificacionContactoCorreoPhysicalContract.Tabla);
         }
-        finally{await setup.Database.EnsureDeletedAsync();}
+        finally
+        {
+            if(usuarioWorker is not null)
+            {
+                var eliminarUsuario=$"DROP USER IF EXISTS '{usuarioWorker}'@'%'";
+                await setup.Database.ExecuteSqlRawAsync(eliminarUsuario);
+            }
+            await setup.Database.EnsureDeletedAsync();
+        }
     }
 }

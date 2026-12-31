@@ -1,3 +1,9 @@
+## 2026-12-31 — QA: contrato de mínimo privilegio SQL del trabajador de verificación
+
+- CI trabajador privado 53001010548/164106914537 SUCCESS, 6/6, Release 0/0 y EF exacto; artefacto 18345356214. Sólo pruebas descartables con proveedor simulado, no recepción real.
+- Candidato de permisos combina los 19 grants históricos del correo con cinco adicionales de verificación: SELECT de sesión sin token, dos SELECT de desafío con columnas exactas, SELECT del outbox y UPDATE exclusivamente de estado/lease/material cifrado. La autoridad no permite contraseña, token de sesión, DDL, INSERT, DELETE ni modificar dueño. Se valida origen nativo QA exacto para futura prueba autorizada y principal exclusivamente descartable en CI. Revalida además empresa activa/no eliminada del cliente.
+- Se agrega prueba con usuario SQL limitado sólo del MySQL desechable, limpieza expresa y ocho operaciones prohibidas, además de concurrencia y envío simulado. No se crea identidad real en Hostinger ni se activan Graph, migraciones o producción.
+
 ## 2026-12-31 — QA: candidato trabajador privado de verificación por correo
 
 - Reserva cifrada en MySQL descartable 52999906502/164103232614: SUCCESS, 1/1 integrada, EF exacto, Release 0/0 y artefacto 18344576218. Se preserva evidencia de criptografía, contrato y esquema.
