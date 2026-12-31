@@ -73,6 +73,14 @@ describe('Factura premium · QA sin transporte real',()=>{
     expect(fx.nativeElement.querySelector('.resumen').textContent).not.toContain('Costo de envío');
     expect(fx.componentInstance.tieneEnvio(factura(true))).toBe(true);
   });
+  it('omite el RTN opcional no registrado, sin ocultar la factura',()=>{
+    f.empresaRTN=undefined; f.clienteIdentidadORTN=undefined;
+    const fx=crear(); const hoja=fx.nativeElement.querySelector('.factura-sheet');
+    expect(hoja.textContent).toContain('F-QA-42');
+    expect(hoja.textContent).not.toContain('RTN:');
+    expect(hoja.textContent).not.toContain('Identidad/RTN:');
+    expect(hoja.textContent).toContain('No constituye comprobante fiscal autorizado');
+  });
   it('WhatsApp abre vista previa con teléfono registrado, sin reservar ni enviar en primer clic',async()=>{
     const fx=crear();const c=fx.componentInstance;c.toggleWhatsApp();fx.detectChanges();
     expect(c.telefonoEditable).toBe('+50499990001');expect(c.dialogoActivo()).toBe('whatsapp');

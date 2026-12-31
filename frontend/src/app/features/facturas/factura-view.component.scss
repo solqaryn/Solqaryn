@@ -329,7 +329,7 @@
 }
 @media(max-width:760px) {
  :is(.invoice-grid,.invoice-dialog-grid) { grid-template-columns:minmax(0,1fr); }
- .invoice-dialog-grid { padding:8px; }
+ .invoice-dialog-grid { padding:8px; flex:none; grid-auto-rows:max-content; }
  .dialog-preview .invoice-paper-host { max-height:45dvh; }
  .invoice-dialog { max-height:calc(100dvh - 16px); }
  .invoice-aside { gap:10px; }

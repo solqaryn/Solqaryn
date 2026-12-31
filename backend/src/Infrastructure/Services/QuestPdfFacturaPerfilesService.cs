@@ -1,5 +1,6 @@
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Interfaces;
+using Solqaryn.Application.Exceptions;
 using Solqaryn.Application.Services;
 using Solqaryn.Domain.Entities;
 using Solqaryn.Infrastructure.Persistence;
@@ -23,6 +24,7 @@ public sealed class QuestPdfFacturaPerfilesService : IFacturaPdfService
     private readonly ILogger<QuestPdfFacturaPerfilesService> _logger;
     private readonly AppDbContext? _db;
     private readonly TemaCalendarioService? _calendario;
+    private readonly IHttpClientFactory? _httpClientFactory;
 
     static QuestPdfFacturaPerfilesService()
     {
@@ -32,9 +34,9 @@ public sealed class QuestPdfFacturaPerfilesService : IFacturaPdfService
     public QuestPdfFacturaPerfilesService(
         IConfiguration configuration,
         ILogger<QuestPdfFacturaPerfilesService> logger,
-        AppDbContext? db = null, TemaCalendarioService? calendario = null)
+        AppDbContext? db = null, TemaCalendarioService? calendario = null, IHttpClientFactory? httpClientFactory = null)
     {
-        _db = db; _calendario = calendario;
+        _db = db; _calendario = calendario; _httpClientFactory = httpClientFactory;
         _ = configuration; // Compatibilidad DI; el logo fallback global dejó de ser autoridad multiempresa.
         _logger = logger;
     }
@@ -42,22 +44,35 @@ public sealed class QuestPdfFacturaPerfilesService : IFacturaPdfService
     public Task<byte[]> GenerarPdfAsync(FacturaDto factura) =>
         GenerarPdfAsync(factura, FacturaFormatoPdf.A4);
 
-    public async Task<byte[]> GenerarPdfAsync(FacturaDto factura, FacturaFormatoPdf formato)
+    public Task<byte[]> GenerarPdfAsync(FacturaDto factura, FacturaFormatoPdf formato) =>
+        GenerarPdfCoreAsync(factura, formato, null);
+
+    public Task<byte[]> GenerarPdfAsync(StorageTenantContext tenant, FacturaDto factura, FacturaFormatoPdf formato = FacturaFormatoPdf.A4)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        return GenerarPdfCoreAsync(factura, formato, tenant.EmpresaId);
+    }
+
+    private async Task<byte[]> GenerarPdfCoreAsync(FacturaDto factura, FacturaFormatoPdf formato, int? empresaVerificada)
     {
         ArgumentNullException.ThrowIfNull(factura);
+        var empresaAmbito = _db?.CommercialReadEmpresaId;
+        if (empresaVerificada.HasValue && empresaAmbito.HasValue && empresaVerificada != empresaAmbito)
+            throw new ForbiddenAccessException("El contexto de factura no coincide con la empresa verificada.");
+        var empresaId = empresaVerificada ?? empresaAmbito;
         var logo = await ObtenerLogoAsync(factura.EmpresaLogoUrl);
         var monogramaEmpresa = ConstruirMonogramaEmpresa(factura.EmpresaNombre);
 
         if (formato is FacturaFormatoPdf.Pos58 or FacturaFormatoPdf.Pos80)
             return GenerarTermico(factura, formato, logo, monogramaEmpresa);
-        var tema = await ResolverTemaDocumentoAsync();
+        var tema = await ResolverTemaDocumentoAsync(empresaId);
         return GenerarPapel(factura, formato, logo, monogramaEmpresa, ColorLegibleDeDocumento(tema?.ColorPrimario), ColorLegibleDeDocumento(tema?.ColorAcento));
     }
 
-    private async Task<TemaVisualDto?> ResolverTemaDocumentoAsync()
+    private async Task<TemaVisualDto?> ResolverTemaDocumentoAsync(int? empresaVerificada)
     {
         // Sólo el contexto comercial de lectura verificado (incluye el capability público de factura).
-        if (_db is null || _calendario is null || _db.CommercialReadEmpresaId is not int empresaId || empresaId <= 0)
+        if (_db is null || _calendario is null || empresaVerificada is not int empresaId || empresaId <= 0)
             return null;
         var config = await _db.Set<ConfigEmpresa>().AsNoTracking().SingleOrDefaultAsync(c => c.EmpresaId == empresaId);
         return await _calendario.ResolverAsync(empresaId, IdentidadVisualEmpresaCodec.LeerConfig(config)?.Tema);
@@ -622,7 +637,8 @@ public sealed class QuestPdfFacturaPerfilesService : IFacturaPdfService
 
         try
         {
-            using var httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
+            using var httpClient = _httpClientFactory?.CreateClient(nameof(QuestPdfFacturaPerfilesService)) ?? new HttpClient();
+            httpClient.Timeout = TimeSpan.FromSeconds(12);
             using var respuesta = await httpClient.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead);
             if (!respuesta.IsSuccessStatusCode) return null;
 

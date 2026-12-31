@@ -30,27 +30,22 @@ public sealed class QuestPdfFacturaService : IFacturaPdfService
         ILogger<QuestPdfFacturaPerfilesService> logger,
         IHttpContextAccessor? httpContextAccessor = null,
         IUsuarioScopeService? usuarioScopeService = null,
-        AppDbContext? db = null, TemaCalendarioService? calendario = null)
+        AppDbContext? db = null, TemaCalendarioService? calendario = null, IHttpClientFactory? httpClientFactory = null)
     {
-        _inner = new QuestPdfFacturaPerfilesService(configuration, logger, db, calendario);
+        _inner = new QuestPdfFacturaPerfilesService(configuration, logger, db, calendario, httpClientFactory);
         _httpContextAccessor = httpContextAccessor;
         _usuarioScopeService = usuarioScopeService;
     }
 
-    public async Task<byte[]> GenerarPdfAsync(FacturaDto factura)
-    {
-        ArgumentNullException.ThrowIfNull(factura);
-        if (!EsCapabilityPublicoValidado(factura.Id))
-            await ValidarTenantProduccionAsync();
-        return await _inner.GenerarPdfAsync(factura);
-    }
+    public Task<byte[]> GenerarPdfAsync(FacturaDto factura) => GenerarPdfAsync(factura, FacturaFormatoPdf.A4);
 
     public async Task<byte[]> GenerarPdfAsync(FacturaDto factura, FacturaFormatoPdf formato)
     {
         ArgumentNullException.ThrowIfNull(factura);
-        if (!EsCapabilityPublicoValidado(factura.Id))
-            await ValidarTenantProduccionAsync();
-        return await _inner.GenerarPdfAsync(factura, formato);
+        if (EsCapabilityPublicoValidado(factura.Id))
+            return await _inner.GenerarPdfAsync(factura, formato);
+        var tenant = await ValidarTenantProduccionAsync();
+        return tenant is null ? await _inner.GenerarPdfAsync(factura, formato) : await _inner.GenerarPdfAsync(tenant, factura, formato);
     }
 
     public Task<byte[]> GenerarPdfAsync(
@@ -60,7 +55,7 @@ public sealed class QuestPdfFacturaService : IFacturaPdfService
     {
         ArgumentNullException.ThrowIfNull(tenant);
         ArgumentNullException.ThrowIfNull(factura);
-        return _inner.GenerarPdfAsync(factura, formato);
+        return _inner.GenerarPdfAsync(tenant, factura, formato);
     }
 
     private bool EsCapabilityPublicoValidado(int facturaId)
@@ -72,15 +67,15 @@ public sealed class QuestPdfFacturaService : IFacturaPdfService
                autorizado == facturaId;
     }
 
-    private async Task ValidarTenantProduccionAsync()
+    private async Task<StorageTenantContext?> ValidarTenantProduccionAsync()
     {
         // Construcciones unitarias directas anteriores no tienen pipeline HTTP.
         // En producción el contenedor proporciona ambos servicios y se exige el
         // contexto server-side. Si sólo uno está presente, el resolver falla cerrado.
         if (_httpContextAccessor is null && _usuarioScopeService is null)
-            return;
+            return null;
 
-        _ = await StorageTenantContextResolver.ResolverRequeridoAsync(
+        return await StorageTenantContextResolver.ResolverRequeridoAsync(
             _httpContextAccessor,
             _usuarioScopeService,
             _httpContextAccessor?.HttpContext?.RequestAborted ?? default);
