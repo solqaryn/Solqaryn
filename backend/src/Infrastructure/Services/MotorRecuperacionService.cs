@@ -23,8 +23,15 @@ public static class MotorRecuperacionRegistro
 {
     public static IServiceCollection AddMotorRecuperacion(this IServiceCollection services,IConfiguration? configuracion=null,bool autorizarEnsayoQa=false)
     {
-        services.TryAddScoped<ICanalMotorRecuperacion>(_=>autorizarEnsayoQa&&configuracion is not null&&CanalCorreoEnsayoQa.Configurado(configuracion)
-            ? new CanalCorreoEnsayoQa(configuracion,TimeProvider.System) : new CanalRecuperacionDeshabilitado());
+        services.TryAddScoped<ICanalMotorRecuperacion>(_ =>
+        {
+            if (!autorizarEnsayoQa || configuracion is null) return new CanalRecuperacionDeshabilitado();
+            // A malformed or expired trial never falls back to the general channel.
+            if (CanalCorreoEnsayoQa.Configurado(configuracion))
+                return new CanalCorreoEnsayoQa(configuracion,TimeProvider.System);
+            return CorreoPredeterminadoQa.Acreditado(configuracion,autorizarEnsayoQa)
+                ? new CanalCorreoTrabajador(configuracion) : new CanalRecuperacionDeshabilitado();
+        });
         services.AddScoped(sp=>new ResolverRutaRecuperacion(sp.GetRequiredService<TiendaDireccionResolver>()));
         services.AddScoped(sp=>new ResolverPropietarioRecuperacion(sp.GetRequiredService<AppDbContext>(),sp.GetRequiredService<ResolverRutaRecuperacion>()));
         services.AddScoped(sp=>new RecuperacionBloqueos(sp.GetRequiredService<AppDbContext>()));

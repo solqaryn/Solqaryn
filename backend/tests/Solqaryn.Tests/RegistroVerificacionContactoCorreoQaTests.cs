@@ -16,6 +16,7 @@ public sealed class RegistroVerificacionContactoCorreoQaTests
     public void SoloQaAcreditadoOptInGraphRegistraColaSinTransporte(bool qa,bool flag,string proveedor,bool esperado)
     {
         var cfg=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{
+            ["EnsayoCorreoQa:Activo"]="true",
             ["RecuperacionCorreo:VerificacionContactoHabilitada"]=flag.ToString(),
             ["RecuperacionCorreo:Proveedor"]=proveedor
         }).Build();

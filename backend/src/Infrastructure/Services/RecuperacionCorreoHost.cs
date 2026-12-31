@@ -27,6 +27,9 @@ public static class RecuperacionCorreoHost
             b.Configuration["RecuperacionCorreo:RaizPublica"]!=b.Configuration["TiendaPublicacion:VpsPublicHost"]||
             b.Configuration["RecuperacionCorreo:OrigenAdministrativo"]!="https://"+b.Configuration["TiendaPublicacion:VpsAdminHost"])
             throw new InvalidOperationException("Trabajador QA de correo no autorizado.");
+        if(!CanalCorreoEnsayoQa.Configurado(b.Configuration)&&
+            !CorreoPredeterminadoQa.Acreditado(b.Configuration,true))
+            throw new InvalidOperationException("Correo permanente de QA no acreditado.");
         var cs=b.Configuration.GetConnectionString("RecuperacionCorreo")??
             throw new InvalidOperationException("Conexión privada correo no configurada.");
         var mysql=new MySqlConnectionStringBuilder(cs);
