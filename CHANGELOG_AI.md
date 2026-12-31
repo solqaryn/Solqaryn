@@ -1,3 +1,7 @@
+## 2026-12-30 — QA AUTH-10: recuperación causal MySQL y origen temporal nativo
+
+- Corrida 52886145975 compiló sin advertencias ni errores; 60/63 pruebas aprobadas, 3 MySQL descartable fallaron por contraseña fixture inconsistente, no por lógica de recuperación. Artefacto exacto conciliado; recuperar sólo las tres afectadas, más la nueva prueba del contrato temporal. Se añade generador explícito de mismos 19 grants mínimos para solqaryn_qa_recovery_mail@172.29.20.1 (gateway de la red QA existente) sin ampliar método contenedor .11, WA o SMS; no se ha creado aún el principal. TLS VerifyFull y proceso privado temporal; no nuevo contenedor, esquema ni producción.
+
 ## 2026-12-30 — QA AUTH-10: ensayo temporal y acotado de correo de recuperación
 
 - Autorización expresa del titular: ensayo temporal exclusivamente QA, buzón de seguridad ya acreditado, sin nuevos contenedores ni compras. Se habilita un canal de prueba sólo para pares de ruta/titular autorizados, con vencimiento UTC, sin fallback de configuración inválida; el motor y worker rechazan titulares ajenos y Graph rechaza otro buzón antes del token. Empaquetado autónomo linux-x64 mediante CI; no se activa, no se despliega ni se certifica todavía. Sin cambios de esquema, frontend, producción o proveedores distintos. Matriz V107 se conserva. MAPA_ARQUITECTURA: mismo motor/worker; despliegue temporal documentado, no migración definitiva.

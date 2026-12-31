@@ -14,11 +14,20 @@ public static class QaCorreoRecuperacionGrants
         return CrearGrants(schema,usuario,host);
     }
 
+    // AUTH-10 native temporary host process. Existing QA bridge gateway only;
+    // does not broaden the container, other channels, or ordinary QA contracts.
+    public static IReadOnlyList<string> ParaEnsayoHostingerTemporal(string schema,string usuario,string host)
+    {
+        if(schema!="solqaryn_qa"||usuario!="solqaryn_qa_recovery_mail"||host!="172.29.20.1")
+            throw new ArgumentException("Principal temporal QA de Hostinger no acreditado.");
+        return CrearGrants(schema,usuario,host);
+    }
+
     // Only channel-specific validated entry points may invoke this builder.
     private static IReadOnlyList<string> CrearGrants(string schema,string usuario,string host)
     {
         if(!Regex.IsMatch(schema,@"\A[a-z0-9_]{1,64}\z")||!Regex.IsMatch(usuario,@"\A[a-z0-9_]{1,32}\z")||
-            host is not ("%" or "172.29.20.11" or "172.29.20.12" or "172.29.20.13"))throw new ArgumentException("Principal de recuperación inválido.");
+            host is not ("%" or "172.29.20.1" or "172.29.20.11" or "172.29.20.12" or "172.29.20.13"))throw new ArgumentException("Principal de recuperación inválido.");
         var principal=$"'{usuario}'@'{host}'";
         var grants=new List<string>();
         void Select(string tabla,string columnas)=>grants.Add($"GRANT SELECT ({columnas}) ON `{schema}`.`{tabla}` TO {principal}");
