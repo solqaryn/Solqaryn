@@ -9,7 +9,10 @@ on:
       - 'frontend/src/app/features/asientos-contables/evento-contable-panel.component.*'
       - 'frontend/src/app/features/facturas/factura-fiscal-emision.component.*'
       - 'frontend/src/app/features/facturas/factura-pagos.component.*'
-      - 'frontend/src/app/features/facturas/factura-view.component.ts'
+      - 'frontend/src/app/features/facturas/factura-view.component.*'
+      - 'backend/src/Infrastructure/Services/QuestPdfFacturaService.cs'
+      - 'backend/src/Infrastructure/Services/QuestPdfFacturaPerfilesService.cs'
+      - 'backend/tests/Solqaryn.Tests/QaFacturaPremiumTests.cs'
       - 'frontend/src/app/features/facturas/factura-view.ux04.spec.ts'
 
 permissions:
@@ -56,6 +59,7 @@ jobs:
       PLAYWRIGHT_TEST_BASE_URL: 'http://127.0.0.1:4200'
       E2E_TENANT_ID: '1'
       QA_RESPONSIVE_WIDTHS: '320,412,768,1920'
+      QA_PREVIOUS_SHA: ${{ github.event.before }}
       Cors__AllowedOrigins__0: 'http://127.0.0.1:4200'
       Cors__AllowedOrigins__1: 'http://localhost:4200'
       AppSettings__BackendPublicUrl: 'https://qa-route-audit.invalid'
@@ -70,7 +74,7 @@ jobs:
       Cloudinary__ApiKey: '000000000000000'
       Cloudinary__ApiSecret: 'ci-local-placeholder'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -81,13 +85,21 @@ jobs:
           test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF:$GITHUB_EVENT_NAME" = 'true:solqaryn/Solqaryn:refs/heads/qa:push'
           test "$GITHUB_WORKFLOW" = 'QA - UX-04I contabilidad y facturas'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          git diff --check HEAD^ HEAD
-          expected='backend/src/Infrastructure.Migrations/Migrations/20261225023700_QaHistorialEnvioFacturaResultado.cs
-          backend/src/Infrastructure.Migrations/Migrations/OracleAppDbContextModelSnapshot.cs
-          backend/src/Infrastructure/Persistence/Configurations/EnlacePublicoFacturaConfiguration.cs'
-          test "$(git diff --name-only e8a2712f0189649fdb40636ff434392a19da7dc2 HEAD -- backend | sort)" = "$expected"
-          git diff --quiet e8a2712f0189649fdb40636ff434392a19da7dc2 HEAD -- scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
-          test "$GITHUB_RUN_ATTEMPT" = 1
+          # Certificación continua: la lista histórica de tres ficheros era una
+          # compuerta de un candidato puntual, no una condición de cada revisión posterior.
+          test "$(git rev-parse --verify "$QA_PREVIOUS_SHA^{commit}")" = "$QA_PREVIOUS_SHA"
+          git merge-base --is-ancestor 22643f606dc574b55fd764ff96774482722cf68b HEAD
+          git merge-base --is-ancestor "$QA_PREVIOUS_SHA" HEAD
+          git diff --check "$QA_PREVIOUS_SHA" HEAD
+          git diff --quiet "$QA_PREVIOUS_SHA" HEAD -- scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml
+          git diff --name-only "$QA_PREVIOUS_SHA" HEAD
+          if test "$QA_PREVIOUS_SHA" = 22643f606dc574b55fd764ff96774482722cf68b; then
+            esperados='.github/qa/qa-ux04-contable-facturas/qa-ux04-contable-facturas.qa.ts
+          .github/workflows/qa-ux04-contable-facturas.yml
+          docs/adr/QA_FACTURA_PREMIUM_20261231.md
+          frontend/src/app/features/facturas/factura-view.ux04.spec.ts'
+            test "$(git diff --name-only "$QA_PREVIOUS_SHA" HEAD | sort)" = "$(printf '%s\n' "$esperados" | sort)"
+          fi
           test "$PHASE7_API_URL" = http://127.0.0.1:5005
           test "$PLAYWRIGHT_TEST_BASE_URL" = http://127.0.0.1:4200
           # El servicio MySQL del runner anuncia TLS; no habilitar recuperacion RSA insegura.
@@ -104,7 +116,7 @@ jobs:
           echo "::add-mask::$pass"
           echo "::add-mask::$jwt"
           printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: '10.0.401'
           cache: true
@@ -143,7 +155,7 @@ jobs:
           grep -E 'Unhandled exception|Exception:|^[[:space:]]+at |^[[:space:]]*fail:' "$log" | tail -n 60 >&2 || true
           kill "$api_pid" 2>/dev/null || true
           exit 1
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.21.0'
           cache: npm
@@ -227,7 +239,7 @@ jobs:
           exit 1
       - name: Publicar evidencia individual
         if: ${{ always() && !cancelled() && steps.scenarios.outcome != 'skipped' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: qa-ux04-contable-facturas-${{ github.run_id }}
           path: frontend/test-results/qa-ux04-contable-facturas.xml

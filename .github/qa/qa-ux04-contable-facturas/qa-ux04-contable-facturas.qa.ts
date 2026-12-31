@@ -100,8 +100,12 @@ test('UX04I contabilidad real y confirmaciones de factura sin proveedores extern
   // de mensajería, fiscal y pago externo se interceptan: jamás salen del runner.
   await page.goto('/facturas/'+id);await ancho(page,390);const invoice=page.locator('app-factura-view'),base='/facturas/'+id;
   const share=invoice.getByRole('button',{name:'Compartir por WhatsApp',exact:true});
-  await decision(page,share,'Preparar enlace para WhatsApp','Preparar enlace',false,writes);
-  const prep=response(page,base+'/compartir/whatsapp','POST');await decision(page,share,'Preparar enlace para WhatsApp','Preparar enlace',true,writes);
+  const antesVista=writes.length;await share.click();
+  const previa=invoice.getByRole('dialog',{name:'Compartir factura por WhatsApp'});
+  await expect(previa).toBeVisible();expect(writes.length).toBe(antesVista);
+  const preparar=previa.getByRole('button',{name:'Preparar enlace',exact:true});
+  await decision(page,preparar,'Preparar enlace para WhatsApp','Preparar enlace',false,writes);
+  const prep=response(page,base+'/compartir/whatsapp','POST');await decision(page,preparar,'Preparar enlace para WhatsApp','Preparar enlace',true,writes);
   const link=await data<{urlPdfPublica:string;fechaExpiracion:string}>(await prep,'enlace temporal real');expect(new URL(link.urlPdfPublica).protocol).toBe('https:');
   const wha=invoice.locator('.panel-whatsapp');await expect(wha).toBeVisible();
   // Bloquear la apertura externa deliberadamente, sin contacto real. La auditoría
@@ -117,7 +121,7 @@ test('UX04I contabilidad real y confirmaciones de factura sin proveedores extern
   await data<object>(await audit,'registro real de intento WhatsApp');expect(intentos()).toBe(anteriores+1);
   const registro=sql(`SELECT Destinatario FROM HistorialEnviosFactura WHERE FacturaId=${id} AND Canal='WhatsApp' AND Resultado='WHATSAPP_CLIENT_OPEN_REQUESTED' ORDER BY Id DESC LIMIT 1;`);
   expect(registro).toMatch(/^\*+9999$/);expect(registro).not.toContain('50499999999');await expect(wha.getByRole('link',{name:'Abrir el enlace seguro de WhatsApp'})).toBeVisible();await expect(wha.getByText('Si WhatsApp no se abrió, usa este enlace:',{exact:false})).toBeVisible();
-  const revoke=invoice.getByRole('button',{name:'Revocar enlaces',exact:true});
+  const revoke=wha.getByRole('button',{name:'Revocar enlace',exact:true});
   await decision(page,revoke,'Revocar enlaces de factura','Revocar enlaces',false,writes);await expect(wha).toBeVisible();
   const rp=response(page,base+'/compartir/revocar','POST');await decision(page,revoke,'Revocar enlaces de factura','Revocar enlaces',true,writes);
   expect((await data<{enlacesRevocados:number}>(await rp,'revocación real')).enlacesRevocados).toBeGreaterThan(0);

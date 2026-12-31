@@ -161,7 +161,9 @@ describe('UX04 invoice continuity and confirmation', () => {
     expect(c.factura()?.id).toBe(41); expect(c.loading()).toBe(false);
   });
   it('cancels dependent reads and clears panels when the invoice changes', async () => {
-    const c = create(); c.cargarHistorial(true); c.toggleCorreo(); await c.toggleWhatsApp();
+    const c = create(); c.cargarHistorial(true); c.toggleCorreo();
+    c.toggleWhatsApp(); expect(c.mostrarPanelWhatsApp()).toBe(false);
+    c.cerrarDialogo(); c.toggleWhatsApp(); await c.prepararEnlaceWhatsApp();
     const old = ['history', 'smtp', 'prepare'].map(response);
     expect(old.every(r => r.observed)).toBe(true);
     params.next(convertToParamMap({ id: '42' }));
@@ -184,7 +186,8 @@ describe('UX04 invoice continuity and confirmation', () => {
     const close = vi.fn();
     vi.spyOn(window, 'open').mockReturnValue({ close, closed: false, opener: null,
       document: { title: '', body: { textContent: '' } } } as unknown as Window);
-    const c = create(); c.imprimir(); const old = response('pdf');
+    const c = create(); c.imprimir(); expect(service.descargarPdf).not.toHaveBeenCalled();
+    c.abrirConfiguracionImpresion(); c.imprimir(); const old = response('pdf');
     expect(c.imprimiendoPdf()).toBe(true);
     params.next(convertToParamMap({ id: '42' }));
     expect(close).toHaveBeenCalledTimes(1); expect(old.observed).toBe(false);
@@ -221,21 +224,23 @@ describe('UX04 invoice continuity and confirmation', () => {
   });
   it.each(['http://qa.example.invalid/f', 'javascript:alert(1)', 'https://u:p@qa.example.invalid/f', 'not a URL'])(
     'rejects unsafe invoice share URL %s', async url => {
-      const c = create(); await c.toggleWhatsApp(); response('prepare').next(success(link(url)));
-      expect(c.enlaceCompartir()).toBeNull(); expect(c.mostrarPanelWhatsApp()).toBe(false);
-      expect(whatsapp.abrir).not.toHaveBeenCalled();
+      const c = create(); c.toggleWhatsApp(); expect(service.prepararWhatsApp).not.toHaveBeenCalled();
+      await c.prepararEnlaceWhatsApp(); response('prepare').next(success(link(url)));
+      expect(c.enlaceCompartir()).toBeNull(); expect(c.enlaceWhatsAppListo()).toBe(false);
+      expect(c.mostrarPanelWhatsApp()).toBe(true); expect(whatsapp.abrir).not.toHaveBeenCalled();
     });
   it('rejects expired links even when the URL is HTTPS', async () => {
-    const c = create(); await c.toggleWhatsApp();
+    const c = create(); c.toggleWhatsApp(); await c.prepararEnlaceWhatsApp();
     response('prepare').next(success({ ...link(), fechaExpiracion: '2000-01-01T00:00:00Z' }));
-    expect(c.enlaceCompartir()).toBeNull(); expect(c.mostrarPanelWhatsApp()).toBe(false);
+    expect(c.enlaceCompartir()).toBeNull(); expect(c.enlaceWhatsAppListo()).toBe(false);
+    expect(c.mostrarPanelWhatsApp()).toBe(true);
   });
   it('serializes link preparation and revocation without duplicate operations', async () => {
-    const c = create(); await c.toggleWhatsApp(); await c.toggleWhatsApp(); await c.revocarEnlaces();
+    const c = create(); c.toggleWhatsApp(); await c.prepararEnlaceWhatsApp(); await c.prepararEnlaceWhatsApp(); await c.revocarEnlaces();
     expect(service.prepararWhatsApp).toHaveBeenCalledTimes(1);
     expect(service.revocarEnlaces).not.toHaveBeenCalled();
     response('prepare').next(success(link())); expect(c.mostrarPanelWhatsApp()).toBe(true);
-    await c.revocarEnlaces(); await c.toggleWhatsApp(); await c.revocarEnlaces();
+    await c.revocarEnlaces(); c.toggleWhatsApp(); await c.prepararEnlaceWhatsApp(); await c.revocarEnlaces();
     expect(service.revocarEnlaces).toHaveBeenCalledTimes(1);
     expect(service.prepararWhatsApp).toHaveBeenCalledTimes(1);
     expect(c.enlaceCompartir()).toBeNull(); expect(c.mostrarPanelWhatsApp()).toBe(false);
@@ -274,7 +279,7 @@ describe('UX04 invoice continuity and confirmation', () => {
   });
   it('blocks all sharing and export mutations after permission revocation', async () => {
     const c = create(); readyEmail(c); allowed = false;
-    await c.enviarCorreo(); await c.toggleWhatsApp(); await c.revocarEnlaces(); c.descargarPdf(); c.imprimir(); c.cargarHistorial(true);
+    await c.enviarCorreo(); c.toggleWhatsApp(); await c.prepararEnlaceWhatsApp(); await c.revocarEnlaces(); c.descargarPdf(); c.abrirConfiguracionImpresion(); c.imprimir(); c.cargarHistorial(true);
     expect(service.enviarPorCorreo).not.toHaveBeenCalled(); expect(service.prepararWhatsApp).not.toHaveBeenCalled();
     expect(service.revocarEnlaces).not.toHaveBeenCalled(); expect(service.descargarPdf).not.toHaveBeenCalled();
     expect(service.getHistorialEnvios).not.toHaveBeenCalled();
@@ -288,7 +293,8 @@ describe('UX04 invoice continuity and confirmation', () => {
     expect(old.observed).toBe(false);
   });
   it('no crea ni revoca enlaces ni envía correo si se rechaza el diálogo',async()=>{
-    const c=create();alerts.confirmar.mockResolvedValueOnce(false);await c.toggleWhatsApp();expect(service.prepararWhatsApp).not.toHaveBeenCalled();
+    const c=create();c.toggleWhatsApp();expect(service.prepararWhatsApp).not.toHaveBeenCalled();
+    alerts.confirmar.mockResolvedValueOnce(false);await c.prepararEnlaceWhatsApp();expect(service.prepararWhatsApp).not.toHaveBeenCalled();c.cerrarDialogo();
     alerts.confirmar.mockResolvedValueOnce(false);await c.revocarEnlaces();expect(service.revocarEnlaces).not.toHaveBeenCalled();
     readyEmail(c);alerts.confirmar.mockResolvedValueOnce(false);await c.enviarCorreo();expect(service.enviarPorCorreo).not.toHaveBeenCalled();
   });
