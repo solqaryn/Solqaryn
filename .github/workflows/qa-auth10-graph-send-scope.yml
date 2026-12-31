@@ -24,10 +24,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 0055959ed289dd0085983d311277de00ae01a3e0
+          test "$(git rev-parse HEAD^)" = bc252b38ea787a9870561d29c34035350fb41ea5
+          git diff --exit-code HEAD^ HEAD -- backend/src backend/tests frontend
+          gh api repos/solqaryn/Solqaryn/actions/jobs/164063528737 | jq -e '.run_id==52988097855 and .conclusion=="failure"' >/dev/null
           node scripts/verify-project-scope.mjs
-          git diff --check HEAD^ HEAD
-          git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/auth10-actual-paths"
+          git diff --check 0055959ed289dd0085983d311277de00ae01a3e0 HEAD
+          git diff --name-only 0055959ed289dd0085983d311277de00ae01a3e0 HEAD | sort > "$RUNNER_TEMP/auth10-actual-paths"
           printf '%s\n' '.github/workflows/qa-auth10-graph-send-scope.yml' 'CHANGELOG_AI.md' 'backend/src/Infrastructure/Services/GraphCorreoRecuperacion.cs' 'backend/tests/Solqaryn.Tests/GraphCorreoRecuperacionTests.cs' 'docs/evidencias/QA_AUTH_10_ENSAYO_CORREO_TEMPORAL_2026-12-30.md' | sort > "$RUNNER_TEMP/auth10-expected-paths"
           diff -u "$RUNNER_TEMP/auth10-expected-paths" "$RUNNER_TEMP/auth10-actual-paths"
           gh api repos/solqaryn/Solqaryn/actions/runs/52889387892 | jq -e '.head_sha=="1e61d63dee7bff3e433ca95d98768576670b5660" and .conclusion=="success"' >/dev/null
