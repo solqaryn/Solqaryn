@@ -30,11 +30,12 @@ jobs:
           (cd .. && node scripts/verify-project-scope.mjs)
           npm install -g npm@11.19.0
           npm ci
-          npx ng build --configuration production,publicQa --stats-json
+          npx ng build --configuration publicQa --output-hashing all --stats-json
           node public-qa/package-build.mjs
           cmp server/private-entry.js dist/public-qa-deployment/server/private-entry.js
           cmp public-qa/api/private-entry.js dist/public-qa-deployment/api/private-entry.js
           test "$(find dist/public-qa-deployment/api -type f | wc -l)" -eq 7
+          (cd dist/public-qa-deployment && find . -type f -print0 | sort -z | xargs -0 sha1sum) > dist/auth10-publica.sha1
           (cd dist/public-qa-deployment && find . -type f -print0 | sort -z | xargs -0 sha256sum) > dist/auth10-publica.sha256
           (cd dist/public-qa-deployment && sha256sum -c ../auth10-publica.sha256)
           printf '%s\n' 86ba88453d2f25193764d1af87223c326b996004 > dist/auth10-publica.revision
@@ -45,6 +46,7 @@ jobs:
           path: |
             frontend/dist/public-qa-deployment/
             frontend/dist/auth10-publica.sha256
+            frontend/dist/auth10-publica.sha1
             frontend/dist/auth10-publica.revision
           if-no-files-found: error
           retention-days: 7
