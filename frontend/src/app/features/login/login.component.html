@@ -1,40 +1,45 @@
 <main class="login-page">
   <section class="login-shell" aria-label="Acceso a {{ identidad.nombreSistema() }}">
-    <aside class="login-intro">
+    <aside class="login-intro" aria-label="Identidad de la plataforma">
       <div class="intro-brand">
-        <img class="intro-logo" [src]="identidad.logoUrl()" [alt]="identidad.nombreSistema()">
+        @if (logoLogin(); as logo) {
+          <span class="login-logo-frame"><img [src]="logo" [alt]="'Logo de ' + identidad.nombreSistema()" (error)="reportarErrorLogoLogin(logo)" referrerpolicy="no-referrer"></span>
+        } @else {
+          <span class="login-logo-frame login-logo-initial" aria-hidden="true">{{ identidad.nombreSistema().slice(0,2).toUpperCase() }}</span>
+        }
         <span>{{ identidad.nombreSistema() }}</span>
       </div>
 
       <div class="intro-copy">
-        <span class="eyebrow">Gestión empresarial</span>
-        <h1>Controla tu operación desde un solo lugar.</h1>
-        <p>{{ identidad.descripcionSistema() }}</p>
+        @if ((identidad.config().eslogan || '').trim(); as eslogan) { <p class="intro-eyebrow">{{ eslogan }}</p> }
+        @if ((identidad.config().descripcionSistema || '').trim(); as descripcion) { <h2>{{ descripcion }}</h2> }
+        @if (identidad.config().encabezadoActivo && identidad.config().encabezadoTexto?.trim() && identidad.config().encabezadoTexto?.trim() !== (identidad.config().descripcionSistema || '').trim()) { <p class="intro-description">{{ identidad.config().encabezadoTexto }}</p> }
       </div>
     </aside>
 
     @if (recuperar()) {
       <div class="card login-card"><app-recuperar-password [enviar]="transporteRecuperacion" [enlace]="enlaceRecuperacion" (cerrar)="cerrarRecuperacion($event)"></app-recuperar-password></div>
     } @else if (loading()) {
-      <div class="card login-card" role="status" aria-live="polite">
+      <div class="card login-card login-wait" role="status" aria-live="polite">
         <mat-spinner diameter="32"></mat-spinner>
         <p>Validando empresa y permisos...</p>
       </div>
     } @else {
       <form class="card login-card" [formGroup]="form" (ngSubmit)="submit()" aria-labelledby="login-title" novalidate>
         <div class="mobile-brand">
-          <img class="brand-logo" [src]="identidad.logoUrl()" [alt]="identidad.nombreSistema()">
+          @if (logoLogin(); as logo) { <span class="login-logo-frame"><img [src]="logo" [alt]="'Logo de ' + identidad.nombreSistema()" (error)="reportarErrorLogoLogin(logo)" referrerpolicy="no-referrer"></span> }
+          @else { <span class="login-logo-frame login-logo-initial" aria-hidden="true">{{ identidad.nombreSistema().slice(0,2).toUpperCase() }}</span> }
+          <div><strong>{{ identidad.nombreSistema() }}</strong>@if ((identidad.config().eslogan || '').trim(); as eslogan) { <small>{{ eslogan }}</small> }</div>
         </div>
 
         <header class="header">
-          <span class="eyebrow">Bienvenido</span>
-          <h2 id="login-title">Iniciar sesión</h2>
+          <h1 id="login-title">Iniciar sesión</h1>
           <p>{{ identidad.mensajeLogin() }}</p>
         </header>
 
         <mat-form-field appearance="outline">
           <mat-label>Nombre de usuario</mat-label>
-          <mat-icon matPrefix>person</mat-icon>
+          <svg matPrefix class="login-field-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4 21v-1.5a8 8 0 0 1 16 0V21" stroke-linecap="round"/></svg>
           <input matInput formControlName="nombreUsuario" autocomplete="username" autocapitalize="none" spellcheck="false">
           @if (form.controls.nombreUsuario.hasError('required')) {
             <mat-error>Ingresa tu nombre de usuario.</mat-error>
@@ -46,16 +51,10 @@
 
         <mat-form-field appearance="outline">
           <mat-label>Contraseña</mat-label>
-          <mat-icon matPrefix>lock</mat-icon>
+          <svg matPrefix class="login-field-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2" stroke-linecap="round"/></svg>
           <input matInput [type]="hidePassword() ? 'password' : 'text'" formControlName="password" autocomplete="current-password">
-          <button
-            mat-icon-button
-            matSuffix
-            type="button"
-            [attr.aria-label]="hidePassword() ? 'Mostrar contraseña' : 'Ocultar contraseña'"
-            [attr.aria-pressed]="!hidePassword()"
-            (click)="hidePassword.set(!hidePassword())">
-            <mat-icon>{{ hidePassword() ? 'visibility_off' : 'visibility' }}</mat-icon>
+          <button mat-icon-button matSuffix type="button" class="login-password-toggle" [attr.aria-label]="hidePassword() ? 'Mostrar contraseña' : 'Ocultar contraseña'" [attr.title]="hidePassword() ? 'Mostrar contraseña' : 'Ocultar contraseña'" [attr.aria-pressed]="!hidePassword()" (click)="hidePassword.set(!hidePassword())">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>@if(hidePassword()){<path d="m4 4 16 16" stroke-linecap="round"/>}</svg>
           </button>
           @if (form.controls.password.hasError('required')) {
             <mat-error>Ingresa tu contraseña.</mat-error>
@@ -65,21 +64,16 @@
         @if (avisoRecuperacion()) { <p role="status">{{avisoRecuperacion()}}</p> }
         @if (errorMessage()) {
           <div class="error-banner" role="alert" aria-live="assertive">
-            <mat-icon>error_outline</mat-icon>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3h.01" stroke-linecap="round"/></svg>
             <span>{{ errorMessage() }}</span>
           </div>
         }
 
+        <button mat-button class="login-recovery" type="button" (click)="hidePassword.set(true); recuperar.set(true); form.controls.password.reset()">¿Olvidaste tu contraseña?</button>
         <button mat-flat-button color="primary" class="submit-button" type="submit" [disabled]="form.invalid || loading()">
-          @if (loading()) {
-            <mat-spinner diameter="20"></mat-spinner>
-          } @else {
-            <mat-icon>login</mat-icon>
-          }
+          @if (loading()) { <mat-spinner diameter="20"></mat-spinner> }
           <span>{{ loading() ? 'Validando acceso...' : 'Ingresar al sistema' }}</span>
         </button>
-
-        <button mat-button type="button" (click)="recuperar.set(true); form.controls.password.reset()">¿Olvidaste tu contraseña?</button>
         @if (identidad.mostrarCopyright()) {
           <p class="copyright">{{ identidad.copyright() }}</p>
         }

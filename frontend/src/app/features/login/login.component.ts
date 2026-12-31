@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { defaultIfEmpty } from 'rxjs';
 
@@ -11,7 +11,6 @@ import { Router } from '@angular/router';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { AuthService } from '../../core/auth/auth.service';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
@@ -28,7 +27,6 @@ import { EmpresaIdentidadService } from '../../services/empresa-identidad.servic
     MatFormFieldModule,
     MatInputModule,
     MatButtonModule,
-    MatIconModule,
     MatProgressSpinnerModule
 ],
   templateUrl: './login.component.html',
@@ -42,6 +40,15 @@ export class LoginComponent {
   private readonly permisosRuntime = inject(PermisosRuntimeService);
   private readonly sessionActivity = inject(SessionActivityService);
   readonly identidad = inject(EmpresaIdentidadService);
+  private readonly logoLoginFallido = signal('');
+  readonly logoLogin = computed(() => {
+    if (!this.identidad.identidadVigente(null)) return '';
+    const logo=this.identidad.logoUrl().trim();
+    if(!logo||logo===this.logoLoginFallido()||/[\x00-\x20\x7f\\]/.test(logo))return '';
+    if(/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(logo)||/^\/(?!\/)[^\\]*$/.test(logo))return logo;
+    try{const url=new URL(logo);return url.protocol==='https:'&&!url.username&&!url.password?logo:'';}catch{return '';}
+  });
+  reportarErrorLogoLogin(url:string):void { this.logoLoginFallido.set(url); }
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private contextoRedireccion: TenantContextoVerificado | null = null;
@@ -109,6 +116,7 @@ export class LoginComponent {
     this.contextoRedireccion = null;
     this.loading.set(true);
     this.errorMessage.set(null);
+    this.hidePassword.set(true);
 
     this.tenantContext.limpiar(); this.permisosRuntime.limpiar();
     const valor = this.form.getRawValue();

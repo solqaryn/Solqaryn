@@ -1,3 +1,7 @@
+## 2026-12-31 — QA: login principal institucional premium y dinámico
+
+- Diseño de escritorio/móvil aprobado. El panel usa configuración global existente (logo, nombre, eslogan, descripción, encabezado activo, mensaje y copyright) y tema dinámico; no cambia la autenticación ni la base. Adaptación portrait y fallback de logo, recuperación y controles existentes. CI y pruebas LIVE pendientes. Ver docs/adr/QA_LOGIN_PRINCIPAL_PREMIUM_20261231.md.
+
 ## 2026-12-31 — QA: acceso público premium
 
 - Maquetas de login/registro de computadora y celular aprobadas por el propietario. Se adapta exclusivamente el componente público no autenticado, marca y logo dinámicos; mismas rutas, campos, contratos, separación ERP/cliente y compra invitada. Sin cambios backend, datos, DNS ni producción. CI y revisión LIVE pendientes. Ver docs/adr/QA_ACCESO_PUBLICO_PREMIUM_20261231.md.

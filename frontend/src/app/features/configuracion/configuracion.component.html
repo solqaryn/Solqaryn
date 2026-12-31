@@ -19,9 +19,9 @@
       <div class="fields-grid">
         <mat-form-field appearance="outline"><mat-label>Nombre comercial</mat-label><input matInput formControlName="nombreComercial"></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Razón social</mat-label><input matInput formControlName="razonSocial"></mat-form-field>
-        <mat-form-field appearance="outline"><mat-label>Eslogan</mat-label><input matInput formControlName="eslogan"></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>Eslogan</mat-label><input matInput formControlName="eslogan"><mat-hint>También aparece en el acceso principal de la plataforma.</mat-hint></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Nombre visible del sistema</mat-label><input matInput formControlName="nombreVisibleSistema"></mat-form-field>
-        <mat-form-field appearance="outline" class="full-width"><mat-label>Descripción del sistema</mat-label><textarea matInput formControlName="descripcionSistema" rows="2"></textarea></mat-form-field>
+        <mat-form-field appearance="outline" class="full-width"><mat-label>Descripción del sistema</mat-label><textarea matInput formControlName="descripcionSistema" rows="2"></textarea><mat-hint>Texto principal del panel institucional del login.</mat-hint></mat-form-field>
       </div>
       <h3 class="logo-subtitle"><mat-icon aria-hidden="true">image</mat-icon> Logo de SOLQARYN</h3><p class="section-description">Logo exclusivo de SOLQARYN, independiente de las empresas.</p>
       <div class="logo-row">
@@ -74,7 +74,7 @@
         <label class="check-row"><input type="checkbox" formControlName="piePaginaActivo"> Mostrar pie de página</label>
         <label class="check-row"><input type="checkbox" formControlName="mostrarCopyright"> Mostrar copyright</label>
         <label class="check-row"><input type="checkbox" formControlName="usarAnioAutomaticoCopyright"> Usar año automático</label>
-        <mat-form-field appearance="outline" class="full-width"><mat-label>Texto del encabezado</mat-label><textarea matInput formControlName="encabezadoTexto" rows="2"></textarea></mat-form-field>
+        <mat-form-field appearance="outline" class="full-width"><mat-label>Texto del encabezado</mat-label><textarea matInput formControlName="encabezadoTexto" rows="2"></textarea><mat-hint>Si está activo, también complementa el panel del login principal.</mat-hint></mat-form-field>
         <mat-form-field appearance="outline" class="full-width"><mat-label>Texto del pie de página</mat-label><textarea matInput formControlName="piePaginaTexto" rows="2"></textarea></mat-form-field>
         <mat-form-field appearance="outline" class="full-width"><mat-label>Copyright</mat-label><textarea matInput formControlName="copyright" rows="2"></textarea></mat-form-field>
       </div>
