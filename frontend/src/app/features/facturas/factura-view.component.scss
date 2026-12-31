@@ -18,9 +18,7 @@
   }
 }
 
-.panel-whatsapp,
-.panel-historial,
-.panel-correo {
+:is(.panel-whatsapp,.panel-historial,.panel-correo) {
   width: min(100%, 800px);
   margin: 0 auto 16px;
   padding: 20px;
@@ -54,8 +52,7 @@
   border-collapse: collapse;
   font-size: 13px;
 
-  th,
-  td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--color-border); }
+  :is(th,td) { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--color-border); }
   th { color: var(--color-text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em; }
 }
 
@@ -69,22 +66,11 @@
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   -webkit-overflow-scrolling: touch;
-
-  .preview-label {
-    width: max-content;
-    max-width: 100%;
-    margin: 0 auto 8px;
-    padding: 4px 10px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
-    color: var(--color-text-muted);
-    font-size: 10px;
-    text-align: center;
-  }
 }
 
 .factura-sheet {
   position: relative;
+  --paper-primary: color-mix(in srgb, var(--color-primary) 40%, #000);
   width: min(100%, 800px);
   margin: 0 auto;
   padding: clamp(24px, 5vw, 40px);
@@ -124,23 +110,23 @@
   gap: 24px;
   padding-bottom: 16px;
   margin-bottom: 20px;
-  border-bottom: 2px solid var(--color-primary);
+  border-bottom: 2px solid var(--paper-primary);
 
   .empresa {
     min-width: 0;
 
     .empresa-logo { max-width: 96px; max-height: 72px; object-fit: contain; display: block; margin-bottom: 8px; }
-    h1 { margin: 0 0 2px; font-size: 20px; color: var(--color-primary); }
+    h1 { margin: 0 0 2px; font-size: 20px; color: var(--paper-primary); }
     .eslogan { font-style: italic; color: #475569; margin: 0 0 6px; }
     p { margin: 1px 0; font-size: 12px; color: #475569; overflow-wrap: anywhere; }
   }
 
   .factura-meta {
-    flex: 0 0 auto;
+    flex: 0 1 46%; min-width: 0; overflow-wrap:anywhere;
     text-align: right;
 
     h2 { margin: 0; font-size: 16px; letter-spacing: 1px; }
-    .numero { font-size: 18px; font-weight: 700; color: var(--color-primary); margin: 2px 0; }
+    .numero { font-size: 18px; font-weight: 700; color: var(--paper-primary); margin: 2px 0; }
     p { margin: 1px 0; font-size: 12px; color: #475569; }
     .estado { font-weight: 700; color: #047857; &.anulada { color: #b91c1c; } }
   }
@@ -181,7 +167,7 @@
 
   div { display: flex; justify-content: space-between; gap: 14px; }
   span:last-child { text-align: right; white-space: nowrap; }
-  .total { font-weight: 800; font-size: 16px; border-top: 2px solid var(--color-primary); padding-top: 7px; margin-top: 4px; }
+  .total { font-weight: 800; font-size: 16px; border-top: 2px solid var(--paper-primary); padding-top: 7px; margin-top: 4px; }
 }
 
 .aplicaciones {
@@ -205,7 +191,7 @@
   text-align: center;
 
   p { margin: 2px 0; color: #475569; font-size: 12px; overflow-wrap: anywhere; }
-  .marca { font-weight: 600; color: var(--color-primary); }
+  .marca { font-weight: 600; color: var(--paper-primary); }
 }
 
 .factura-sheet[data-formato='a5'] {
@@ -216,14 +202,14 @@
   .factura-header .empresa-logo { max-width: 64px; max-height: 52px; }
   .factura-header .empresa h1 { font-size: 16px; }
   .factura-header .factura-meta .numero { font-size: 14px; }
-  .col-marca,
-  .col-modelo { display: none; }
+  :is(.col-marca,.col-modelo) { display: none; }
   .clasificacion-termica { display: block; margin-top: 2px; color: #64748b; font-size: 9px; }
   .tabla-productos { min-width: 0; font-size: 10px; }
   .resumen { width: 100%; }
 }
 
 .factura-sheet[data-formato^='pos'] {
+  --paper-primary: #000;
   padding: 14px 9px;
   border-radius: 0;
   font-size: 9px;
@@ -231,17 +217,14 @@
 
   .sello-anulada { position: static; display: block; margin: 0 auto 8px; padding: 3px 6px; font-size: 10px; transform: none; text-align: center; }
   .factura-header { flex-direction: column; align-items: center; gap: 5px; margin-bottom: 8px; padding-bottom: 8px; border-bottom-width: 1px; text-align: center; }
-  .factura-header .empresa { width: 100%; text-align: center; }
+  .factura-header :is(.empresa,.factura-meta) { width: 100%; text-align: center; }
   .factura-header .empresa-logo { max-width: 54px; max-height: 42px; margin: 0 auto 4px; }
   .factura-header .empresa h1 { font-size: 12px; }
-  .factura-header .empresa p { font-size: 8px; }
-  .factura-header .factura-meta { width: 100%; text-align: center; }
   .factura-header .factura-meta h2 { font-size: 11px; }
   .factura-header .factura-meta .numero { font-size: 10px; }
-  .factura-header .factura-meta p { font-size: 8px; }
+  .factura-header p, .datos-grid p { font-size: 8px; }
   .datos-grid { grid-template-columns: 1fr; gap: 6px; margin-bottom: 8px; }
   .datos-grid h3 { font-size: 7px; }
-  .datos-grid p { font-size: 8px; }
   .productos-scroll { overflow: visible; }
   .tabla-productos { min-width: 0; margin-bottom: 8px; font-size: 8px; table-layout: fixed; }
   .tabla-productos th { padding: 4px 2px; font-size: 7px; }
@@ -249,19 +232,14 @@
   .col-cantidad { width: 28px; }
   .col-marca,
   .col-modelo { display: none; }
-  .col-precio,
-  .col-importe { width: 54px; }
+  :is(.col-precio,.col-importe) { width: 54px; }
   .clasificacion-termica { display: block; margin-top: 2px; color: #64748b; font-size: 7px; line-height: 1.2; }
   .resumen { width: 100%; padding: 7px; gap: 3px; font-size: 8px; }
   .resumen .total { font-size: 10px; }
   .aplicaciones { grid-template-columns: 1fr; gap: 5px; margin: 7px 0; }
   .aplicaciones > div { padding: 6px; }
-  .aplicaciones h3 { font-size: 7px; }
-  .aplicaciones p,
-  .observaciones,
-  .motivo-anulacion { font-size: 7px; }
+  :is(.aplicaciones h3,.aplicaciones p,.observaciones,.motivo-anulacion,.factura-footer p) { font-size: 7px; }
   .factura-footer { margin-top: 9px; padding-top: 7px; }
-  .factura-footer p { font-size: 7px; }
 }
 
 .factura-sheet[data-formato='pos58'] {
@@ -271,32 +249,8 @@
   .col-importe { width: 50px; }
 }
 
-@media (max-width: 1000px) {
-  .print-profile { grid-template-columns: 1fr 1fr; }
-  .print-profile .profile-copy { grid-column: 1 / -1; }
-  .toolbar { justify-content: flex-start; }
-  .toolbar .spacer { display: none; }
-}
-
 @media (max-width: 700px) {
-  .print-profile { grid-template-columns: 1fr; padding: 14px; }
-  .print-profile .profile-copy,
-  .print-profile .profile-note { grid-column: auto; }
-
-  .toolbar {
-    display: grid;
-    grid-template-columns: 44px minmax(0, 1fr);
-    overflow: visible;
-
-    > a:not(.toolbar-pagos) { grid-column: 1; }
-    > .toolbar-pagos { grid-column: 1 / -1; width: 100%; justify-content: center; }
-    > button { grid-column: 1 / -1; width: 100%; justify-content: center; }
-  }
-
-  .preview-shell[data-formato='a4'] .factura-sheet,
-  .preview-shell[data-formato='carta'] .factura-sheet,
-  .preview-shell[data-formato='legal'] .factura-sheet,
-  .preview-shell[data-formato='oficio'] .factura-sheet { min-width: 650px; }
+  .preview-shell:is([data-formato='a4'],[data-formato='carta'],[data-formato='legal'],[data-formato='oficio']) .factura-sheet { min-width: 650px; }
 
   .factura-sheet { font-size: 12px; }
   .factura-header { flex-direction: column; gap: 12px; }
@@ -304,7 +258,7 @@
   .datos-grid { grid-template-columns: 1fr; gap: 10px; }
   .aplicaciones { grid-template-columns: 1fr; gap: 8px; }
   .sello-anulada { top: 18px; right: 18px; font-size: 14px; padding: 4px 10px; }
-  .panel-whatsapp, .panel-historial, .panel-correo { padding: 14px; }
+  :is(.panel-whatsapp,.panel-historial,.panel-correo) { padding: 14px; }
 
   .panel-actions {
     flex-direction: column;
@@ -315,7 +269,6 @@
 }
 
 @media (max-width: 480px) {
-  .toolbar { padding: 6px; border-radius: 10px; }
   .factura-sheet { padding: 18px 14px; border-radius: 10px; }
   .factura-header .empresa h1 { font-size: 18px; }
   .resumen { width: 100%; max-width: none; }
@@ -330,10 +283,8 @@
 @media print {
   .no-print { display: none !important; }
   .preview-shell { overflow: visible; padding: 0; }
-  .preview-label { display: none !important; }
   .factura-sheet { width: 100%; max-width: 100%; min-width: 0 !important; padding: 0; border: 0; box-shadow: none; }
   .tabla-productos { min-width: 0; }
-  body { background: white; }
 }
 
 :host { display:block; min-width:0; color:var(--color-text); }
@@ -346,15 +297,14 @@
 .invoice-badge { padding:6px 12px; border:1px solid var(--color-border); border-radius:999px; font-weight:650; color:var(--color-text); background:color-mix(in srgb,var(--color-success) 12%,var(--color-surface)); }
 .invoice-badge--danger { background:color-mix(in srgb,var(--color-danger) 12%,var(--color-surface)); }
 .invoice-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(265px,340px); gap:18px; align-items:start; }
-.invoice-aside, .invoice-preview, .invoice-card, .dialog-settings, .dialog-preview { min-width:0; }
+:is(.invoice-aside,.invoice-preview,.invoice-card,.dialog-settings,.dialog-preview) { min-width:0; }
 .invoice-aside { display:grid; gap:14px; }
-.invoice-card, .invoice-preview { background:var(--color-surface); border:1px solid var(--color-border); border-radius:14px; box-shadow:var(--shadow-card); overflow:hidden; }
+:is(.invoice-card,.invoice-preview) { background:var(--color-surface); border:1px solid var(--color-border); border-radius:14px; box-shadow:var(--shadow-card); overflow:hidden; }
 .invoice-card { padding:16px; }
 .invoice-card h2, .format-picker h3 { font-size:16px; color:var(--color-heading); margin:0 0 12px; }
 .action-tiles { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
 .action-tiles > div { min-width:0; display:grid; justify-items:center; gap:5px; font-size:11px; overflow-wrap:anywhere; }
 .action-tiles .action-icon { width:100%; min-height:48px; border-radius:10px; background:var(--color-button); color:var(--color-on-primary) !important; }
-.action-icon mat-icon { color:var(--color-on-primary) !important; }
 .action-icon:disabled { opacity:.55; }
 .secondary-actions { display:flex; flex-wrap:wrap; gap:6px; padding-top:8px; }
 .invoice-card .hint { margin:12px 0 0; color:var(--color-text-muted); }
@@ -373,7 +323,7 @@
 .preview-controls strong { font-size:13px; }
 .zoom-controls { display:flex; align-items:center; gap:2px; }
 .invoice-paper-host { padding:clamp(12px,2vw,26px); background:color-mix(in srgb,var(--color-bg) 88%,var(--color-text-muted)); box-sizing:border-box; min-width:0; }
-.invoice-paper-host .factura-sheet { zoom:var(--factura-zoom,1); border-radius:2px; --color-primary:color-mix(in srgb,var(--color-button) 40%,#000); color:#202730; }
+.invoice-paper-host .factura-sheet { zoom:var(--factura-zoom,1); border-radius:2px; color:#202730; }
 .invoice-paper-host .factura-sheet .resumen .total { padding:10px 4px; }
 .invoice-paper-host .factura-sheet[data-formato^='pos'] { border-radius:0; }
 .invoice-dialog-backdrop { position:fixed; inset:0; z-index:900; background:rgb(0 0 0 / 48%); display:grid; place-items:center; padding:clamp(8px,2vw,24px); box-sizing:border-box; }
@@ -388,27 +338,26 @@
 .modal-controls { padding:12px; width:100%; margin:0; border:1px solid var(--color-border); border-radius:10px; box-sizing:border-box; }
 .modal-controls h3 { margin:0 0 12px; font-size:17px; color:var(--color-heading); }
 .modal-controls .hint { margin:8px 0 12px; }
-.contact-summary, .system-print-choice, .attachment-line { display:flex; gap:8px; align-items:center; margin:8px 0 12px; overflow-wrap:anywhere; }
-.contact-summary mat-icon, .system-print-choice mat-icon, .attachment-line mat-icon { flex:none; color:var(--color-icon); }
-.system-print-choice, .message-review { border:1px solid var(--color-border); border-radius:9px; padding:12px; background:var(--color-bg); }
+:is(.contact-summary,.system-print-choice,.attachment-line) { display:flex; gap:8px; align-items:center; margin:8px 0 12px; overflow-wrap:anywhere; }
+:is(.contact-summary,.system-print-choice,.attachment-line) mat-icon { flex:none; color:var(--color-icon); }
+:is(.system-print-choice,.message-review) { border:1px solid var(--color-border); border-radius:9px; padding:12px; background:var(--color-bg); }
 .message-review h4 { margin:0 0 8px; font-size:14px; color:var(--color-heading); }
 .message-review p { margin:6px 0; font-size:13px; line-height:1.5; }
 .subject-line { font-weight:600; }
 .native-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; font-size:13px; color:var(--color-text-muted); }
 .invoice-dialog .panel-actions { justify-content:flex-end; margin-top:14px; }
-.invoice-dialog .panel-actions button, .invoice-workspace button, .invoice-workspace a[mat-icon-button] { min-height:44px; }
+:is(.invoice-dialog .panel-actions,.invoice-workspace) :is(button,a[mat-icon-button]) { min-height:44px; }
 @media(max-width:980px) {
  .invoice-grid { grid-template-columns:minmax(0,1fr) minmax(230px,280px); gap:10px; }
  .invoice-card { padding:12px; }
  .invoice-dialog-grid { grid-template-columns:minmax(0,1fr) minmax(230px,0.95fr); }
 }
 @media(max-width:760px) {
- .invoice-grid,.invoice-dialog-grid { grid-template-columns:minmax(0,1fr); }
+ :is(.invoice-grid,.invoice-dialog-grid) { grid-template-columns:minmax(0,1fr); }
  .invoice-dialog-grid { padding:8px; }
  .dialog-preview .invoice-paper-host { max-height:45dvh; }
  .invoice-dialog { max-height:calc(100dvh - 16px); }
  .invoice-aside { gap:10px; }
- .action-tiles { grid-template-columns:repeat(4,minmax(0,1fr)); }
  .invoice-paper-host { overflow-x:auto; }
  .invoice-dialog .panel-actions { flex-direction:row; flex-wrap:wrap; }
  .invoice-dialog .panel-actions button { width:auto; }

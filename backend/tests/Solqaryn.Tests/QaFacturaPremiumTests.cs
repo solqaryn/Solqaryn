@@ -34,6 +34,14 @@ public sealed class QaFacturaPremiumTests
         };
         var original = await servicio.GenerarPdfAsync(dto, formato);
         Assert.StartsWith("%PDF-", System.Text.Encoding.ASCII.GetString(original,0,5));
+        var salida = Environment.GetEnvironmentVariable("QA_FACTURA_PDF_OUTPUT");
+        async Task Evidencia(string caso, byte[] contenido)
+        {
+            if (string.IsNullOrWhiteSpace(salida)) return;
+            Directory.CreateDirectory(salida);
+            await File.WriteAllBytesAsync(Path.Combine(salida, $"{formato}-{caso}.pdf"), contenido);
+        }
+        await Evidencia("sin-envio", original);
         string Extraer(byte[] bytes) {
             using var pdf = PdfDocument.Open(bytes);
             return Regex.Replace(string.Concat(pdf.GetPages().Select(p=>p.Text)),@"\s+","").ToUpperInvariant();
@@ -47,9 +55,13 @@ public sealed class QaFacturaPremiumTests
         Assert.DoesNotContain("COSTODEENVÍO", texto);
         Assert.DoesNotContain("ENVÍOEXONERADO", texto);
         dto.CostoEnvioId=4; dto.CostoEnvioNombre="CARGAQA"; dto.CostoEnvio=20; dto.Total=1400; dto.SaldoPendiente=1400;
-        Assert.Contains("CARGAQA", Extraer(await servicio.GenerarPdfAsync(dto,formato)));
+        var conEnvio = await servicio.GenerarPdfAsync(dto,formato);
+        Assert.Contains("CARGAQA", Extraer(conEnvio));
+        await Evidencia("con-envio", conEnvio);
         dto.CostoEnvio=0; dto.EnvioExonerado=true; dto.Total=1380;
-        Assert.Contains("ENVÍOEXONERADO", Extraer(await servicio.GenerarPdfAsync(dto,formato)));
+        var exonerado = await servicio.GenerarPdfAsync(dto,formato);
+        Assert.Contains("ENVÍOEXONERADO", Extraer(exonerado));
+        await Evidencia("exonerado", exonerado);
     }
 
     [Theory]
