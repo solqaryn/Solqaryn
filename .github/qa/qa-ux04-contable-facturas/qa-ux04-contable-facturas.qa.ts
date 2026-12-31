@@ -129,16 +129,40 @@ test('UX04I contabilidad real y confirmaciones de factura sin proveedores extern
   const tel=wha.getByLabel('Número de teléfono (con código de país)',{exact:true});
   const wa=wha.getByRole('button',{name:'Abrir WhatsApp',exact:true});
   await tel.fill('+50499999999');await expect(wa).toBeDisabled();
-  // El número editado requiere regla vigente; comprobar el catálogo real del runner.
+  // El bootstrap fresco no contiene necesariamente las reglas operativas de QA.
+  // Sembrar sólo una regla SINTÉTICA identificada, usando el esquema real del runner.
+  // No sobrescribir autoridades, no modificar el entorno desplegado, no enviar mensajes.
+  const reglaVigente=sql("SELECT COUNT(*) FROM ReglasTelefonicasPais r JOIN Paises p ON p.Id=r.PaisId JOIN PrefijosInternacionales f ON f.Id=r.PrefijoId WHERE p.IsoAlfa2='HN' AND f.Codigo='504' AND r.Activa=1 AND r.Sellada=1;");
+  expect(['0','1']).toContain(reglaVigente);
+  if(reglaVigente==='0'){
+    expect(sql("SELECT COUNT(*) FROM Paises p JOIN PaisPrefijos pp ON pp.PaisId=p.Id JOIN PrefijosInternacionales f ON f.Id=pp.PrefijoId WHERE p.IsoAlfa2='HN' AND p.Activo=1 AND f.Codigo='504' AND f.Activo=1;")).toBe('1');
+    sql(`START TRANSACTION;
+      INSERT INTO FuentesCatalogoGeografico (Proveedor,Version,Documento,Licencia,Sha256,FechaRegistroUtc)
+      VALUES ('QA UX04I sintético','1','Fixture aislado sin validez oficial','Prueba interna',SHA2('QA UX04I HN rango 9999 longitud 8',256),UTC_TIMESTAMP(6));
+      SET @fuente=LAST_INSERT_ID();
+      INSERT INTO ReglasTelefonicasPais (PaisId,PrefijoId,Version,FuenteId,FechaRegistroUtc,Sellada,Activa,ClaveActiva,Revision)
+      SELECT p.Id,f.Id,COALESCE((SELECT MAX(r.Version) FROM ReglasTelefonicasPais r WHERE r.PaisId=p.Id AND r.PrefijoId=f.Id),0)+1,@fuente,UTC_TIMESTAMP(6),0,0,NULL,1
+      FROM Paises p JOIN PaisPrefijos pp ON pp.PaisId=p.Id JOIN PrefijosInternacionales f ON f.Id=pp.PrefijoId WHERE p.IsoAlfa2='HN' AND f.Codigo='504';
+      SET @regla=LAST_INSERT_ID();
+      INSERT INTO RangosTelefonicosNacionales (ReglaId,PrefijoNacional,LongitudMin,LongitudMax,Troncal) VALUES (@regla,'9999',8,8,'');
+      UPDATE ReglasTelefonicasPais SET Sellada=1 WHERE Id=@regla AND FuenteId=@fuente;
+      UPDATE ReglasTelefonicasPais SET Activa=1,ClaveActiva=1,Revision=2 WHERE Id=@regla AND FuenteId=@fuente AND Sellada=1;
+      COMMIT;`);
+    expect(sql("SELECT COUNT(*) FROM ReglasTelefonicasPais r JOIN FuentesCatalogoGeografico f ON f.Id=r.FuenteId JOIN RangosTelefonicosNacionales n ON n.ReglaId=r.Id WHERE f.Proveedor='QA UX04I sintético' AND r.Activa=1 AND r.Sellada=1 AND n.PrefijoNacional='9999';")).toBe('1');
+  }
+  // Comprobar el catálogo real del runner; no simular respuesta HTTP.
   const selector=wha.locator('app-telefono-regla-selector');
   const reglas=page.waitForResponse(r=>{const u=new URL(r.url());return match(u,'/geografia/telefonia/vigentes')&&r.request().method()==='GET'&&u.searchParams.get('buscar')==='Honduras';},{timeout:45000});
   await selector.getByLabel('Buscar país o prefijo').fill('Honduras');
   await selector.getByLabel('Buscar país o prefijo').press('Enter');
   const catalogo=await data<{items:{id:number;isoAlfa2:string;prefijo:string;rangos:{prefijoNacional:string;longitudMin:number;longitudMax:number}[]}[]}>(await reglas,'catálogo telefónico real');
-  const hn=catalogo.items.find(r=>r.isoAlfa2==='HN'&&r.prefijo==='504'&&r.rangos.some(g=>'99999999'.startsWith(g.prefijoNacional)&&g.longitudMin<=8&&g.longitudMax>=8));
+  const hn=catalogo.items.find(r=>r.isoAlfa2==='HN'&&r.prefijo==='504'&&r.rangos.some(g=>g.longitudMin<=8&&g.longitudMax>=8&&/^[0-9]{0,8}$/.test(g.prefijoNacional)));
   expect(hn,'regla hondureña vigente para el fixture aislado').toBeDefined();
+  const rango=hn!.rangos.find(g=>g.longitudMin<=8&&g.longitudMax>=8&&/^[0-9]{0,8}$/.test(g.prefijoNacional))!;
+  const numero='+504'+rango.prefijoNacional.padEnd(8,'9');
+  await tel.fill(numero);await expect(wa).toBeDisabled();
   await selector.getByLabel('Regla vigente').selectOption(String(hn!.id));
-  await expect(selector.getByText('Formato internacional: +50499999999',{exact:true})).toBeVisible();
+  await expect(selector.getByText('Formato internacional: '+numero,{exact:true})).toBeVisible();
   await expect(wa).toBeEnabled();
   expect(sql("SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='HistorialEnviosFactura' AND COLUMN_NAME='Resultado';")).toBe('50');
   const intentos=()=>Number(sql(`SELECT COUNT(*) FROM HistorialEnviosFactura WHERE FacturaId=${id} AND Canal='WhatsApp' AND Resultado='WHATSAPP_CLIENT_OPEN_REQUESTED';`));
@@ -147,7 +171,7 @@ test('UX04I contabilidad real y confirmaciones de factura sin proveedores extern
   const audit=response(page,base+'/compartir/registrar','POST');await decision(page,wa,'Abrir WhatsApp','Abrir WhatsApp',true,writes);
   await data<object>(await audit,'registro real de intento WhatsApp');expect(intentos()).toBe(anteriores+1);
   const registro=sql(`SELECT Destinatario FROM HistorialEnviosFactura WHERE FacturaId=${id} AND Canal='WhatsApp' AND Resultado='WHATSAPP_CLIENT_OPEN_REQUESTED' ORDER BY Id DESC LIMIT 1;`);
-  expect(registro).toMatch(/^\*+9999$/);expect(registro).not.toContain('50499999999');await expect(wha.getByRole('link',{name:'Abrir el enlace seguro de WhatsApp'})).toBeVisible();await expect(wha.getByText('Si WhatsApp no se abrió, usa este enlace:',{exact:false})).toBeVisible();
+  expect(registro).toMatch(/^\*+\d{4}$/);expect(registro.endsWith(numero.slice(-4))).toBe(true);expect(registro).not.toContain(numero.slice(1));await expect(wha.getByRole('link',{name:'Abrir el enlace seguro de WhatsApp'})).toBeVisible();await expect(wha.getByText('Si WhatsApp no se abrió, usa este enlace:',{exact:false})).toBeVisible();
   const revoke=wha.getByRole('button',{name:'Revocar enlace',exact:true});
   await decision(page,revoke,'Revocar enlaces de factura','Revocar enlaces',false,writes);await expect(wha).toBeVisible();
   const rp=response(page,base+'/compartir/revocar','POST');await decision(page,revoke,'Revocar enlaces de factura','Revocar enlaces',true,writes);
