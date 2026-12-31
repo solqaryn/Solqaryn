@@ -1,0 +1,56 @@
+name: QA - AUD12 barrido integral final exacto
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud12-final-sweep.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-aud12-final-sweep
+  cancel-in-progress: false
+jobs:
+  scope:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identidad exacta y preservacion de evidencias previas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = b383a5a8cfda9773b9f93beea923045520342175
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-aud12-final-sweep.yml
+          git diff --check HEAD^ HEAD
+          node scripts/verify-project-scope.mjs
+          git diff --exit-code 8a60a500d9cf6514bebda29d76209241728f0933 HEAD -- backend frontend
+          for job in 163694641611 163694641845 163694641650 163694641681; do
+            gh api "repos/solqaryn/Solqaryn/actions/jobs/$job" | jq -e '.run_id==52876499893 and .conclusion=="success"' >/dev/null
+          done
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163701800595 | jq -e '.run_id==52878633221 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163695769570 | jq -e '.run_id==52876881645 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163703469733 | jq -e '.run_id==52879199060 and .conclusion=="success"' >/dev/null
+          echo QA_AUD12_EXACT_SCOPE_PASS
+          echo 'MySQL desechable y navegadores solamente en GitHub-hosted; cero modificaciones en VPS'
+  sweep:
+    needs: scope
+    uses: ./.github/workflows/qa-responsive-audit.yml
+  final:
+    needs: [scope,sweep]
+    if: ${{ always() && !cancelled() && github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' }}
+    runs-on: ubuntu-24.04
+    env:
+      SCOPE_RESULT: ${{ needs.scope.result }}
+      SWEEP_RESULT: ${{ needs.sweep.result }}
+    steps:
+      - name: Declarar solamente el resultado real de barrido
+        run: |
+          set -euo pipefail
+          test "$SCOPE_RESULT" = success
+          test "$SWEEP_RESULT" = success
+          echo 'QA_AUD12_FINAL_SWEEP_PASS; alcance aislado GitHub QA, no certifica proveedores externos ni produccion'
