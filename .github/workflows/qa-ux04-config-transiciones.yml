@@ -83,7 +83,13 @@ jobs:
           git diff --check HEAD^ HEAD
           # Anclaje actualizado al cierre QA de acceso/roles (acta del 25-12-2026).
           # El diff 3105d406..d2f882a no modifica ningún path protegido; la barrera sigue siendo exacta.
-          if [ "$GITHUB_EVENT_BEFORE" = "048e2cea6b2908d2571c15382d5b672a9ee9c0fd" ]; then
+          if [ "$GITHUB_EVENT_BEFORE" = "c87c8716435786e6709fad796a5f79d6cde8cbf2" ]; then
+            # Recuperación del candidato premium: conserva las verificaciones causales, el backend de QA acreditado y el aislamiento local.
+            test "$(git rev-parse HEAD^)" = "c87c8716435786e6709fad796a5f79d6cde8cbf2"
+            test "$(git rev-parse HEAD^^)" = "9a97ebef317d9db938803d23744df53fe4543e1a"
+            diff -u <(printf '%s\n' 'frontend/src/app/features/configuracion/configuracion.component.scss' '.github/workflows/qa-configuracion-premium.yml' '.github/workflows/qa-ux04-config-transiciones.yml' '.github/qa/qa-ux04-config-transiciones/qa-ux04-config-transiciones.qa.ts' 'docs/adr/QA_CONFIGURACION_PREMIUM_20261231.md' 'CHANGELOG_AI.md' | sort) <(git diff --name-only HEAD^ HEAD | sort)
+            git diff --exit-code 9a97ebef317d9db938803d23744df53fe4543e1a HEAD -- backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml ops
+          elif [ "$GITHUB_EVENT_BEFORE" = "048e2cea6b2908d2571c15382d5b672a9ee9c0fd" ]; then
             test "$(git rev-parse HEAD^)" = "048e2cea6b2908d2571c15382d5b672a9ee9c0fd"
             git diff --exit-code fa3e5612e504ee70ec4672b6c579c70a04c97e51 HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml ops
             printf '%s\n' '.github/qa/qa-ux04-clientes-exportar/qa-ux04-clientes-exportar.qa.ts' '.github/qa/qa-ux04-config-transiciones/qa-ux04-config-transiciones.qa.ts' '.github/workflows/qa-ux04-clientes-exportar.yml' '.github/workflows/qa-ux04-config-transiciones.yml' | sort > "$RUNNER_TEMP/qa-config-expected"

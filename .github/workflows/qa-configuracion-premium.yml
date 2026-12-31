@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.21.0'
@@ -26,11 +26,12 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 9a97ebef317d9db938803d23744df53fe4543e1a
+          test "$(git rev-parse HEAD^)" = c87c8716435786e6709fad796a5f79d6cde8cbf2
+          test "$(git rev-parse HEAD^^)" = 9a97ebef317d9db938803d23744df53fe4543e1a
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           git diff --name-only HEAD^ HEAD | sort > /tmp/cfg-actual
-          printf '%s\n' 'frontend/src/app/features/configuracion/configuracion-navegacion.ts' 'frontend/src/app/features/configuracion/configuracion.component.ts' 'frontend/src/app/features/configuracion/configuracion.component.html' 'frontend/src/app/features/configuracion/configuracion.component.scss' 'frontend/src/app/features/configuracion/empresa-configuracion-tenant-card.component.ts' 'frontend/src/app/features/configuracion/identidad-visual-editor.component.scss' 'frontend/src/app/features/configuracion/configuracion-navegacion.spec.ts' 'frontend/src/app/features/configuracion/automatizacion-configuracion-card.component.ts' 'frontend/src/app/features/configuracion/email-empresarial-card.component.ts' 'frontend/src/app/features/configuracion/tienda-publicacion-card.component.ts' 'frontend/src/app/features/configuracion/empresa-configuracion-plantillas-tenant-card.component.ts' 'frontend/src/app/features/configuracion/secuencia-documento-card.component.ts' 'frontend/src/app/features/configuracion/suscripcion-saas-card.component.ts' 'frontend/src/app/features/configuracion/respaldo-empresa-card.component.ts' 'frontend/src/app/features/configuracion/politica-intentos-card.component.ts' 'frontend/src/app/features/configuracion/whatsapp-business-card.component.ts' 'frontend/src/app/app.component.scss' 'frontend/e2e/qa-configuracion-premium.spec.ts' 'frontend/playwright.qa-configuracion-premium.config.ts' 'docs/adr/QA_CONFIGURACION_PREMIUM_20261231.md' 'CHANGELOG_AI.md' '.github/workflows/qa-configuracion-premium.yml' | sort > /tmp/cfg-esperados
+          printf '%s\n' 'frontend/src/app/features/configuracion/configuracion.component.scss' '.github/workflows/qa-configuracion-premium.yml' '.github/workflows/qa-ux04-config-transiciones.yml' '.github/qa/qa-ux04-config-transiciones/qa-ux04-config-transiciones.qa.ts' 'docs/adr/QA_CONFIGURACION_PREMIUM_20261231.md' 'CHANGELOG_AI.md' | sort > /tmp/cfg-esperados
           diff -u /tmp/cfg-esperados /tmp/cfg-actual
           git diff --quiet HEAD^ HEAD -- backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml frontend/public-qa frontend/server frontend/src/main.public-qa.ts frontend/src/app/core/auth frontend/src/app/services
   frontend:

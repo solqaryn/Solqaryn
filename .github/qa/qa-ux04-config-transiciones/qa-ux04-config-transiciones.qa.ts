@@ -93,6 +93,7 @@ test('UX04H configuración: confirmación de correo, empresa, secuencia y suscri
   await page.getByRole('dialog',{name:'Gestionar empresas',exact:true}).getByRole('button',{name:'Cerrar',exact:true}).click();
   await page.getByRole('dialog',{name:'Empresas y módulos',exact:true}).getByRole('button',{name:'Cerrar',exact:true}).click();
   const p=await second.newPage();await guard(p);await login(p,clienteBrowser,1);await p.goto('/configuracion');await ancho(p,390);
+  await p.locator('[data-config-card="numeraciones"]').click();
   const sec=p.locator('app-secuencia-documento-card');
   await sec.locator('input[formcontrolname="tipoDocumento"]').fill(label);
   await sec.getByRole('button',{name:'Consultar',exact:true}).click();
@@ -102,6 +103,8 @@ test('UX04H configuración: confirmación de correo, empresa, secuencia y suscri
   const rr=response(p,'/secuencias-documento/siguiente','POST');await decision(p,reserve,'Confirmar reserva de número','Reservar número',true,writes);
   expect((await data<{valor:number;numero:string}>(await rr,'reserva')).valor).toBe(11);
   expect(sql(`SELECT CONCAT(EmpresaId,':',UltimoValor) FROM SecuenciasDocumento WHERE TipoDocumento='${label}' ORDER BY EmpresaId;`)).toBe('1:11\n2:20');
+  await p.getByRole('button',{name:'Volver a configuración',exact:true}).click();
+  await p.locator('[data-config-card="correo"]').click();
   const email=p.locator('app-email-empresarial-card');await ancho(p,1280);
   await email.getByLabel('Destinatario',{exact:true}).fill('qa@example.invalid');
   await email.getByLabel('Asunto',{exact:true}).fill(label);
@@ -174,6 +177,7 @@ test('UX04H configuración: confirmación de correo, empresa, secuencia y suscri
   expect((await data<Suscripcion>(await ctx.get('/saas/tenants/1/suscripcion'),'plan original')).id).toBe(firstPlan.id);
   expect((await data<Suscripcion>(await other.get('/saas/tenants/2/suscripcion'),'plan nuevo')).id).toBe(nuevo.id);
   const p2=await third.newPage();await guard(p2);await login(p2,clienteBrowser+'_2',2);await p2.goto('/configuracion');await ancho(p2,390);
+  await p2.locator('[data-config-card="suscripcion"]').click();
   const subscription=p2.locator('app-suscripcion-saas-card');
   const actual=subscription.locator('article.subscription');
   await expect(actual).toBeVisible();

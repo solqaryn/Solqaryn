@@ -1,3 +1,7 @@
+## 2026-12-31 — QA: preservar foco de búsqueda y regresión real de configuración
+
+- Recuperación de c87c871: mantener outline visible del input y recuperar gate histórico UX04H mediante anclaje exacto del candidato y mismo backend; adaptar recorrido a navegación aprobada manteniendo todas las comprobaciones contables, correo, secuencias, suscripción y autoridad. Sin cambios de datos, backend ni producción.
+
 ## 2026-12-31 — QA: rediseño premium de configuración global y empresa
 
 - Propuestas escritorio/móvil aprobadas por el propietario. Directorio dinámico de 9/10 tarjetas, 8 secciones empresariales, ancho útil completo, búsqueda local y edición por sección; mismo ámbito/autoridad, componentes montados, borradores y operaciones independientes. CSS adaptable en las tarjetas, identidad visual y shell sólo para configuración; sin cambios a reglas de automatización, backend, datos, DNS o producción. CI y validación LIVE pendientes. Ver docs/adr/QA_CONFIGURACION_PREMIUM_20261231.md.
