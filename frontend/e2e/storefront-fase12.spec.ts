@@ -262,7 +262,7 @@ test.describe('Storefront Fase 12 — cuenta de cliente y evolución', () => {
     await page.getByRole('tab', { name: 'Crear cuenta' }).click();
     await page.getByLabel('Nombre').fill('Cliente Nuevo');
     await page.getByLabel('Correo').fill('nuevo@example.com');
-    await page.getByLabel('Contraseña').fill('UnaClaveSegura12');
+    await page.getByLabel('Contraseña', { exact: true }).fill('UnaClaveSegura12');
     await page.getByRole('button', { name: 'Crear cuenta' }).click();
 
     await expect(page.getByRole('heading', { level: 2, name: 'Cliente Nuevo' })).toBeVisible();

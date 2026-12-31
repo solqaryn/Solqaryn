@@ -26,12 +26,12 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 6ff9144bd3f169b53c70147816afa14fa6199657
-          test "$(git rev-parse HEAD^^)" = 6204dca6abdb69277a8587612896ee6a9f7c2afe
+          test "$(git rev-parse HEAD^)" = 94183ccf662b01e87e9218a504e153d8dd478040
+          test "$(git rev-parse HEAD^^)" = 6ff9144bd3f169b53c70147816afa14fa6199657
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           git diff --name-only HEAD^ HEAD | sort > /tmp/acceso-cambios
-          printf '%s\n' '.github/workflows/qa-acceso-publico-premium.yml' '.github/workflows/qa-login-principal-premium.yml' 'docs/adr/QA_ACCESO_PUBLICO_PREMIUM_20261231.md' 'docs/adr/QA_LOGIN_PRINCIPAL_PREMIUM_20261231.md' 'frontend/src/app/features/storefront/storefront-cuenta.component.scss' | sort > /tmp/acceso-esperados
+          printf '%s\n' '.github/workflows/qa-acceso-publico-premium.yml' '.github/workflows/qa-login-principal-premium.yml' 'docs/adr/QA_ACCESO_PUBLICO_PREMIUM_20261231.md' 'frontend/e2e/storefront-fase12.spec.ts' 'CHANGELOG_AI.md' | sort > /tmp/acceso-esperados
           diff -u /tmp/acceso-esperados /tmp/acceso-cambios
           git diff --quiet HEAD^ HEAD -- backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml frontend/public-qa frontend/server frontend/src/main.public-qa.ts frontend/src/app/core/auth frontend/src/app/services
   frontend:

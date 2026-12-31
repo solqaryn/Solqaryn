@@ -1,3 +1,7 @@
+## 2026-12-31 — QA: regresión de registro con etiqueta de contraseña exacta
+
+- Cierre 53031846324, frontend 164212195057: 72/73 en la primera batería Chromium, selector antiguo ambiguo ante el nuevo botón accesible. Se precisa exclusivamente la etiqueta del campo en la prueba existente, conservando las aserciones y ambos accesos. Sin cambios de runtime, autenticación, datos ni producción. El smoke LIVE detecta la revisión todavía no desplegada. Validación integral y dirigida pendiente.
+
 ## 2026-12-31 — QA: login principal institucional premium y dinámico
 
 - Diseño de escritorio/móvil aprobado. El panel usa configuración global existente (logo, nombre, eslogan, descripción, encabezado activo, mensaje y copyright) y tema dinámico; no cambia la autenticación ni la base. Adaptación portrait y fallback de logo, recuperación y controles existentes. CI y pruebas LIVE pendientes. Ver docs/adr/QA_LOGIN_PRINCIPAL_PREMIUM_20261231.md.
