@@ -26,8 +26,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 94183ccf662b01e87e9218a504e153d8dd478040
-          test "$(git rev-parse HEAD^^)" = 6ff9144bd3f169b53c70147816afa14fa6199657
+          test "$(git rev-parse HEAD^)" = d329d6c76dc71cc7438246b0ee9704d16a7591e7
+          test "$(git rev-parse HEAD^^)" = 94183ccf662b01e87e9218a504e153d8dd478040
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           git diff --name-only HEAD^ HEAD | sort > /tmp/acceso-cambios

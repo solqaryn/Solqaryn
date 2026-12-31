@@ -258,7 +258,14 @@ test.describe('Storefront Fase 12 — cuenta de cliente y evolución', () => {
     await rutaCuenta(page, 'http://localhost:5005/tienda/cuenta/notificaciones', route => responderCuenta(route, { status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: [] }) }));
 
     await page.goto('/tienda/cuenta');
-    await expect(page.getByText('La cuenta es opcional.', { exact: false })).toBeVisible();
+    const invitado = page.getByRole('link', { name: 'Continuar como invitado', exact: true });
+    await expect(invitado).toBeVisible();
+    await expect(invitado).toHaveAttribute('href', '/tienda/productos');
+    await invitado.click();
+    await expect(page).toHaveURL(/\/tienda\/productos/);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(await page.evaluate(() => sessionStorage.getItem('storefront:cuenta:session:v1'))).toBeNull();
+    await page.goto('/tienda/cuenta');
     await page.getByRole('tab', { name: 'Crear cuenta' }).click();
     await page.getByLabel('Nombre').fill('Cliente Nuevo');
     await page.getByLabel('Correo').fill('nuevo@example.com');

@@ -1,3 +1,7 @@
+## 2026-12-31 — QA: validar recorrido invitado en acceso premium
+
+- Cierre 53033450464: el aviso histórico de cuenta opcional era transitorio durante carga; el estado estable presenta el enlace Continuar como invitado. La regresión comprueba la navegación efectiva al catálogo sin sesión, conserva el registro y todas las garantías de almacenamiento de sesión. Sólo prueba, documentación y workflow fijado al SHA. Sin cambios a runtime o producción.
+
 ## 2026-12-31 — QA: regresión de registro con etiqueta de contraseña exacta
 
 - Cierre 53031846324, frontend 164212195057: 72/73 en la primera batería Chromium, selector antiguo ambiguo ante el nuevo botón accesible. Se precisa exclusivamente la etiqueta del campo en la prueba existente, conservando las aserciones y ambos accesos. Sin cambios de runtime, autenticación, datos ni producción. El smoke LIVE detecta la revisión todavía no desplegada. Validación integral y dirigida pendiente.
