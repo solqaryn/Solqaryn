@@ -1,3 +1,9 @@
+## 2026-12-31 — QA: ensayo AUTH-10 por correo, cinco titulares aprobados
+
+- CI 52988623065 (24/24 Graph, Scope Lock y Release) y 69 controles previos. Ensayo real exacto: plataforma, dos ERP y dos clientes, 5/5. Seis correos recibidos, caducidad real del primero de B y renovación, consumo único, aislamiento, reset, revocación, nueva sesión.
+- Limpieza física aprobada: tres empresas, cuatro usuarios ERP, cero clientes; trabajador, principal y secretos retirados. Render QA volvió a sus 52 variables originales; restauración LIVE 15:47:18 UTC con candidato exacto, readiness 200 y canales vacíos. Producción/no compras/no contenedores nuevos. [Evidencia](docs/evidencias/QA_AUTH_10_ENSAYO_CORREO_TEMPORAL_2026-12-30.md).
+- Estado: 74/83; correo temporal acreditado, no se declara AUTH-10 completo mientras falten los canales exigidos y la interfaz/enrolamiento/generalización segura.
+
 ## 2026-12-31 — QA: higiene documental del correctivo AUTH-10
 
 - El primer gate de identidad (run 52988097855, job 164063528737) se detuvo antes de compilar por tres nombres históricos literales en el acta de limpieza del 31/12. Se sustituyen sólo por «empresa piloto» y sus identificadores acreditados, preservando las operaciones, evidencia y el verificador intactos. Se repite el gate y únicamente las pruebas de Graph aún no ejecutadas; mismo código de envío y pruebas del correctivo.
