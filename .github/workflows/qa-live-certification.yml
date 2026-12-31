@@ -51,32 +51,45 @@ jobs:
             printf '%s=PASS (%s)\n' "$label" "$actual"
           }
           hdr() { awk -v n="$1" '{sub(/\r$/,""); i=index($0,":"); if(i&&tolower(substr($0,1,i-1))==n){v=substr($0,i+1);gsub(/^[ \t]+|[ \t]+$/,"",v);print v}}' "$dir/headers"; }
-          for attempt in $(seq 1 6); do
-            code="$(fetch_code "$ADMIN/api/health/ready?qa-smoke=$GITHUB_RUN_ID" || true)"
-            if [ "$code" = 200 ] && jq -e '.status=="ready" and .database=="connected"' "$dir/body" >/dev/null; then break; fi
-            sleep 5
+          # QA administrative runtime is the explicitly authorized direct Vercel project.
+          # Read readiness independently; use the health response for both exact revisions.
+          for attempt in $(seq 1 12); do
+            code="$(fetch_code "$ADMIN/api/health?qa-smoke=$GITHUB_RUN_ID" || true)"
+            live="$(hdr x-solqaryn-backend-commit)"
+            frontend="$(hdr x-solqaryn-frontend-commit)"
+            if [ "$code" = 200 ] && test "$(hdr x-solqaryn-environment)" = QA &&
+              [[ "$live" =~ ^[0-9a-f]{40}$ && "$frontend" =~ ^[0-9a-f]{40}$ ]] &&
+              git merge-base --is-ancestor "$live" "$GITHUB_SHA" &&
+              git merge-base --is-ancestor "$frontend" "$GITHUB_SHA" &&
+              git diff --quiet "$live" "$GITHUB_SHA" -- backend/src backend/ops &&
+              git diff --quiet "$frontend" "$GITHUB_SHA" -- frontend/src frontend/server frontend/api frontend/angular.json frontend/package.json frontend/package-lock.json frontend/vercel.json &&
+              grep -Eqi '^x-robots-tag:.*noindex' "$dir/headers"; then break; fi
+            sleep 10
           done
           test "$code" = 200
-          jq -e '.status=="ready" and .database=="connected"' "$dir/body" >/dev/null
-          live="$(hdr x-solqaryn-qa-origin-revision)"
-          frontend="$(hdr x-solqaryn-qa-frontend-revision)"
+          test "$(hdr x-solqaryn-environment)" = QA
+          test -n "$(hdr x-vercel-id)"
           [[ "$live" =~ ^[0-9a-f]{40}$ && "$frontend" =~ ^[0-9a-f]{40}$ ]]
           git merge-base --is-ancestor "$live" "$GITHUB_SHA"
           git merge-base --is-ancestor "$frontend" "$GITHUB_SHA"
-          # Never attest a pending executable candidate from an older runtime.
           git diff --exit-code "$live" "$GITHUB_SHA" -- backend/src backend/ops
-          git diff --exit-code "$frontend" "$GITHUB_SHA" -- frontend/src frontend/server frontend/api frontend/angular.json frontend/package.json frontend/package-lock.json
-          test -n "$(hdr cf-ray)"
+          git diff --exit-code "$frontend" "$GITHUB_SHA" -- frontend/src frontend/server frontend/api frontend/angular.json frontend/package.json frontend/package-lock.json frontend/vercel.json
           grep -Eqi '^cache-control:.*no-store' "$dir/headers"
           grep -Eqi '^x-robots-tag:.*noindex' "$dir/headers"
-          expect_code "$ADMIN/api/health" 200 QA_BACKEND
-          test "$(hdr x-solqaryn-qa-origin-revision)" = "$live"
-          test "$(hdr x-solqaryn-qa-frontend-revision)" = "$frontend"
           jq -e '.status=="ok" and .service=="Solqaryn API"' "$dir/body" >/dev/null
-          test -n "$(hdr cf-ray)"
+          echo QA_BACKEND=PASS
+          expect_code "$ADMIN/api/health/ready?qa-smoke=$GITHUB_RUN_ID" 200 QA_READINESS
+          test "$(hdr x-solqaryn-environment)" = QA
+          test -n "$(hdr x-vercel-id)"
+          jq -e '.status=="ready" and .database=="connected"' "$dir/body" >/dev/null
+          grep -Eqi '^cache-control:.*no-store' "$dir/headers"
+          grep -Eqi '^x-robots-tag:.*noindex' "$dir/headers"
           ! grep -Eqi 'solqaryn-api-dev|solqaryn-api-prod|solqaryn-dev\.vercel\.app|solqaryn-prod\.vercel\.app' "$dir/headers"
           expect_code "$ADMIN/login" 200 QA_ADMIN_HTTP
           grep -Eqi '^x-robots-tag:.*noindex' "$dir/headers"
+          expect_code "$ADMIN/robots.txt" 200 QA_ADMIN_ROBOTS
+          grep -Eqi '^x-robots-tag:.*noindex' "$dir/headers"
+          grep -Eqi 'Disallow:[[:space:]]*/' "$dir/body"
           expect_code "$ROOT/" 200 QA_PORTAL_HTTP
           grep -Eqi '^x-robots-tag:.*noindex' "$dir/headers"
           expect_code "$ROOT/robots.txt" 200 QA_ROBOTS
@@ -89,7 +102,7 @@ jobs:
           expect_code "$ROOT/$slug" 200 QA_REGISTERED_SLUG
           expect_code "https://$slug.solqarynqa.cloud/" 200 QA_REGISTERED_SUBDOMAIN
           expect_code "https://$slug.solqarynqa.cloud/api/health" 404 QA_TENANT_API_DENIED
-          printf 'QA_HOSTINGER_RUNTIME_BINDING=PASS backend_sha=%s frontend_sha=%s\n' "$live" "$frontend"
-          echo QA_AVAILABILITY_AND_HOSTINGER_BINDING=PASS
+          printf 'QA_VERCEL_RENDER_RUNTIME_BINDING=PASS backend_sha=%s frontend_sha=%s\n' "$live" "$frontend"
+          echo QA_AVAILABILITY_AND_CURRENT_BINDING=PASS
           echo QA_DB_WRITE_PROBE=NOT_RUN
           echo AUTHENTICATED_FLOWS=NOT_TESTED

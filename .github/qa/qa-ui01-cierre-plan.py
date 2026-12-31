@@ -997,6 +997,40 @@ if identity_hostinger_smoke:
     subprocess.check_call(["git", "diff", "--exit-code", before, head, "--",
                            "backend", "frontend", "scripts", "render.yaml"])
     print("QA_IDENTITY_HOSTINGER_SMOKE_ONLY=PASS")
+# AUD-11: header-only QA admin protection and recovery of the historical smoke.
+identity_admin_qa_smoke_files = {
+    "frontend/vercel.json",
+    ".github/workflows/qa-live-certification.yml",
+    ".github/qa/qa-ui01-cierre-plan.py",
+}
+identity_admin_qa_smoke = before == "2de2a26b1947d651adf3740b5c6b5e7381e61be7" and set(changed) == identity_admin_qa_smoke_files
+if identity_admin_qa_smoke:
+    if subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip() != before or os.environ["GITHUB_RUN_ATTEMPT"] != "1":
+        raise SystemExit("AUD11 scope/attempt mismatch")
+    subprocess.check_call(["git","diff","--check",before,head])
+    subprocess.check_call(["git","diff","--exit-code","4bd39ede4d68bec3f58852c8e0cc85bc19ab5c5b",head,"--","backend","frontend/src","frontend/api","frontend/server","frontend/scripts","frontend/e2e","frontend/angular.json","frontend/package.json","frontend/package-lock.json","render.yaml"])
+    old_config=json.loads(subprocess.check_output(["git","show",before+":frontend/vercel.json"],text=True))
+    new_config=json.loads(Path("frontend/vercel.json").read_bytes())
+    expected_header={"source":"/(.*)","has":[{"type":"host","value":"admin.solqarynqa.cloud"}],"headers":[{"key":"X-Robots-Tag","value":"noindex, nofollow"}]}
+    if new_config.get("headers",[])[0] != expected_header:
+        raise SystemExit("AUD11 admin header scope mismatch")
+    new_config["headers"]=new_config["headers"][1:]
+    if new_config != old_config:
+        raise SystemExit("AUD11 unexpected project config change")
+    def aud11_api(path):
+        return json.loads(subprocess.check_output(["gh","api","repos/solqaryn/Solqaryn/"+path],text=True))
+    for run_id, expected_sha, jobs in (
+        (52876499893, "4bd39ede4d68bec3f58852c8e0cc85bc19ab5c5b", {163694498147:"success",163694641611:"success",163694641650:"success",163694641681:"success",163694641845:"success",163694641675:"failure"}),
+        (52876881645, before, {163695769570:"success"}),
+    ):
+        run=aud11_api(f"actions/runs/{run_id}")
+        if (run["head_branch"],run["head_sha"],run["run_attempt"]) != ("qa",expected_sha,1):
+            raise SystemExit("AUD11 prior run identity mismatch")
+        for job_id, expected in jobs.items():
+            job=aud11_api(f"actions/jobs/{job_id}")
+            if job["run_id"]!=run_id or job["conclusion"]!=expected:
+                raise SystemExit("AUD11 prior job mismatch")
+    print("QA_AUD11_ADMIN_SMOKE_ONLY=PASS prior_backend_frontend_mysql_and_auth=VERIFIED")
 # Integración de fixtures previamente ejecutados; no cambia la aplicación.
 identity_fixtures_base = "fe337d5198d96ac286f941d5b120a8db402e2646"
 identity_fixture_paths = {
@@ -4372,7 +4406,7 @@ with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
     out.write("lote02_granular=" + ("true" if lote02_granular else "false") + "\n")
     out.write("lote02_retry=" + ("true" if lote02_retry else "false") + "\n")
     for gate, paths in patterns.items():
-        required = False if (geo10 or geo09 or geo08 or geo07 or geo06 or geo05 or geo04 or geo03 or geo02 or geo01_repair or geo01_targeted) else (gate == "ci") if geo01 else (gate == "sweep") if ux06_final else False if ux06_directed else (gate == "sweep") if ux05_causal else False if favicon_causal else (gate in ("sweep","smoke")) if configuracion_causal else (gate == "sweep") if homologacion_retry else (gate == "smoke") if fn06_p2 else False if identity_fixtures else (gate == "smoke") if identity_hostinger_smoke else False if (p6_retry or p6_profit or p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
+        required = False if (geo10 or geo09 or geo08 or geo07 or geo06 or geo05 or geo04 or geo03 or geo02 or geo01_repair or geo01_targeted) else (gate == "ci") if geo01 else (gate == "sweep") if ux06_final else False if ux06_directed else (gate == "sweep") if ux05_causal else False if favicon_causal else (gate in ("sweep","smoke")) if configuracion_causal else (gate == "sweep") if homologacion_retry else (gate == "smoke") if fn06_p2 else False if identity_fixtures else (gate == "smoke") if (identity_hostinger_smoke or identity_admin_qa_smoke) else False if (p6_retry or p6_profit or p5_flow_backend or p4_rev_backend or p4_backend or p3_backend or lote13_compras_live or lote13_compras_geometry) else (gate == "sweep") if lote12_topologia_recovery else False if lote12_topologia_live else (gate == "sweep") if lote11_form_retry else False if (lote10_live_retry or lote11_evidence_retry or lote11_certificacion or lote11_form_live or lote11_detail_live) else (gate in ("ci","sweep","smoke")) if (lote10_inventario or lote11_productos) else (gate in ("ci", "smoke")) if lote09_admin else False if lote04_live_only else (gate in ("ci","sweep","smoke")) if (lote03_formularios or lote04_formularios or lote05_formularios or lote06_formularios or lote07_login_recovery or lote07_comercial or lote08_roles) else (gate == "ci") if lote02_segmentacion else (gate == "sweep") if lote02_granular_retry else (gate in ("ci", "sweep", "smoke")) if lote02_granular else (gate == "sweep") if lote02_retry else False if (cxp_retry or cxc_retry) else (gate in ("ci","smoke")) if (supplier_forms or receipt_integral or sales_lists or cxp_integral or cxc_integral or lote15_listas or lote16_detalles or lote17_ventas or lote18_finanzas or lote19_operaciones or lote21_detalles) else ((gate == "sweep") if catalog_retry else (not (recovery or post_v10 or product_retry or consumer_batch or purchase_batch or purchase_editor_batch or administration_batch or administration_retry) and (one or any(fnmatch.fnmatchcase(p, pattern) for p in changed for pattern in paths))))
         out.write(gate + "=" + ("true" if required else "false") + "\n")
     out.write("one_shot=" + ("true" if one or recovery else "false") + "\n")
     out.write("recovery=" + ("true" if recovery else "false") + "\n")

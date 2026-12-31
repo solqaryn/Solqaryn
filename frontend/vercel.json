@@ -95,6 +95,11 @@
   ],
   "headers": [
     {
+      "source": "/(.*)",
+      "has": [{ "type": "host", "value": "admin.solqarynqa.cloud" }],
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
       "source": "/(.*-[A-Za-z0-9]{8,}\\.(?:js|css))",
       "headers": [
         {
