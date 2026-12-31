@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 8
+          fetch-depth: 3
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -26,17 +26,12 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = d1c8aba0c32c41138c9c5b1a2742bf1fdcf31405
-          test "$(git rev-parse HEAD^^)" = 4fe662aad78d7ced9b0c8c5897a6a343cf2d5329
-          test "$(git rev-parse HEAD^^^)" = ab04890c9c674cfe9a01f9bbb9c041f8efe3d9e3
-          test "$(git rev-parse HEAD^^^^)" = 02f0463b2bfc84750a3ecbe2d860c3572b58a9fe
-          test "$(git rev-parse HEAD^^^^^)" = d329fa852f1736bde3e8a19f86a183496cd40e84
-          test "$(git rev-parse HEAD^^^^^^)" = e36e35099ce1958a1387cad156681749f43ca710
-          test "$(git rev-parse HEAD^^^^^^^)" = 645254c4cdccd4777a6cb9a16c597260ec554ba5
+          test "$(git rev-parse HEAD^)" = 3cf5826fc022cbfe588bed9b6f7d6984104831b9
+          test "$(git rev-parse HEAD^^)" = 22643f606dc574b55fd764ff96774482722cf68b
           node scripts/verify-project-scope.mjs
-          git diff --check 645254c4cdccd4777a6cb9a16c597260ec554ba5 HEAD
-          git diff --name-only 645254c4cdccd4777a6cb9a16c597260ec554ba5 HEAD | sort > /tmp/factura-cambios
-          printf '%s\n' '.github/workflows/qa-factura-premium.yml' 'CHANGELOG_AI.md' 'backend/src/Infrastructure/Services/QuestPdfFacturaPerfilesService.cs' 'backend/src/Infrastructure/Services/QuestPdfFacturaService.cs' 'backend/tests/Solqaryn.Tests/QaFacturaPremiumTests.cs' 'docs/adr/QA_FACTURA_PREMIUM_20261231.md' 'frontend/e2e/qa-factura-premium.spec.ts' 'frontend/src/app/features/facturas/factura-premium.component.spec.ts' 'frontend/src/app/features/facturas/factura-view.component.html' 'frontend/src/app/features/facturas/factura-view.component.scss' 'frontend/src/app/features/facturas/factura-view.component.ts' | sort > /tmp/factura-esperados
+          git diff --check 3cf5826fc022cbfe588bed9b6f7d6984104831b9 HEAD
+          git diff --name-only 3cf5826fc022cbfe588bed9b6f7d6984104831b9 HEAD | sort > /tmp/factura-cambios
+          printf '%s\n' '.github/qa/qa-ux04-contable-facturas/qa-ux04-contable-facturas.qa.ts' '.github/workflows/qa-factura-premium.yml' '.github/workflows/qa-ux04-contable-facturas.yml' 'backend/src/Application/DTOs/FacturaDto.cs' 'backend/src/Application/Services/FacturaService.cs' 'backend/src/Infrastructure/Services/QuestPdfFacturaPerfilesService.cs' 'backend/tests/Solqaryn.Tests/QaFacturaPremiumTests.cs' 'docs/adr/QA_FACTURA_PREMIUM_20261231.md' 'frontend/e2e/qa-factura-premium.spec.ts' 'frontend/src/app/core/models/factura.model.ts' 'frontend/src/app/features/facturas/factura-premium.component.spec.ts' 'frontend/src/app/features/facturas/factura-view.component.html' 'frontend/src/app/features/facturas/factura-view.component.scss' | sort > /tmp/factura-esperados
           diff -u /tmp/factura-esperados /tmp/factura-cambios
   frontend:
     needs: contrato

@@ -157,6 +157,7 @@
   th:nth-last-child(-n + 2), td:nth-last-child(-n + 2) { text-align: right; white-space: nowrap; }
 }
 
+.codigo-comercial { display:block; font-size:.85em; font-weight:600; overflow-wrap:anywhere; }
 .clasificacion-termica { display: none; }
 
 .resumen {

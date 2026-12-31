@@ -455,6 +455,7 @@ public class FacturaService : IFacturaService
         {
             ProductoId = d.ProductoId,
             ProductoVarianteId = d.ProductoVarianteId,
+            ProductoCodigo = string.IsNullOrWhiteSpace(d.ProductoCodigo) ? d.VarianteSku : d.ProductoCodigo,
             ProductoNombre = d.ProductoNombre,
             ProductoMarca = d.ProductoMarca,
             ProductoModelo = d.ProductoModelo,

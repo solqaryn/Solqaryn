@@ -37,7 +37,7 @@ async function post(ctx:APIRequestContext,path:string,body:Record<string,unknown
 }
 
 
-async function start(p:Page,user='e2e_admin'){
+async function start(p:Page,user='e2e_browser'){
  await p.goto('/login');await p.locator('input[formcontrolname="nombreUsuario"]').fill(user);
  await p.locator('input[formcontrolname="password"]').fill(process.env.PHASE7_ADMIN_PASSWORD!);
  await p.locator('button[type="submit"]').click();

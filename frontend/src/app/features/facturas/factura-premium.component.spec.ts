@@ -73,6 +73,18 @@ describe('Factura premium · QA sin transporte real',()=>{
     expect(fx.nativeElement.querySelector('.resumen').textContent).not.toContain('Costo de envío');
     expect(fx.componentInstance.tieneEnvio(factura(true))).toBe(true);
   });
+  it('distingue productos homónimos por códigos históricos sin exhibir IDs',()=>{
+    const linea=f.detalles[0];
+    f.detalles=[{...linea,productoNombre:'Billetera',productoCodigo:'BIL-001',varianteSku:'BIL-001'},
+      {...linea,productoId:2,productoNombre:'Billetera',productoCodigo:'BIL-002',varianteSku:'SKU-002'},
+      {...linea,productoId:999,productoNombre:'Billetera sin código',productoCodigo:null,varianteSku:undefined}];
+    const fx=crear(); const codes=Array.from(fx.nativeElement.querySelectorAll('.codigo-comercial')) as HTMLElement[];
+    expect(codes.length).toBe(2);
+    expect(codes[0].textContent?.trim()).toBe('Código: BIL-001');
+    expect(codes[1].textContent).toContain('Código: BIL-002');
+    expect(codes[1].textContent).toContain('SKU: SKU-002');
+    expect(codes.map(x=>x.textContent).join(' ')).not.toContain('999');
+  });
   it('omite el RTN opcional no registrado, sin ocultar la factura',()=>{
     f.empresaRTN=undefined; f.clienteIdentidadORTN=undefined;
     const fx=crear(); const hoja=fx.nativeElement.querySelector('.factura-sheet');

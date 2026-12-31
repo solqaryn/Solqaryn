@@ -4,6 +4,8 @@ public class FacturaDetalleDto
 {
     public int ProductoId { get; set; }
     public int? ProductoVarianteId { get; set; }
+    /// <summary>Código comercial histórico; no es el identificador de base de datos.</summary>
+    public string? ProductoCodigo { get; set; }
     public string ProductoNombre { get; set; } = string.Empty;
     public string ProductoMarca { get; set; } = string.Empty;
     public string ProductoModelo { get; set; } = string.Empty;

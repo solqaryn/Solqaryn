@@ -8,7 +8,7 @@ function factura(envio = false) {
     clienteIdentidadORTN:'RTN QA cliente',vendedorNombreUsuario:'QA',importeBruto:1200,subtotal:1200,descuento:0,impuesto:180,
     impuestoIncluido:0,impuestoAdicional:180,costoEnvio: envio?20:0,costoEnvioId:envio?4:undefined,envioExonerado:false,
     total:envio?1400:1380,totalPagado:0,saldoPendiente:envio?1400:1380,metodoPago:'Efectivo',estadoPago:'Pendiente',
-    detalles:[{productoId:1,productoNombre:'Bolso QA',productoMarca:'Marca QA',productoModelo:'Modelo QA',cantidad:2,precioUnitario:600,descuento:0,impuesto:180,subtotal:1200,totalLinea:1380}],
+    detalles:[{productoId:1,productoNombre:'Bolso QA',productoCodigo:'BOL-001',varianteSku:'BOL-001',productoMarca:'Marca QA',productoModelo:'Modelo QA',cantidad:1,precioUnitario:600,descuento:0,impuesto:90,subtotal:600,totalLinea:690},{productoId:2,productoNombre:'Bolso QA',productoCodigo:'BOL-002',varianteSku:'SKU-002',productoMarca:'Marca QA',productoModelo:'Modelo QA',cantidad:1,precioUnitario:600,descuento:0,impuesto:90,subtotal:600,totalLinea:690}],
     pagos:[],descuentosAplicados:[],impuestosAplicados:[{impuestoId:1,nombre:'ISV',tasa:15,baseImponible:1200,monto:180}] };
 }
 
@@ -60,6 +60,9 @@ async function preparar(page: Page, empresaid: number, restringido = false) {
   await expect(hoja).toBeVisible();
   await expect(hoja).toContainText(marca);
   await expect(hoja).toContainText('RTN QA emisor');
+  await expect(hoja.locator('.codigo-comercial')).toHaveCount(2);
+  await expect(hoja.locator('.codigo-comercial').first()).toHaveText('Código: BOL-001');
+  await expect(hoja.locator('.codigo-comercial').last()).toContainText('Código: BOL-002');
   await expect(hoja).toContainText('No constituye comprobante fiscal autorizado');
   await expect(hoja.locator('img')).toHaveAttribute('src',logo);
   await expect.poll(()=>hoja.locator('img').evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);

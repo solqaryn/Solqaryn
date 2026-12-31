@@ -37,7 +37,7 @@ public sealed class QaFacturaPremiumTests
             EmpresaNombre="Empresa QA", EmpresaRTN="RTNQAEMISOR", ClienteNombre="Cliente QA", ClienteIdentidadORTN="RTNQACLIENTE",
             VendedorNombreUsuario="QA", MetodoPago="Efectivo", EstadoPago="Pendiente", ImporteBruto=1200, Subtotal=1200,
             Impuesto=180, ImpuestoAdicional=180, Total=1380, SaldoPendiente=1380,
-            Detalles=[new FacturaDetalleDto {ProductoId=1,ProductoNombre="Bolso QA",Cantidad=2,PrecioUnitario=600,Subtotal=1200,TotalLinea=1380}]
+            Detalles=[new FacturaDetalleDto {ProductoId=1,ProductoNombre="Bolso QA",ProductoCodigo="BIL-014A",VarianteSku="BIL-014A",Cantidad=2,PrecioUnitario=600,Subtotal=1200,TotalLinea=1380}]
         };
         var original = await servicio.GenerarPdfAsync(dto, formato);
         Assert.StartsWith("%PDF-", System.Text.Encoding.ASCII.GetString(original,0,5));
@@ -56,6 +56,8 @@ public sealed class QaFacturaPremiumTests
         var texto = Extraer(original);
         Assert.Contains("F-QA-42",texto);
         Assert.Contains("S-QA-42",texto);
+        Assert.Contains("CÓDIGO:BIL-014A",texto);
+        Assert.Equal(1,Regex.Matches(texto,"BIL-014A").Count);
         Assert.Contains("RTNQAEMISOR",texto);
         Assert.Contains("RTNQACLIENTE",texto);
         Assert.Contains("NOCONSTITUYECOMPROBANTEFISCAL",texto);
@@ -186,6 +188,38 @@ public sealed class QaFacturaPremiumTests
             var contenido=new ByteArrayContent(Convert.FromBase64String(base64));
             contenido.Headers.ContentType=new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
             return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=contenido});
+        }
+    }
+
+    [Fact]
+    public void CodigoComercialSeProyectaSoloDesdeDetalleHistorico()
+    {
+        var factura = new Factura {NumeroFactura="FAC-QA",Detalles=[
+            new FacturaDetalle {ProductoId=10,ProductoNombre="Billetera",ProductoCodigo="BIL-A",VarianteSku="SKU-A",Cantidad=1,PrecioUnitario=120,Subtotal=120},
+            new FacturaDetalle {ProductoId=11,ProductoNombre="Billetera",VarianteSku="BIL-B",Cantidad=1,PrecioUnitario=130,Subtotal=130},
+            new FacturaDetalle {ProductoId=999,ProductoNombre="Billetera sin código",Cantidad=1,PrecioUnitario=140,Subtotal=140}]};
+        var metodo=typeof(FacturaService).GetMethod("ToDto",BindingFlags.Static|BindingFlags.NonPublic);
+        Assert.NotNull(metodo);
+        var dto=Assert.IsType<FacturaDto>(metodo!.Invoke(null,[factura]));
+        Assert.Equal("BIL-A",dto.Detalles[0].ProductoCodigo);
+        Assert.Equal("SKU-A",dto.Detalles[0].VarianteSku);
+        Assert.Equal("BIL-B",dto.Detalles[1].ProductoCodigo);
+        Assert.Null(dto.Detalles[2].ProductoCodigo);
+        Assert.Equal(390m,dto.Detalles.Sum(detalle=>detalle.Subtotal));
+    }
+    [Fact]
+    public void CodigoSkuYBarraSonUnicosEnCadaEmpresaNoGlobalmente()
+    {
+        var opciones = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase("codigo-tenant-model-" + Guid.NewGuid()).Options;
+        using var db = new AppDbContext(opciones);
+        var entidad = db.Model.FindEntityType(typeof(ProductoVariante));
+        Assert.NotNull(entidad);
+        var indices = entidad!.GetIndexes().Where(x=>x.IsUnique).ToList();
+        foreach (var campo in new[]{"Sku","CodigoBarras"})
+        {
+            Assert.Contains(indices,x=>x.Properties.Select(p=>p.Name).SequenceEqual(new[]{"EmpresaUnicidad",campo}));
+            Assert.DoesNotContain(indices,x=>x.Properties.Count==1 && x.Properties[0].Name==campo);
         }
     }
 }

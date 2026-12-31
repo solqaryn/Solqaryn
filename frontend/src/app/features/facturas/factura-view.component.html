@@ -367,10 +367,13 @@
                 <td class="col-cantidad">{{ d.cantidad }}</td>
                 <td class="col-producto">
                   {{ d.productoNombre }}
-                  @if (d.varianteColor || d.varianteTalla || d.varianteSku) {
-                    <small class="variante-detalle"> · {{ d.varianteColor || '' }}{{ d.varianteColor && d.varianteTalla ? ' · ' : '' }}{{ d.varianteTalla || '' }}{{ (d.varianteColor || d.varianteTalla) && d.varianteSku ? ' · ' : '' }}{{ d.varianteSku || '' }}</small>
+                  @if (d.productoCodigo?.trim() || d.varianteSku?.trim()) {
+                    <small class="codigo-comercial">Código: {{ d.productoCodigo?.trim() || d.varianteSku?.trim() }}@if (d.productoCodigo?.trim() && d.varianteSku?.trim() && d.productoCodigo?.trim()?.toUpperCase() !== d.varianteSku?.trim()?.toUpperCase()) { · SKU: {{ d.varianteSku }}}</small>
                   }
-                  <span class="clasificacion-termica">{{ d.productoMarca }} · {{ d.productoModelo }}@if (d.varianteColor) { · {{ d.varianteColor }}}@if (d.varianteTalla) { · {{ d.varianteTalla }}}@if (d.varianteSku) { · {{ d.varianteSku }}}</span>
+                  @if (d.varianteColor || d.varianteTalla) {
+                    <small class="variante-detalle"> · {{ d.varianteColor || '' }}{{ d.varianteColor && d.varianteTalla ? ' · ' : '' }}{{ d.varianteTalla || '' }}</small>
+                  }
+                  <span class="clasificacion-termica">{{ d.productoMarca }} · {{ d.productoModelo }}@if (d.varianteColor) { · {{ d.varianteColor }}}@if (d.varianteTalla) { · {{ d.varianteTalla }}}</span>
                 </td>
                 <td class="col-marca">{{ d.productoMarca }}</td>
                 <td class="col-modelo">{{ d.productoModelo }}</td>

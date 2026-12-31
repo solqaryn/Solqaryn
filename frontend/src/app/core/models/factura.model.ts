@@ -24,6 +24,7 @@ export interface FacturaFormatoPdf {
 export interface FacturaDetalle {
   productoId: number;
   productoVarianteId?: number;
+  productoCodigo?: string | null;
   productoNombre: string;
   productoMarca: string;
   productoModelo: string;

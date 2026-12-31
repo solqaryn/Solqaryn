@@ -426,6 +426,16 @@ public sealed class QuestPdfFacturaPerfilesService : IFacturaPdfService
     private static decimal ObtenerImporteBruto(FacturaDto factura) =>
         factura.ImporteBruto > 0 ? factura.ImporteBruto : factura.Detalles.Sum(x => x.Subtotal);
 
+    private static string? CodigoProducto(FacturaDetalleDto detalle)
+    {
+        var codigo = string.IsNullOrWhiteSpace(detalle.ProductoCodigo) ? null : detalle.ProductoCodigo.Trim();
+        var sku = string.IsNullOrWhiteSpace(detalle.VarianteSku) ? null : detalle.VarianteSku.Trim();
+        if (codigo is null && sku is null) return null;
+        if (codigo is null || string.Equals(codigo, sku, StringComparison.OrdinalIgnoreCase))
+            return $"Código: {sku ?? codigo}";
+        return sku is null ? $"Código: {codigo}" : $"Código: {codigo} · SKU: {sku}";
+    }
+
     private static string ConstruirProductoCompacto(FacturaDetalleDto detalle)
     {
         var clasificacion = string.Join(" · ", new[]
@@ -434,7 +444,7 @@ public sealed class QuestPdfFacturaPerfilesService : IFacturaPdfService
             detalle.ProductoModelo,
             detalle.VarianteColor,
             detalle.VarianteTalla,
-            detalle.VarianteSku
+            CodigoProducto(detalle)
         }.Where(x => !string.IsNullOrWhiteSpace(x)));
         return string.IsNullOrWhiteSpace(clasificacion)
             ? detalle.ProductoNombre
@@ -447,7 +457,7 @@ public sealed class QuestPdfFacturaPerfilesService : IFacturaPdfService
         {
             detalle.VarianteColor,
             detalle.VarianteTalla,
-            detalle.VarianteSku
+            CodigoProducto(detalle)
         }.Where(x => !string.IsNullOrWhiteSpace(x)));
         return string.IsNullOrWhiteSpace(variante)
             ? detalle.ProductoNombre
