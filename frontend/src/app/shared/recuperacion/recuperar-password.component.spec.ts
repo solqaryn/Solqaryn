@@ -25,8 +25,23 @@ describe('AUTH07 recuperación de contraseña',()=>{
     const fixture=TestBed.createComponent(RecuperarPasswordComponent);
     const enviar=vi.fn(()=>of({success:true,data:{canales:[]}}));
     fixture.componentRef.setInput('enviar',enviar);fixture.detectChanges();
-    const c=fixture.componentInstance;c.identificador.setValue('qa-personal');c.canal.setValue(2);c.solicitar();
+    const c=fixture.componentInstance;c.identificador.setValue('qa-personal');c.canal.setValue(2);fixture.detectChanges();
+    const boton:HTMLButtonElement=fixture.nativeElement.querySelector('button[type="submit"]');expect(boton.disabled).toBe(true);
+    expect(fixture.nativeElement.querySelectorAll('select option').length).toBe(0);
+    c.solicitar();
     expect(enviar.mock.calls).toEqual([['canales',{}]]);expect(c.estado()).toBe('solicitar');fixture.destroy();
+  });
+  it('habilita el envío sólo con un canal informado por la ruta y un identificador válido',()=>{
+    const fixture=TestBed.createComponent(RecuperarPasswordComponent);
+    const enviar=vi.fn((op:string,_body:unknown)=>of({success:true,data:op==='canales'?{canales:[1]}:{referencia:'12345678-abcd-1234-abcd-123456789abc'}}));
+    fixture.componentRef.setInput('enviar',enviar);fixture.detectChanges();
+    const c=fixture.componentInstance;const boton:HTMLButtonElement=fixture.nativeElement.querySelector('button[type="submit"]');
+    expect(boton.disabled).toBe(true);expect(c.canal.value).toBe(1);
+    c.identificador.setValue('qa-operador');fixture.detectChanges();expect(boton.disabled).toBe(false);
+    c.canal.setValue(3);fixture.detectChanges();expect(boton.disabled).toBe(true);c.solicitar();
+    expect(enviar.mock.calls).toEqual([['canales',{}]]);
+    c.canal.setValue(1);fixture.detectChanges();expect(boton.disabled).toBe(false);c.solicitar();
+    expect(enviar.mock.calls[1][0]).toBe('solicitar');fixture.destroy();
   });
   it('consume fragmento estricto y lo retira sin propagación del secreto',()=>{
     const id='12345678abcd1234abcd123456789abc';const prueba='a'.repeat(64);

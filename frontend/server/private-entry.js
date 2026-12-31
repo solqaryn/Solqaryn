@@ -8,19 +8,21 @@ const HASH=require('node:crypto').createHash('sha256').update(SCRIPT).digest('ba
 // No almacenamiento de credenciales, cookies ni tokens de recuperación.
 const RECOVERY_SCRIPT=`(()=>{
  const q=id=>document.getElementById(id), login=q('login-form'), panel=q('recuperacion'), aviso=q('rec-aviso');
- let referencia='',token='',expira=0,nonce='',busy=false;
+ let referencia='',token='',expira=0,nonce='',busy=false,canalesDisponibles=[];
+ const puedeSolicitar=()=>!busy&&canalesDisponibles.includes(Number(q('rec-canal').value))&&q('rec-identificador').value.trim().length>0&&q('rec-identificador').value.length<=150;
+ const sincronizarCanales=()=>{q('rec-canal').disabled=busy||canalesDisponibles.length===0;q('rec-enviar').disabled=!puedeSolicitar();};
  const show=etapa=>{for(const e of ['solicitar','confirmar','restablecer'])q('rec-'+e).hidden=e!==etapa;};
  const limpiar=()=>{referencia='';token='';expira=0;nonce='';for(const e of ['rec-identificador','rec-codigo','rec-clave','rec-repetir'])q(e).value='';};
  const abrir=(cargar=true)=>{login.hidden=true;q('rec-abrir').hidden=true;panel.hidden=false;show('solicitar');if(cargar)void canales();};
  const cerrar=()=>{limpiar();aviso.textContent='';panel.hidden=true;login.hidden=false;q('rec-abrir').hidden=false;};
  async function enviar(op,datos){
   if(busy)throw Error();busy=true;panel.setAttribute('aria-busy','true');
-  for(const b of panel.querySelectorAll('button'))b.disabled=true;
+  for(const b of panel.querySelectorAll('button'))b.disabled=true;sincronizarCanales();
   try{const r=await fetch(location.pathname,{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({operacion:op,datos})});
    const j=await r.json();if(!r.ok||j.success!==true)throw Error();return j.data;
-  }finally{busy=false;panel.removeAttribute('aria-busy');for(const b of panel.querySelectorAll('button'))b.disabled=false;}
+  }finally{busy=false;panel.removeAttribute('aria-busy');for(const b of panel.querySelectorAll('button'))b.disabled=false;sincronizarCanales();}
  }
- async function canales(){const selector=q('rec-canal');selector.replaceChildren();try{const d=await enviar('canales',{});if(!Array.isArray(d?.canales)||d.canales.some(c=>![1,2,3].includes(c))||new Set(d.canales).size!==d.canales.length)throw Error();for(const c of d.canales){const o=document.createElement('option');o.value=String(c);o.textContent=c===1?'Correo electrónico':c===2?'SMS':'WhatsApp';selector.append(o);}if(!d.canales.length)aviso.textContent='No hay canales de recuperación disponibles en esta dirección.';}catch{error();}}
+ async function canales(){const selector=q('rec-canal');canalesDisponibles=[];selector.replaceChildren();sincronizarCanales();try{const d=await enviar('canales',{});if(!Array.isArray(d?.canales)||d.canales.some(c=>![1,2,3].includes(c))||new Set(d.canales).size!==d.canales.length)throw Error();for(const c of d.canales){const o=document.createElement('option');o.value=String(c);o.textContent=c===1?'Correo electrónico':c===2?'SMS':'WhatsApp';selector.append(o);}canalesDisponibles=[...d.canales];if(!d.canales.length)aviso.textContent='No hay canales de recuperación disponibles en esta dirección.';}catch{error();}finally{sincronizarCanales();}}
  const error=()=>{aviso.textContent='No fue posible completar la recuperación. Comprueba los datos o vuelve a comenzar.';};
  async function comprobar(prueba){try{const d=await enviar('confirmar',{referencia,comprobante:prueba});
   if(typeof d?.tokenRecuperacion!=='string'||!(/^[a-f0-9]{32}\\.[a-f0-9]{64}$/).test(d.tokenRecuperacion)||!Number.isFinite(Date.parse(d.expiraUtc))||Date.parse(d.expiraUtc)<=Date.now())throw Error();
@@ -28,7 +30,8 @@ const RECOVERY_SCRIPT=`(()=>{
  }catch{error();}}
  q('rec-abrir').addEventListener('click',()=>abrir());q('rec-cerrar').addEventListener('click',cerrar);
  q('rec-reinicio').addEventListener('click',()=>{limpiar();show('solicitar');aviso.textContent='';void canales();});
- q('rec-solicitar').addEventListener('submit',async e=>{e.preventDefault();if(busy||![1,2,3].includes(Number(q('rec-canal').value)))return;try{nonce=nonce||crypto.randomUUID();const d=await enviar('solicitar',{identificador:q('rec-identificador').value.trim(),canal:Number(q('rec-canal').value),nonce});
+ q('rec-identificador').addEventListener('input',sincronizarCanales);q('rec-canal').addEventListener('change',sincronizarCanales);
+ q('rec-solicitar').addEventListener('submit',async e=>{e.preventDefault();if(!puedeSolicitar())return;try{nonce=nonce||crypto.randomUUID();const d=await enviar('solicitar',{identificador:q('rec-identificador').value.trim(),canal:Number(q('rec-canal').value),nonce});
   if(typeof d?.referencia!=='string'||!(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i).test(d.referencia))throw Error();
   referencia=d.referencia;nonce='';q('rec-identificador').value='';show('confirmar');aviso.textContent='Si el acceso y el canal son válidos, recibirás instrucciones.';
  }catch{error();}});
@@ -42,7 +45,7 @@ const RECOVERY_SCRIPT=`(()=>{
  }
 })();`;
 const RECOVERY_HASH=require('node:crypto').createHash('sha256').update(RECOVERY_SCRIPT).digest('base64');
-const RECOVERY_HTML='<button id="rec-abrir" type="button">¿Olvidaste tu contraseña?</button><section id="recuperacion" hidden aria-label="Recuperación de contraseña"><h2>Olvidaste tu contraseña</h2><form id="rec-solicitar"><label for="rec-identificador">Usuario</label><input id="rec-identificador" maxlength="150" autocomplete="username" required><label for="rec-canal">Canal</label><select id="rec-canal" required></select><small>Únicamente se envían instrucciones a canales habilitados y verificados.</small><button type="submit">Enviar instrucciones</button></form><form id="rec-confirmar" hidden><p>Abre el enlace del correo o ingresa el código de seis dígitos.</p><label for="rec-codigo">Código de recuperación</label><input id="rec-codigo" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required><button type="submit">Comprobar código</button></form><form id="rec-restablecer" hidden><label for="rec-clave">Nueva contraseña</label><input id="rec-clave" type="password" autocomplete="new-password" minlength="10" maxlength="128" required><label for="rec-repetir">Repite la contraseña</label><input id="rec-repetir" type="password" autocomplete="new-password" minlength="10" maxlength="128" required><small>Usa al menos 10 caracteres, mayúsculas, minúsculas, número y símbolo.</small><button type="submit">Restablecer contraseña</button></form><p id="rec-aviso" role="status" aria-live="polite"></p><button id="rec-reinicio" type="button">Volver a comenzar</button><button id="rec-cerrar" type="button">Volver al inicio de sesión</button></section>';
+const RECOVERY_HTML='<button id="rec-abrir" type="button">¿Olvidaste tu contraseña?</button><section id="recuperacion" hidden aria-label="Recuperación de contraseña"><h2>Olvidaste tu contraseña</h2><form id="rec-solicitar"><label for="rec-identificador">Usuario</label><input id="rec-identificador" maxlength="150" autocomplete="username" required><label for="rec-canal">Canal</label><select id="rec-canal" required disabled></select><small>Únicamente se envían instrucciones a canales habilitados y verificados.</small><button id="rec-enviar" type="submit" disabled>Enviar instrucciones</button></form><form id="rec-confirmar" hidden><p>Abre el enlace del correo o ingresa el código de seis dígitos.</p><label for="rec-codigo">Código de recuperación</label><input id="rec-codigo" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required><button type="submit">Comprobar código</button></form><form id="rec-restablecer" hidden><label for="rec-clave">Nueva contraseña</label><input id="rec-clave" type="password" autocomplete="new-password" minlength="10" maxlength="128" required><label for="rec-repetir">Repite la contraseña</label><input id="rec-repetir" type="password" autocomplete="new-password" minlength="10" maxlength="128" required><small>Usa al menos 10 caracteres, mayúsculas, minúsculas, número y símbolo.</small><button type="submit">Restablecer contraseña</button></form><p id="rec-aviso" role="status" aria-live="polite"></p><button id="rec-reinicio" type="button">Volver a comenzar</button><button id="rec-cerrar" type="button">Volver al inicio de sesión</button></section>';
 
 const headers=Object.freeze({'Cache-Control':'private, no-store, max-age=0','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow, noarchive','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Type':'text/html; charset=utf-8'});
 function address(host,path,customHosts,binding=QA) {

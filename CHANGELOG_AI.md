@@ -1,3 +1,8 @@
+## 2026-12-31 — QA: control de disponibilidad de recuperación en entrada empresarial
+
+- Causa del pendiente AUTH-10: el finally del formulario privado reactivaba el botón de envío incluso sin canales. Se limita el estado habilitado a la lista de canales efectivamente devuelta por la ruta y a un identificador válido; se conserva la validación servidor y se evita solicitud por envío forzado sin canal. Selector y botón inicialmente deshabilitados; errores, respuestas inválidas y listas vacías no habilitan envío. CSP recalculado por el contrato existente; sin cambio de API, DB ni publicación.
+- Node local 8/8, incluye hash CSP y alcance/privacidad de fachada. Se agregan pruebas Chromium dos empresas, tres modalidades y dos tamaños (12 casos), estados de carga/vacío/error/inválido/activo, envío forzado y regresión de teclado e interfaz compartida. Pendiente CI exacta y prueba de publicación autorizada sólo QA. No nuevos servicios, credenciales ni datos de prueba en MySQL.
+
 ## 2026-12-31 — QA: ensayo AUTH-10 por correo, cinco titulares aprobados
 
 - CI 52988623065 (24/24 Graph, Scope Lock y Release) y 69 controles previos. Ensayo real exacto: plataforma, dos ERP y dos clientes, 5/5. Seis correos recibidos, caducidad real del primero de B y renovación, consumo único, aislamiento, reset, revocación, nueva sesión.

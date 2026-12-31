@@ -1,0 +1,51 @@
+name: QA - AUTH10 disponibilidad de canales y regresión de interfaces
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-auth10-ui-disponibilidad.yml'
+permissions:
+  contents: read
+concurrency:
+  group: qa-auth10-ui-disponibilidad
+  cancel-in-progress: false
+jobs:
+  interfaces:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+      - name: Identidad, alcance y cambios exactos
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 8ee01d50721ced6325204d92e7fda917f82c1246
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --name-only HEAD^ HEAD | sort > /tmp/auth10-files
+          printf '%s\n' '.github/workflows/qa-auth10-ui-disponibilidad.yml' 'CHANGELOG_AI.md' 'frontend/e2e-auth07/disponibilidad-auth10.spec.ts' 'frontend/server/private-entry.js' 'frontend/src/app/shared/recuperacion/recuperar-password.component.spec.ts' | sort > /tmp/auth10-expected
+          diff -u /tmp/auth10-expected /tmp/auth10-files
+      - name: Contrato HTTP, Angular y pruebas Chromium dirigidas
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.19.0
+          npm ci
+          node --test public-qa/test/private-entry.test.js public-qa/test/public-journey-api.test.js
+          npm run test:unit -- --include=src/app/shared/recuperacion/recuperar-password.component.spec.ts --include=src/app/features/storefront/storefront-transport-motor.spec.ts
+          npx playwright install --with-deps chromium
+          npx playwright test --config=playwright.auth07.config.ts disponibilidad-auth10.spec.ts recuperacion.spec.ts recuperacion-teclado.spec.ts
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-auth10-ui-disponibilidad
+          path: frontend/test-results/auth07-browser.xml
+          if-no-files-found: warn
+          retention-days: 14
