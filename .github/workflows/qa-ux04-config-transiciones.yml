@@ -83,7 +83,12 @@ jobs:
           git diff --check HEAD^ HEAD
           # Anclaje actualizado al cierre QA de acceso/roles (acta del 25-12-2026).
           # El diff 3105d406..d2f882a no modifica ningún path protegido; la barrera sigue siendo exacta.
-          if [ "$GITHUB_EVENT_BEFORE" = "9e3081cf81947d2f07d4e2e6dce3334b65bee7ab" ]; then
+          if [ "$GITHUB_EVENT_BEFORE" = "6ac6999ec3146c66e8b16b2c687239cd4296eb60" ]; then
+            # El HTTP 400 acreditó que el runner intenta instanciar el proveedor retirado. Recuperar sólo la barrera de prueba local.
+            test "$(git rev-parse HEAD^)" = "6ac6999ec3146c66e8b16b2c687239cd4296eb60"
+            diff -u <(printf '%s\n' '.github/workflows/qa-ux04-config-transiciones.yml' '.github/qa/qa-ux04-config-transiciones/qa-ux04-config-transiciones.qa.ts' 'docs/adr/QA_CONFIGURACION_PREMIUM_20261231.md' 'CHANGELOG_AI.md' | sort) <(git diff --name-only HEAD^ HEAD | sort)
+            git diff --exit-code 6ac6999ec3146c66e8b16b2c687239cd4296eb60 HEAD -- backend frontend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml ops
+          elif [ "$GITHUB_EVENT_BEFORE" = "9e3081cf81947d2f07d4e2e6dce3334b65bee7ab" ]; then
             # Diagnóstico del HTTP inesperado exclusivamente en el fixture local; no cambia runtime.
             test "$(git rev-parse HEAD^)" = "9e3081cf81947d2f07d4e2e6dce3334b65bee7ab"
             diff -u <(printf '%s\n' '.github/workflows/qa-ux04-config-transiciones.yml' '.github/qa/qa-ux04-config-transiciones/qa-ux04-config-transiciones.qa.ts' 'docs/adr/QA_CONFIGURACION_PREMIUM_20261231.md' 'CHANGELOG_AI.md' | sort) <(git diff --name-only HEAD^ HEAD | sort)
@@ -142,12 +147,18 @@ jobs:
           echo "::add-mask::$jwt"
           printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
       - name: Adaptador local no externo, sin alterar el producto
-        if: github.event.before == '64843df6a2cf5b9f8c567ae08ff4cba67f2db9c0' || github.event.before == '61a7e6265bb6d0939dd5ff0a748e4043e9f4e5ed'
+        if: github.event.before == '64843df6a2cf5b9f8c567ae08ff4cba67f2db9c0' || github.event.before == '61a7e6265bb6d0939dd5ff0a748e4043e9f4e5ed' || github.event.before == '6ac6999ec3146c66e8b16b2c687239cd4296eb60'
+        env:
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
         shell: bash
         run: |
           set -euo pipefail
           test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF:$ASPNETCORE_ENVIRONMENT" = 'true:solqaryn/Solqaryn:refs/heads/qa:Development'
-          test "$(git rev-parse HEAD:backend/src/API/Program.cs)" = 14ff98313098234f79f499caec765a60b9e96353
+          if [ "$GITHUB_EVENT_BEFORE" = "6ac6999ec3146c66e8b16b2c687239cd4296eb60" ]; then
+            test "$(git rev-parse HEAD:backend/src/API/Program.cs)" = 2f20fcbd1aca9a8aae00d7ea4d6b2eda378fdb9f
+          else
+            test "$(git rev-parse HEAD:backend/src/API/Program.cs)" = 14ff98313098234f79f499caec765a60b9e96353
+          fi
           test "$(git hash-object '.github/qa/qa-aud09/NoExternalMediaStorage.cs')" = 17eb665305b36662c064e4efb025d00bf23a8fd5
           test "$PHASE7_API_URL" = http://127.0.0.1:5005
           cp '.github/qa/qa-aud09/NoExternalMediaStorage.cs' backend/src/Infrastructure/Services/QaAud09NoExternalMediaStorage.cs

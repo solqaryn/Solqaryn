@@ -1,3 +1,7 @@
+## 2026-12-31 — QA: recuperar fixture sin proveedor retirado y persistencia de tarjetas
+
+- Diagnóstico UX04H 53040947097 acreditó HTTP 400 Cloudinary no configurado. Reusa adaptador fail-closed en checkout local descartable, con hash exacto y sin tocar runtime del repositorio ni activar proveedor. Añade caso real de guardado por tarjeta, conservación de borrador y lectura pública del slogan persistido. No datos reales, compras ni producción. Resultado pendiente.
+
 ## 2026-12-31 — QA: diagnóstico aislado UX04H HTTP 400
 
 - El recorrido 53039852158 pasó alcance, API/MySQL desechable, compilación y unitarias; HTTP 400 en consulta de capacidades globales, antes del recorrido funcional. Diagnóstico del mensaje de respuesta local sin alterar runtime, autoridades ni aserciones. No se da por certificado el control.

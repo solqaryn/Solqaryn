@@ -93,6 +93,49 @@ test('UX04H configuración: confirmación de correo, empresa, secuencia y suscri
   await expect(page.locator('app-alert-dialog').getByRole('heading',{name:'Estado actualizado'})).toBeVisible();await page.locator('app-alert-dialog').getByRole('button',{name:'Aceptar',exact:true}).click();
   await page.getByRole('dialog',{name:'Gestionar empresas',exact:true}).getByRole('button',{name:'Cerrar',exact:true}).click();
   await page.getByRole('dialog',{name:'Empresas y módulos',exact:true}).getByRole('button',{name:'Cerrar',exact:true}).click();
+  // Sólo en la base del runner descartable: verificar guardado independiente y
+  // que el login principal consume la identidad persistida, nunca el borrador.
+  type ConfigGlobal={eslogan?:string;piePaginaTexto?:string;revision?:string};
+  const anteriorCfg=await data<ConfigGlobal>(await plat.get('/empresa-configuracion'),'configuración global original');
+  const nuevoEslogan=label+' slogan',nuevoPie=label+' pie';
+  await page.goto('/plataforma/configuracion');await ancho(page,1280);
+  const general=page.locator('[data-config-card="general"]');
+  await general.click();
+  const campoEslogan=page.locator('input[formcontrolname="eslogan"]');
+  await expect(campoEslogan).toHaveValue(anteriorCfg.eslogan??'');
+  await campoEslogan.fill(nuevoEslogan);
+  await page.getByRole('button',{name:'Volver a configuración',exact:true}).click();
+  await page.locator('[data-config-card="textos"]').click();
+  await page.locator('textarea[formcontrolname="piePaginaTexto"]').fill(nuevoPie);
+  const guardarTexto=page.getByRole('button',{name:'Guardar textos',exact:true});
+  const rt=response(page,'/empresa-configuracion','PUT');
+  await decision(page,guardarTexto,'Confirmar cambios','Guardar cambios',true,writes);
+  const textoR=await rt;const textoDto=textoR.request().postDataJSON();
+  expect(textoDto.seccion).toBe('textos');expect(textoDto.eslogan??'').toBe(anteriorCfg.eslogan??'');
+  await data<ConfigGlobal>(textoR,'guardar únicamente textos');
+  await expect(page.locator('app-alert-dialog').getByRole('heading',{name:'Configuración guardada',exact:true})).toBeVisible();
+  await page.locator('app-alert-dialog').getByRole('button',{name:'Aceptar',exact:true}).click();
+  const soloTexto=await data<ConfigGlobal>(await plat.get('/empresa-configuracion'),'estado persistido de textos');
+  expect(soloTexto.eslogan??'').toBe(anteriorCfg.eslogan??'');expect(soloTexto.piePaginaTexto).toBe(nuevoPie);
+  await page.getByRole('button',{name:'Volver a configuración',exact:true}).click();await general.click();
+  await expect(campoEslogan).toHaveValue(nuevoEslogan);
+  const loginContext=await browser.newContext({baseURL:front,viewport:{width:1440,height:900}});
+  try {
+    const visual=await loginContext.newPage();await guard(visual);await visual.goto('/login');
+    await expect(visual.locator('app-login form')).toBeVisible();
+    await expect(visual.locator('.login-intro')).toBeVisible();
+    expect((await data<ConfigGlobal>(await auth.get('/empresa-configuracion/publica'),'identidad pública antes de guardar')).eslogan??'').toBe(anteriorCfg.eslogan??'');
+    await expect(visual.locator('.login-intro')).not.toContainText(nuevoEslogan);
+    const rg=response(page,'/empresa-configuracion','PUT');
+    await decision(page,page.getByRole('button',{name:'Guardar general',exact:true}),'Confirmar cambios','Guardar cambios',true,writes);
+    const generalR=await rg;expect(generalR.request().postDataJSON().seccion).toBe('general');await data<ConfigGlobal>(generalR,'guardar general');
+    await expect(page.locator('app-alert-dialog').getByRole('heading',{name:'Configuración guardada',exact:true})).toBeVisible();await page.locator('app-alert-dialog').getByRole('button',{name:'Aceptar',exact:true}).click();
+    const persistida=await data<ConfigGlobal>(await plat.get('/empresa-configuracion'),'general persistido');
+    expect(persistida.eslogan).toBe(nuevoEslogan);expect(persistida.piePaginaTexto).toBe(nuevoPie);
+    await visual.reload();await expect(visual.locator('.login-intro .intro-eyebrow')).toHaveText(nuevoEslogan);
+    console.log('QA_CONFIG_PREMIUM_SAVE_INDEPENDIENTE_LOGIN=PASS');
+  } finally {await loginContext.close();}
+  await page.goto('/plataforma');
   const p=await second.newPage();await guard(p);await login(p,clienteBrowser,1);await p.goto('/configuracion');await ancho(p,390);
   await p.locator('[data-config-card="numeraciones"]').click();
   const sec=p.locator('app-secuencia-documento-card');
