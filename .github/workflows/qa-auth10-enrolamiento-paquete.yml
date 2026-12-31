@@ -1,0 +1,55 @@
+name: QA - AUTH10 paquete exacto trabajador verificacion y DDL
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-auth10-enrolamiento-paquete.yml'
+permissions:
+  contents: read
+concurrency:
+  group: qa-auth10-enrolamiento-paquete
+  cancel-in-progress: false
+jobs:
+  package:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      Database__ServerVersion: '8.4.0'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_auth10_enrolamiento_design_only;User=root;Password=root;'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: e3c0e6b6bd643f7732216898dbc443f76afac8a3
+          persist-credentials: false
+      - name: Identidad exacta del candidato aprobado
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = e3c0e6b6bd643f7732216898dbc443f76afac8a3
+          node scripts/verify-project-scope.mjs
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Preparar binario autónomo y script aditivo sin ejecutar ni desplegar
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/qa-verificacion-publish" "$RUNNER_TEMP/qa-verificacion-artifact"
+          dotnet tool restore
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet ef migrations script 20261230053000_QaLiquidacionMonetaria 20261231162100_QaVerificacionContactoCorreoOutbox --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release --output "$RUNNER_TEMP/qa-verificacion-artifact/qa-auth10-verificacion.sql"
+          dotnet publish src/API/Solqaryn.API.csproj --configuration Release --runtime linux-x64 --self-contained true -p:PublishSingleFile=false -p:PublishTrimmed=false --output "$RUNNER_TEMP/qa-verificacion-publish"
+          test -x "$RUNNER_TEMP/qa-verificacion-publish/Solqaryn.API"
+          tar -C "$RUNNER_TEMP/qa-verificacion-publish" -czf "$RUNNER_TEMP/qa-verificacion-artifact/qa-auth10-verificacion-worker-linux-x64.tar.gz" .
+          cd "$RUNNER_TEMP/qa-verificacion-artifact"
+          printf '%s\n' e3c0e6b6bd643f7732216898dbc443f76afac8a3 > revision.txt
+          sha256sum qa-auth10-verificacion.sql qa-auth10-verificacion-worker-linux-x64.tar.gz revision.txt > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-auth10-verificacion-paquete-exacto
+          path: ${{ runner.temp }}/qa-verificacion-artifact/
+          if-no-files-found: error
+          retention-days: 7
