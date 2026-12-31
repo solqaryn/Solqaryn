@@ -55,6 +55,7 @@ internal sealed class GraphCorreoRecuperacion(IConfiguration cfg, HttpClient htt
             !Regex.IsMatch(messageId ?? "", @"\A[a-f0-9]{64}\z", RegexOptions.CultureInvariant) ||
             string.IsNullOrWhiteSpace(texto) || texto.Length > 2048 ||
             !DireccionValida(destino) || !DireccionValida(usuario) ||
+            (CanalCorreoEnsayoQa.Configurado(cfg)&&!string.Equals(destino,usuario,StringComparison.OrdinalIgnoreCase)) ||
             !Guid.TryParseExact(cliente, "D", out _) || string.IsNullOrWhiteSpace(refresh) ||
             refresh.Length > 16384 || refresh.Any(char.IsControl) ||
             string.Equals(usuario, cfg["Smtp:CorreoRemitente"] ?? cfg["Smtp:UsuarioSmtp"], StringComparison.OrdinalIgnoreCase))

@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Solqaryn.Application.Common;
@@ -20,9 +21,10 @@ namespace Solqaryn.Infrastructure.Services;
 
 public static class MotorRecuperacionRegistro
 {
-    public static IServiceCollection AddMotorRecuperacion(this IServiceCollection services)
+    public static IServiceCollection AddMotorRecuperacion(this IServiceCollection services,IConfiguration? configuracion=null,bool autorizarEnsayoQa=false)
     {
-        services.TryAddScoped<ICanalMotorRecuperacion>(_=>new CanalRecuperacionDeshabilitado());
+        services.TryAddScoped<ICanalMotorRecuperacion>(_=>autorizarEnsayoQa&&configuracion is not null&&CanalCorreoEnsayoQa.Configurado(configuracion)
+            ? new CanalCorreoEnsayoQa(configuracion,TimeProvider.System) : new CanalRecuperacionDeshabilitado());
         services.AddScoped(sp=>new ResolverRutaRecuperacion(sp.GetRequiredService<TiendaDireccionResolver>()));
         services.AddScoped(sp=>new ResolverPropietarioRecuperacion(sp.GetRequiredService<AppDbContext>(),sp.GetRequiredService<ResolverRutaRecuperacion>()));
         services.AddScoped(sp=>new RecuperacionBloqueos(sp.GetRequiredService<AppDbContext>()));
@@ -97,7 +99,8 @@ internal sealed class MotorRecuperacionService(AppDbContext db,TimeProvider relo
     private async Task<TitularActual?> TitularAsync(PropietarioRecuperacion p,ContextoRutaRecuperacion ruta,
         CanalContactoRecuperacion canal,DateTime now,CancellationToken ct)
     {
-        if(!canales.Habilitado(canal,ruta.EmpresaEntrada,p.UsuarioId.HasValue))return null;
+        if(!canales.Habilitado(canal,ruta.EmpresaEntrada,p.UsuarioId.HasValue)||
+            canales is CanalCorreoEnsayoQa ensayo&&!ensayo.PermiteTitular(canal,ruta.EmpresaEntrada,p.UsuarioId,p.EmpresaId,p.CuentaClienteId))return null;
         if(p.UsuarioId is int usuario)
         {
             var u=await db.Usuarios.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==usuario,ct);

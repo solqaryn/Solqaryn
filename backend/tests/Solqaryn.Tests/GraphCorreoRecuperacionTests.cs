@@ -42,7 +42,7 @@ public sealed class GraphCorreoRecuperacionTests
             return new(EnvioStatus);
         }
     }
-    private static GraphCorreoRecuperacion Crear(HttpClient http, bool dedicado = true, bool igual = false)
+    private static GraphCorreoRecuperacion Crear(HttpClient http, bool dedicado = true, bool igual = false, bool ensayo = false)
     {
         var cfg = new Dictionary<string, string?> { ["Smtp:CorreoRemitente"] = "facturas@example.invalid" };
         if (dedicado)
@@ -51,6 +51,7 @@ public sealed class GraphCorreoRecuperacionTests
             cfg["GraphSeguridad:OAuth2ClientId"] = "11111111-1111-1111-1111-111111111111";
             cfg["GraphSeguridad:OAuth2RefreshToken"] = "fixture-refresh";
         }
+        if(ensayo)cfg["EnsayoCorreoQa:Activo"]="true";
         return new(new ConfigurationBuilder().AddInMemoryCollection(cfg).Build(), http, TimeProvider.System);
     }
     private static Task<TransicionCorreoSeguridad> Enviar(GraphCorreoRecuperacion t, bool vigente = true) =>
@@ -109,6 +110,15 @@ public sealed class GraphCorreoRecuperacionTests
     {
         var p=new Proveedor{ExcepcionEnvio=true};using var http=new HttpClient(p);var r=await Enviar(Crear(http));
         Assert.Equal(ResultadoEnvioSeguridad.EntregaIncierta,r.Resultado);Assert.False(r.PuedeReintentar);Assert.Equal(1,p.Envios);
+    }
+    [Fact]
+    public async Task EnsayoSoloPermiteBuzonDedicado()
+    {
+        var p=new Proveedor(); using var http=new HttpClient(p); var t=Crear(http,ensayo:true);
+        Assert.False((await Enviar(t)).AceptadoPorServidor);
+        Assert.Equal(0,p.Tokens); Assert.Equal(0,p.Envios);
+        var r=await t.EntregarAsync(Remitente,"fixture",Id,_=>Task.FromResult(true),DateTime.UtcNow.AddMinutes(1),CancellationToken.None);
+        Assert.True(r.AceptadoPorServidor);Assert.Equal(1,p.Tokens);Assert.Equal(1,p.Envios);
     }
     [Fact]
     public async Task TokenTemporalReintentaSoloAntesDeTransmitir()

@@ -168,7 +168,8 @@ builder.Services.AddScoped<ICostoEnvioService, CostoEnvioService>();
 builder.Services.AddScoped<ICalculoService, CalculoService>();
 builder.Services.AddScoped<IPerfilService, PerfilService>();
 builder.Services.AddScoped<IIntentosAccesoService,IntentosAccesoService>();
-builder.Services.AddMotorRecuperacion();
+// El opt-in de ensayo es excepcional y sólo en el Render QA compartido acreditado.
+builder.Services.AddMotorRecuperacion(builder.Configuration,builder.Environment.IsStaging()&&renderSharedQa);
 builder.Services.AddScoped<IPoliticaIntentosService,PoliticaIntentosService>();
 builder.Services.AddScoped<ContactoRecuperacionService>();
 builder.Services.AddScoped<IContactoRecuperacionPersonalService>(sp=>sp.GetRequiredService<ContactoRecuperacionService>());

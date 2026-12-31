@@ -1,0 +1,85 @@
+name: QA - AUTH10 ensayo correo acotado
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-auth10-email-trial.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-auth10-email-trial
+  cancel-in-progress: false
+jobs:
+  verify-and-package:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: qa-local-fixture-only
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -h localhost" --health-interval=10s --health-timeout=5s --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      Database__ServerVersion: '8.4.0'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_auth10_email_trial_only;User=root;Password=qa-local-fixture-only;'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identidad QA y preservación V107
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 3f29dc3e2635a6aef55e25f55b23ede534841f68
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- frontend backend/src/Infrastructure.Migrations
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163721373893 | jq -e '.run_id==52884579586 and .conclusion=="success"' >/dev/null
+          test "$ASPNETCORE_ENVIRONMENT" = Development
+          echo 'QA_AUTH10_EMAIL_TRIAL_SCOPE_PASS'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilar y probar límites, Graph simulado, MySQL y recuperación
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~CanalCorreoEnsayoQaTests|FullyQualifiedName~GraphCorreoRecuperacionTests|FullyQualifiedName~QaAuth04CorreoRecuperacionMySqlTests|FullyQualifiedName~QaAuth03MotorRecuperacionMySqlTests|FullyQualifiedName~QaAuth08|FullyQualifiedName~QaAuth01ContactoRecuperacionMySqlTests|FullyQualifiedName~RecuperacionEnlaceSeguroTests|FullyQualifiedName~EstadoOutboxRecuperacionTests|FullyQualifiedName~Priority3AuthorizationSurfaceTests|FullyQualifiedName~TenantBackupContractTests' --logger 'trx;LogFileName=qa-auth10-email-trial.trx'
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release
+          echo 'QA_AUTH10_EMAIL_TRIAL_DIRECTED_PASS'
+      - name: Empaquetar binario autónomo sin desplegar ni iniciar servicio
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet publish src/API/Solqaryn.API.csproj --configuration Release --runtime linux-x64 --self-contained true -p:PublishSingleFile=false -p:PublishTrimmed=false --output "$RUNNER_TEMP/qa-email-publish"
+          test -x "$RUNNER_TEMP/qa-email-publish/Solqaryn.API"
+          tar -C "$RUNNER_TEMP/qa-email-publish" -czf "$RUNNER_TEMP/qa-auth10-email-worker-linux-x64.tar.gz" .
+          sha256sum "$RUNNER_TEMP/qa-auth10-email-worker-linux-x64.tar.gz" | sed "s|$RUNNER_TEMP/||" > "$RUNNER_TEMP/qa-auth10-email-worker.sha256"
+          git rev-parse HEAD > "$RUNNER_TEMP/qa-auth10-email-worker.commit"
+          echo 'QA_AUTH10_EMAIL_WORKER_PACKAGE_ONLY_PASS'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          name: qa-auth10-email-worker-package
+          path: |
+            ${{ runner.temp }}/qa-auth10-email-worker-linux-x64.tar.gz
+            ${{ runner.temp }}/qa-auth10-email-worker.sha256
+            ${{ runner.temp }}/qa-auth10-email-worker.commit
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-auth10-email-trial-test-results
+          path: backend/**/TestResults/qa-auth10-email-trial.trx
+          if-no-files-found: warn
+          retention-days: 14

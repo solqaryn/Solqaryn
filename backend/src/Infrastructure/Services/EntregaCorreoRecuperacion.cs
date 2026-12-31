@@ -143,7 +143,9 @@ internal sealed class EntregaCanalRecuperacion(IServiceScopeFactory scopes,TimeP
         RecuperacionBloqueos locks,PistaEntregaRecuperacion p,Elementos e,CancellationToken ct)
     {
         var d=e.Desafio;var now=Ahora();
-        if(!Activado||!sp.GetRequiredService<ICanalMotorRecuperacion>().Habilitado(canal,p.Entrada,p.Propietario.UsuarioId.HasValue)||
+        var canales=sp.GetRequiredService<ICanalMotorRecuperacion>();
+        if(!Activado||!canales.Habilitado(canal,p.Entrada,p.Propietario.UsuarioId.HasValue)||
+            canales is CanalCorreoEnsayoQa ensayo&&!ensayo.PermiteTitular(canal,p.Entrada,p.Propietario.UsuarioId,p.Propietario.EmpresaId,p.Propietario.CuentaClienteId)||
             d.Estado!=EstadoRecuperacion.Pendiente||d.Canal!=canal||
             d.TipoPrueba!=(canal==CanalContactoRecuperacion.Correo?TipoPruebaRecuperacion.Enlace:TipoPruebaRecuperacion.Otp)||d.ExpiraUtc<=now||d.EmpresaEntradaId!=p.Entrada||d.ContactoId<=0||
             d.ClaveVersion is not >0||d.ComprobanteHmac is not {Length:32})return null;
@@ -277,6 +279,9 @@ internal sealed class EntregaCanalRecuperacion(IServiceScopeFactory scopes,TimeP
             var db=scope.ServiceProvider.GetRequiredService<AppDbContext>();
             await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted,ct);
             pistas=await scope.ServiceProvider.GetRequiredService<RecuperacionBloqueos>().DescubrirEntregaAsync(canal,Ahora(),ct);
+            // Un ensayo no adjudica, cancela ni modifica filas de otros titulares.
+            if(scope.ServiceProvider.GetRequiredService<ICanalMotorRecuperacion>() is CanalCorreoEnsayoQa ensayo)
+                pistas=pistas.Where(p=>ensayo.PermiteTitular(canal,p.Entrada,p.Propietario.UsuarioId,p.Propietario.EmpresaId,p.Propietario.CuentaClienteId)).ToArray();
             await tx.CommitAsync(ct);
         }
         int procesados=0;

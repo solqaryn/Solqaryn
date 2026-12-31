@@ -58,7 +58,9 @@ public static class RecuperacionCorreoHost
             default:
                 throw new InvalidOperationException("Proveedor de seguridad no acreditado.");
         }
-        b.Services.AddSingleton<ICanalMotorRecuperacion,CanalCorreoTrabajador>();
+        b.Services.AddSingleton<ICanalMotorRecuperacion>(sp=>CanalCorreoEnsayoQa.Configurado(b.Configuration)
+            ?new CanalCorreoEnsayoQa(b.Configuration,sp.GetRequiredService<TimeProvider>())
+            :new CanalCorreoTrabajador(b.Configuration));
         b.Services.AddSingleton<EntregaCorreoRecuperacion>();
         b.Services.AddHostedService<ServicioCorreoRecuperacion>();
         using var host=b.Build();await host.RunAsync();

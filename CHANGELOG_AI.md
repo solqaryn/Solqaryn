@@ -1,3 +1,7 @@
+## 2026-12-30 — QA AUTH-10: ensayo temporal y acotado de correo de recuperación
+
+- Autorización expresa del titular: ensayo temporal exclusivamente QA, buzón de seguridad ya acreditado, sin nuevos contenedores ni compras. Se habilita un canal de prueba sólo para pares de ruta/titular autorizados, con vencimiento UTC, sin fallback de configuración inválida; el motor y worker rechazan titulares ajenos y Graph rechaza otro buzón antes del token. Empaquetado autónomo linux-x64 mediante CI; no se activa, no se despliega ni se certifica todavía. Sin cambios de esquema, frontend, producción o proveedores distintos. Matriz V107 se conserva. MAPA_ARQUITECTURA: mismo motor/worker; despliegue temporal documentado, no migración definitiva.
+
 ## 2026-12-30 — QA AUD-09: protección de numeración fiscal interna en configuración
 
 - Cierre AUD-08 circunscrito a P1.01–P10.05 y P6.02 acreditado; el propietario autorizó excluir P10.06 y filas posteriores no recibidas, que permanecen pendientes y no certificadas. Matriz V103 70/83; nueve diferidos.
