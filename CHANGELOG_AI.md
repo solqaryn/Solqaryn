@@ -1,3 +1,7 @@
+## 2026-12-31 — QA: acceso público premium
+
+- Maquetas de login/registro de computadora y celular aprobadas por el propietario. Se adapta exclusivamente el componente público no autenticado, marca y logo dinámicos; mismas rutas, campos, contratos, separación ERP/cliente y compra invitada. Sin cambios backend, datos, DNS ni producción. CI y revisión LIVE pendientes. Ver docs/adr/QA_ACCESO_PUBLICO_PREMIUM_20261231.md.
+
 ## 2026-12-31 — QA: contrato de mínimo privilegio SQL del trabajador de verificación
 
 - CI trabajador privado 53001010548/164106914537 SUCCESS, 6/6, Release 0/0 y EF exacto; artefacto 18345356214. Sólo pruebas descartables con proveedor simulado, no recepción real.

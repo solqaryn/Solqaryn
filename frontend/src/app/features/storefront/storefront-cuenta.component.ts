@@ -16,6 +16,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subject, concatMap, forkJoin, from, map, switchMap, takeUntil, toArray } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { StorefrontIdentidadService } from './storefront-identidad.service';
+import { publicGalleryImages } from './storefront-gallery-state.directive';
 import { mapearProducto } from './storefront.catalog';
 import { StorefrontCarritoService } from './storefront-carrito.service';
 import { StorefrontCuentaService } from './storefront-cuenta.service';
@@ -67,6 +68,25 @@ export class StorefrontCuentaComponent implements OnInit {
     if(restablecida){this.cuenta.olvidarSesionLocal();this.aviso.set('Contraseña actualizada. Inicia sesión nuevamente.');}
   }
   readonly modo = signal<'login' | 'registro'>('login');
+  readonly claveVisible = signal(false);
+  private readonly logoAccesoFallido = signal('');
+  readonly logoAcceso = computed(() => {
+    const url = publicGalleryImages([this.identidad.logoUrl()])[0] || '';
+    return url !== this.logoAccesoFallido() ? url : '';
+  });
+  reportarErrorLogoAcceso(url:string):void { this.logoAccesoFallido.set(url); }
+  abrirRecuperacion():void {
+    this.claveVisible.set(false);
+    this.recuperar.set(true);
+    this.loginForm.controls.clave.reset();
+  }
+  navegarTabsAcceso(event:KeyboardEvent):void {
+    if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key) || this.procesando()) return;
+    event.preventDefault();
+    const siguiente=event.key==='Home'?'login':event.key==='End'?'registro':this.modo()==='login'?'registro':'login';
+    this.cambiarModo(siguiente);
+    (event.currentTarget as HTMLElement).querySelector<HTMLElement>(siguiente==='login'?'#access-login-tab':'#access-register-tab')?.focus();
+  }
   readonly cargando = signal(true);
   readonly procesando = signal(false);
   readonly error = signal('');
@@ -126,7 +146,9 @@ export class StorefrontCuentaComponent implements OnInit {
   }
 
   cambiarModo(modo: 'login' | 'registro'): void {
+    if(this.procesando()) return;
     this.modo.set(modo);
+    this.claveVisible.set(false);
     this.error.set('');
     this.aviso.set('');
   }
@@ -135,6 +157,7 @@ export class StorefrontCuentaComponent implements OnInit {
     this.loginForm.markAllAsTouched();
     if (this.loginForm.invalid || this.procesando()) return;
     this.procesando.set(true);
+    this.claveVisible.set(false);
     this.error.set('');
     const { correo, clave } = this.loginForm.getRawValue();
     this.cuenta.acceso(correo, clave).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
@@ -153,6 +176,7 @@ export class StorefrontCuentaComponent implements OnInit {
     this.registroForm.markAllAsTouched();
     if (this.registroForm.invalid || this.procesando()) return;
     this.procesando.set(true);
+    this.claveVisible.set(false);
     this.error.set('');
     const { nombre, correo, clave } = this.registroForm.getRawValue();
     this.cuenta.registrar(nombre, correo, clave).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
@@ -175,6 +199,7 @@ export class StorefrontCuentaComponent implements OnInit {
     this.pedidos.set([]);
     this.notificaciones.set([]);
     this.catalogo.set([]);
+    this.claveVisible.set(false);
     this.loginForm.reset();
     this.registroForm.reset();
     this.direccionForm.reset();this.selectorTelefono?.reset();

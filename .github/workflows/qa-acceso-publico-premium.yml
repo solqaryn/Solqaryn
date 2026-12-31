@@ -1,0 +1,75 @@
+name: QA - Acceso público premium
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-acceso-publico-premium.yml'
+permissions:
+  contents: read
+concurrency:
+  group: qa-acceso-publico-premium
+  cancel-in-progress: false
+jobs:
+  alcance:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+      - name: Identidad, alcance y cambios exactos
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 204ec8cb928e46281bd38a150f632d29c18e971f
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --name-only HEAD^ HEAD | sort > /tmp/acceso-cambios
+          printf '%s\n' '.github/workflows/qa-acceso-publico-premium.yml' 'CHANGELOG_AI.md' 'docs/adr/QA_ACCESO_PUBLICO_PREMIUM_20261231.md' 'frontend/e2e/qa-acceso-publico-premium.spec.ts' 'frontend/playwright.qa-acceso-publico-premium.config.ts' 'frontend/src/app/features/storefront/storefront-cuenta.component.html' 'frontend/src/app/features/storefront/storefront-cuenta.component.scss' 'frontend/src/app/features/storefront/storefront-cuenta.component.ts' | sort > /tmp/acceso-esperados
+          diff -u /tmp/acceso-esperados /tmp/acceso-cambios
+          git diff --quiet HEAD^ HEAD -- backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml frontend/public-qa frontend/server frontend/src/main.public-qa.ts
+  frontend:
+    needs: alcance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+      - name: Compilar y conservar controles de cuenta
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm install -g npm@11.19.0
+          npm ci
+          npm run test:unit -- --include=src/app/features/storefront/storefront-cuenta.component.spec.ts
+          npm run build:prod 2>&1 | tee /tmp/acceso-build.log
+          npm exec -- ng build --configuration publicQa 2>&1 | tee /tmp/acceso-public-build.log
+          if grep -F 'exceeded maximum budget' /tmp/acceso-build.log /tmp/acceso-public-build.log; then exit 1; fi
+      - name: Chromium con bundle público real y frontera simulada
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npx playwright install --with-deps chromium
+          test -f dist/solqaryn-public-qa/browser/index.html
+          python3 -m http.server 4200 --bind 127.0.0.1 --directory dist/solqaryn-public-qa/browser > /tmp/acceso-serve.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do if curl -fsS http://127.0.0.1:4200/index.html >/dev/null; then break; fi; sleep 1; done
+          curl -fsS http://127.0.0.1:4200/index.html >/dev/null
+          npx playwright test --config=playwright.qa-acceso-publico-premium.config.ts
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-acceso-publico-premium
+          path: frontend/test-results/
+          retention-days: 7
+          if-no-files-found: warn

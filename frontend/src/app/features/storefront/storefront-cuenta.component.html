@@ -2,6 +2,12 @@
   <app-storefront-header destinoSaltar="#cuenta-principal" etiquetaSaltar="Saltar al contenido principal"></app-storefront-header>
 
   <main id="cuenta-principal" tabindex="-1" class="container account-main" [attr.aria-busy]="estado() === 'loading'">
+    @if (!cargando() && !recuperar() && !cuenta.autenticado()) {
+      <nav class="access-breadcrumb" aria-label="Navegación de cuenta">
+        <span><a [routerLink]="enlaces.inicio">Inicio</a><span aria-hidden="true">/</span><span aria-current="page">Mi cuenta</span></span>
+        <a class="access-return" [routerLink]="enlaces.productos">Seguir comprando <span aria-hidden="true">→</span></a>
+      </nav>
+    } @else {
     <header class="account-hero">
       <div>
         <p class="eyebrow">TU CUENTA, SI LA QUIERES</p>
@@ -10,6 +16,7 @@
       </div>
       <a class="secondary-link" [routerLink]="enlaces.productos">Seguir comprando</a>
     </header>
+    }
 
     @if (aviso()) {
       <div class="feedback success" role="status">{{ aviso() }}</div>
@@ -23,44 +30,59 @@
     } @else if (recuperar()) {
       <section class="panel auth-form"><app-recuperar-password [enviar]="cuenta.transporteRecuperacion" [enlace]="enlaceRecuperacion" (cerrar)="cerrarRecuperacion($event)"></app-recuperar-password></section>
     } @else if (!cuenta.autenticado()) {
-      <section class="auth-shell" aria-label="Acceso a la empresa">
-        <div class="auth-tabs" role="tablist" aria-label="Acceso a la empresa">
-          <button type="button" role="tab" [attr.aria-selected]="modo() === 'login'" (click)="cambiarModo('login')">Iniciar sesión</button>
-          <button type="button" role="tab" [attr.aria-selected]="modo() === 'registro'" (click)="cambiarModo('registro')">Crear cuenta</button>
+      <section class="auth-shell premium-access" aria-label="Acceso a la empresa">
+        <aside class="access-brand-art" aria-label="Identidad de la empresa">
+          <div class="access-brand-mark">
+            @if (logoAcceso(); as logo) {
+              <img [src]="logo" [alt]="'Logo de ' + identidad.nombreSistema()" (error)="reportarErrorLogoAcceso(logo)" width="180" height="180" />
+            } @else {
+              <span class="access-brand-initial" aria-hidden="true">{{ identidad.nombreSistema().charAt(0) }}</span>
+            }
+          </div>
+          <strong>{{ identidad.nombreSistema() }}</strong>
+          @if (identidad.config().eslogan) { <p>{{ identidad.config().eslogan }}</p> }
+        </aside>
+        <div class="access-content">
+          <div class="auth-tabs" role="tablist" aria-label="Acceso a la empresa" (keydown)="navegarTabsAcceso($event)">
+            <button id="access-login-tab" type="button" role="tab" aria-controls="access-panel" [attr.aria-selected]="modo() === 'login'" [attr.tabindex]="modo() === 'login' ? 0 : -1" [disabled]="procesando()" (click)="cambiarModo('login')">Iniciar sesión</button>
+            <button id="access-register-tab" type="button" role="tab" aria-controls="access-panel" [attr.aria-selected]="modo() === 'registro'" [attr.tabindex]="modo() === 'registro' ? 0 : -1" [disabled]="procesando()" (click)="cambiarModo('registro')">Crear cuenta</button>
+          </div>
+          <div id="access-panel" role="tabpanel" [attr.aria-labelledby]="modo() === 'login' ? 'access-login-tab' : 'access-register-tab'">
+          @if (modo() === 'login') {
+            <form class="auth-form premium-form" [formGroup]="loginForm" (ngSubmit)="login()">
+              <div class="access-heading"><h1>Bienvenido de nuevo</h1><p>Accede a tu cuenta para consultar tus pedidos y guardar tus preferencias.</p></div>
+              <label for="access-identifier">Correo o usuario</label>
+              <input id="access-identifier" type="text" autocomplete="username" formControlName="correo" autocapitalize="none" spellcheck="false" maxlength="150" placeholder="Ingresa tu correo o usuario">
+              <label for="access-password">Contraseña</label>
+              <div class="access-password"><input id="access-password" [type]="claveVisible() ? 'text' : 'password'" autocomplete="current-password" formControlName="clave" placeholder="Ingresa tu contraseña">
+                <ng-container *ngTemplateOutlet="verClave"></ng-container>
+              </div>
+              <button class="access-text-action" type="button" (click)="abrirRecuperacion()" [disabled]="procesando()">¿Olvidaste tu contraseña?</button>
+              <button class="primary-button access-submit" type="submit" [disabled]="procesando() || loginForm.invalid">{{ procesando() ? 'Ingresando…' : 'Iniciar sesión' }}</button>
+            </form>
+          } @else {
+            <form class="auth-form premium-form" [formGroup]="registroForm" (ngSubmit)="registrar()">
+              <div class="access-heading"><h1>Crea tu cuenta</h1><p>Guarda tus preferencias y consulta tus pedidos.</p></div>
+              <label for="access-name">Nombre</label>
+              <input id="access-name" type="text" autocomplete="name" formControlName="nombre" placeholder="Ingresa tu nombre">
+              <label for="access-email">Correo</label>
+              <input id="access-email" type="email" autocomplete="email" formControlName="correo" inputmode="email" maxlength="150" placeholder="Ingresa tu correo">
+              <label for="access-new-password">Contraseña</label>
+              <div class="access-password"><input id="access-new-password" [type]="claveVisible() ? 'text' : 'password'" autocomplete="new-password" formControlName="clave" aria-describedby="clave-ayuda" placeholder="Crea una contraseña">
+                <ng-container *ngTemplateOutlet="verClave"></ng-container>
+              </div>
+              <small id="clave-ayuda">Usa al menos 10 caracteres.</small>
+              <button class="primary-button access-submit" type="submit" [disabled]="procesando() || registroForm.invalid">{{ procesando() ? 'Creando…' : 'Crear cuenta' }}</button>
+            </form>
+          }
+          </div>
+          <a class="access-guest" [routerLink]="enlaces.productos">Continuar como invitado</a>
         </div>
-
-        @if (modo() === 'login') {
-          <form class="panel auth-form" [formGroup]="loginForm" (ngSubmit)="login()">
-            <h2>Bienvenido de nuevo</h2>
-            <label>Correo o usuario
-              <input type="text" autocomplete="username" formControlName="correo" autocapitalize="none" spellcheck="false" maxlength="150">
-            </label>
-            <label>Contraseña
-              <input type="password" autocomplete="current-password" formControlName="clave">
-            </label>
-            <button class="primary-button" type="submit" [disabled]="procesando() || loginForm.invalid">
-              {{ procesando() ? 'Ingresando…' : 'Iniciar sesión' }}
-            </button>
-            <button class="secondary-button" type="button" (click)="recuperar.set(true); loginForm.controls.clave.reset()">¿Olvidaste tu contraseña?</button>
-          </form>
-        } @else {
-          <form class="panel auth-form" [formGroup]="registroForm" (ngSubmit)="registrar()">
-            <h2>Crear cuenta de cliente</h2>
-            <label>Nombre
-              <input type="text" autocomplete="name" formControlName="nombre">
-            </label>
-            <label>Correo
-              <input type="email" autocomplete="email" formControlName="correo" inputmode="email" maxlength="150">
-            </label>
-            <label>Contraseña
-              <input type="password" autocomplete="new-password" formControlName="clave" aria-describedby="clave-ayuda">
-            </label>
-            <small id="clave-ayuda">Usa al menos 10 caracteres.</small>
-            <button class="primary-button" type="submit" [disabled]="procesando() || registroForm.invalid">
-              {{ procesando() ? 'Creando…' : 'Crear cuenta' }}
-            </button>
-          </form>
-        }
+        <ng-template #verClave>
+          <button class="access-eye" type="button" [attr.aria-label]="claveVisible() ? 'Ocultar contraseña' : 'Mostrar contraseña'" [attr.title]="claveVisible() ? 'Ocultar contraseña' : 'Mostrar contraseña'" [attr.aria-pressed]="claveVisible()" (click)="claveVisible.set(!claveVisible())" [disabled]="procesando()">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>@if (claveVisible()) { <path d="m4 4 16 16"/> }</svg>
+          </button>
+        </ng-template>
       </section>
     } @else {
       <section class="account-summary panel">
