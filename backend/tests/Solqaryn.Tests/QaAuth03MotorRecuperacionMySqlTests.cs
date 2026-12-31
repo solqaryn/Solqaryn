@@ -54,13 +54,14 @@ public sealed class QaAuth03MotorRecuperacionMySqlTests
             await Phase7MySqlTestDatabase.InitializeFreshAsync(setup);
             await QaMotorRecuperacionPhysicalContract.VerificarAsync(setup,ct);
             Assert.False(setup.Database.HasPendingModelChanges());
-            Assert.Equal(QaMotorRecuperacionPhysicalContract.MigrationId,(await setup.Database.GetAppliedMigrationsAsync(ct)).Last());
-            Assert.Equal(192L,await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").SingleAsync(ct));
+            await QaAuth10EsquemaActual.VerificarAsync(setup,ct);
+            Assert.Equal(208L,await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").SingleAsync(ct));
             Assert.StartsWith("test_qa_auth03_",setup.Database.GetDbConnection().Database);
             await QaAuth03ReconstruccionDesechable.RetirarAsync(setup,ct);
-            Assert.Equal(186L,await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").SingleAsync(ct));
+            Assert.Equal(202L,await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").SingleAsync(ct));
             Assert.Equal(new[]{QaMotorRecuperacionPhysicalContract.MigrationId},(await setup.Database.GetPendingMigrationsAsync(ct)).ToArray());
             await setup.Database.MigrateAsync(ct);await QaMotorRecuperacionPhysicalContract.VerificarAsync(setup,ct);
+            await QaAuth10EsquemaActual.VerificarAsync(setup,ct);
             var a=new Empresa("QA AUTH03 A");var b=new Empresa("QA AUTH03 B");setup.AddRange(a,b);await setup.SaveChangesAsync();
             await using(var tx=await setup.Database.BeginTransactionAsync())
             {foreach(var t in new[]{a,b})await QaCommercialOwnershipV3.ProvisionDefaultsAsync(setup,t.Id);await tx.CommitAsync();}

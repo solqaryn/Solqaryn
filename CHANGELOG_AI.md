@@ -1,3 +1,7 @@
+## 2026-12-30 — QA AUTH-10: reconciliar pruebas históricas con esquema QA vigente
+
+- 52887215329 compiló sin warnings/errores; seis pruebas mínimo privilegio PASS; tres históricas se detuvieron en aserción del esquema de 26/12, tras conexión MySQL exitosa. Manifiesto vigente 208 tablas/163 migraciones, última QaLiquidacionMonetaria. Se exige exactitud actual, tres migraciones AUTH presentes una sola vez, cero pendientes y replay de las migraciones AUTH faltantes en esquema desechable sin retirar posteriores. Conserva controles funcionales y de seguridad y acredita por separado el replay intermedio histórico. No cambia ejecutable, MySQL real, permisos, frontend ni producción. Reutilizar 60+6 verdes por TRX oficiales verificados; recuperar sólo las tres pendientes.
+
 ## 2026-12-30 — QA AUTH-10: recuperación causal MySQL y origen temporal nativo
 
 - Corrida 52886145975 compiló sin advertencias ni errores; 60/63 pruebas aprobadas, 3 MySQL descartable fallaron por contraseña fixture inconsistente, no por lógica de recuperación. Artefacto exacto conciliado; recuperar sólo las tres afectadas, más la nueva prueba del contrato temporal. Se añade generador explícito de mismos 19 grants mínimos para solqaryn_qa_recovery_mail@172.29.20.1 (gateway de la red QA existente) sin ampliar método contenedor .11, WA o SMS; no se ha creado aún el principal. TLS VerifyFull y proceso privado temporal; no nuevo contenedor, esquema ni producción.

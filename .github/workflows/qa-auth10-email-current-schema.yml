@@ -1,0 +1,114 @@
+name: QA - AUTH10 regresión MySQL esquema vigente y paquete
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-auth10-email-current-schema.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-auth10-email-current-schema
+  cancel-in-progress: false
+jobs:
+  verify-and-package:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -h localhost" --health-interval=10s --health-timeout=5s --health-retries=12
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      Database__ServerVersion: '8.4.0'
+      ConnectionStrings__DefaultConnection: 'Server=127.0.0.1;Port=3306;Database=qa_auth10_email_trial_only;User=root;Password=root;'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identidad QA y preservación V107
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 5811d69eb27c2a8480028238588593804efd5b5e
+          git diff --exit-code HEAD^ HEAD -- backend/src frontend
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- frontend backend/src/Infrastructure.Migrations
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163721373893 | jq -e '.run_id==52884579586 and .conclusion=="success"' >/dev/null
+          test "$ASPNETCORE_ENVIRONMENT" = Development
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163726686591 | jq -e '.run_id==52886145975 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18296563496/zip > "$RUNNER_TEMP/prior-auth10.zip"
+          printf '%s  %s\n' 4175969dea7512b0e0c89e7ceb9d2b9eb1261df6e0b11fa0696cf7ba3d52c61f "$RUNNER_TEMP/prior-auth10.zip" | sha256sum -c -
+          python3 - <<'PYTHON'
+          import os, zipfile, xml.etree.ElementTree as E
+          with zipfile.ZipFile(os.path.join(os.environ['RUNNER_TEMP'],'prior-auth10.zip')) as z:
+              names=[n for n in z.namelist() if n.endswith('.trx')]; assert len(names)==1
+              root=E.fromstring(z.read(names[0])); ns={'s':'http://microsoft.com/schemas/VisualStudio/TeamTest/2010'}
+              c=root.find('.//s:Counters',ns).attrib
+              assert c['total']=='63' and c['passed']=='60' and c['failed']=='3'
+              failures=[x.attrib['testName'] for x in root.findall('.//s:UnitTestResult',ns) if x.attrib['outcome']=='Failed']
+              assert len(failures)==3 and all(any(k in f for f in failures) for k in ('QaAuth01ContactoRecuperacionMySqlTests','QaAuth03MotorRecuperacionMySqlTests','QaAuth04CorreoRecuperacionMySqlTests'))
+          print('QA_AUTH10_PREVIOUS_60_PASS_RECONCILED')
+          PYTHON
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163730233780 | jq -e '.run_id==52887215329 and .conclusion=="failure"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18297553148/zip > "$RUNNER_TEMP/prior-host-grants.zip"
+          printf '%s  %s\n' c93262e5192f30c56250592677c79484c1aa9a6c209acaf24b8246368edeefd0 "$RUNNER_TEMP/prior-host-grants.zip" | sha256sum -c -
+          python3 - <<'PYTHON'
+          import os, zipfile, xml.etree.ElementTree as E
+          with zipfile.ZipFile(os.path.join(os.environ['RUNNER_TEMP'],'prior-host-grants.zip')) as z:
+              names=[n for n in z.namelist() if n.endswith('.trx')]; assert len(names)==1
+              root=E.fromstring(z.read(names[0])); ns={'s':'http://microsoft.com/schemas/VisualStudio/TeamTest/2010'}
+              c=root.find('.//s:Counters',ns).attrib
+              assert c['total']=='9' and c['passed']=='6' and c['failed']=='3'
+              passed=[x.attrib['testName'] for x in root.findall('.//s:UnitTestResult',ns) if x.attrib['outcome']=='Passed']
+              assert len(passed)==6 and all('QaCorreoRecuperacionHostingerTemporalTests' in n for n in passed)
+          print('QA_AUTH10_PREVIOUS_6_HOST_GRANTS_PASS_RECONCILED')
+          PYTHON
+          echo 'QA_AUTH10_EMAIL_CURRENT_SCHEMA_SCOPE_PASS'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilar y recuperar exclusivamente las tres pruebas MySQL del esquema vigente
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~QaAuth01ContactoRecuperacionMySqlTests|FullyQualifiedName~QaAuth03MotorRecuperacionMySqlTests|FullyQualifiedName~QaAuth04CorreoRecuperacionMySqlTests' --logger 'trx;LogFileName=qa-auth10-email-current-schema.trx'
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes --project src/Infrastructure.Migrations/Solqaryn.Infrastructure.Migrations.csproj --startup-project src/API/Solqaryn.API.csproj --context AppDbContext --configuration Release
+          echo 'QA_AUTH10_EMAIL_TRIAL_DIRECTED_PASS'
+      - name: Empaquetar binario autónomo sin desplegar ni iniciar servicio
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet publish src/API/Solqaryn.API.csproj --configuration Release --runtime linux-x64 --self-contained true -p:PublishSingleFile=false -p:PublishTrimmed=false --output "$RUNNER_TEMP/qa-email-publish"
+          test -x "$RUNNER_TEMP/qa-email-publish/Solqaryn.API"
+          tar -C "$RUNNER_TEMP/qa-email-publish" -czf "$RUNNER_TEMP/qa-auth10-email-worker-linux-x64.tar.gz" .
+          sha256sum "$RUNNER_TEMP/qa-auth10-email-worker-linux-x64.tar.gz" | sed "s|$RUNNER_TEMP/||" > "$RUNNER_TEMP/qa-auth10-email-worker.sha256"
+          git rev-parse HEAD > "$RUNNER_TEMP/qa-auth10-email-worker.commit"
+          echo 'QA_AUTH10_EMAIL_WORKER_PACKAGE_ONLY_PASS'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          name: qa-auth10-email-worker-package-current-schema
+          path: |
+            ${{ runner.temp }}/qa-auth10-email-worker-linux-x64.tar.gz
+            ${{ runner.temp }}/qa-auth10-email-worker.sha256
+            ${{ runner.temp }}/qa-auth10-email-worker.commit
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-auth10-email-current-schema-test-results
+          path: backend/**/TestResults/qa-auth10-email-current-schema.trx
+          if-no-files-found: warn
+          retention-days: 14

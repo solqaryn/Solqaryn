@@ -65,11 +65,11 @@ public sealed class QaAuth01ContactoRecuperacionMySqlTests
             // Reconstruct only the previous schema in this empty disposable DB.
             // No production connection or historical migration is altered.
             Assert.StartsWith("test_qa_auth01_",setup.Database.GetDbConnection().Database);
-            Assert.Equal(QaMotorRecuperacionPhysicalContract.MigrationId,(await setup.Database.GetAppliedMigrationsAsync(ct)).Last());
+            await QaAuth10EsquemaActual.VerificarAsync(setup,ct);
             Assert.Empty(await setup.Set<UsuarioContactoRecuperacion>().ToListAsync(ct));
             Assert.Empty(await setup.Set<CuentaClienteContactoRecuperacion>().ToListAsync(ct));
             var prev=await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").SingleAsync(ct);
-            Assert.Equal(192L,prev);
+            Assert.Equal(208L,prev);
             await QaAuth03ReconstruccionDesechable.RetirarAsync(setup,ct);
             foreach(var sql in new[]{
                 "DROP TABLE CuentaClienteEstadoIntentos","DROP TABLE UsuarioEstadoIntentos","DROP TABLE PoliticasIntentosEmpresa","DROP TABLE PoliticasIntentosGlobales",
@@ -83,12 +83,17 @@ public sealed class QaAuth01ContactoRecuperacionMySqlTests
             await setup.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM __EFMigrationsHistory WHERE MigrationId={QaPoliticasIntentosPhysicalContract.MigrationId}",ct);
             await setup.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM __EFMigrationsHistory WHERE MigrationId={QaContactosRecuperacionPhysicalContract.MigrationId}",ct);
             Assert.Equal(new[]{QaContactosRecuperacionPhysicalContract.MigrationId,QaPoliticasIntentosPhysicalContract.MigrationId,QaMotorRecuperacionPhysicalContract.MigrationId},(await setup.Database.GetPendingMigrationsAsync(ct)).ToArray());
-            await setup.Database.GetService<IMigrator>().MigrateAsync(QaPoliticasIntentosPhysicalContract.MigrationId,ct);
-            await QaContactosRecuperacionPhysicalContract.VerificarAsync(setup,ct);
-            Assert.Equal(186L,await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").SingleAsync(ct));
+            // El esquema actual ya contiene las migraciones posteriores. Aplicar sólo
+            // las tres pendientes, en orden, sin migrar hacia un destino histórico
+            // que revertiría catorce cambios posteriores. El replay histórico se conserva
+            // acreditado en el SHA original de AUTH-01.
+            Assert.Equal(194L,await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").SingleAsync(ct));
             await setup.Database.MigrateAsync(ct);
+            await QaAuth10EsquemaActual.VerificarAsync(setup,ct);
+            await QaContactosRecuperacionPhysicalContract.VerificarAsync(setup,ct);
+            await QaPoliticasIntentosPhysicalContract.VerificarAsync(setup,ct);
             await QaMotorRecuperacionPhysicalContract.VerificarAsync(setup,ct);
-            Assert.Equal(192L,await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").SingleAsync(ct));
+            Assert.Equal(208L,await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").SingleAsync(ct));
             var a=new Empresa("QA AUTH A");var b=new Empresa("QA AUTH B");setup.AddRange(a,b);await setup.SaveChangesAsync();
             await using(var tx=await setup.Database.BeginTransactionAsync())
             {
@@ -174,7 +179,7 @@ public sealed class QaAuth01ContactoRecuperacionMySqlTests
             var eventos=await setup.RegistrosAuditoria.AsNoTracking().Where(x=>x.Entidad=="ContactoRecuperacion").ToListAsync();
             Assert.NotEmpty(eventos);Assert.All(eventos,x=>{Assert.Null(x.ValoresNuevos);Assert.Null(x.ValoresAnteriores);Assert.DoesNotContain(Email,x.Descripcion);Assert.Null(x.Error);});
             var schema=TenantBackupContract.Cargar();
-            Assert.Equal(192,schema.Tablas);
+            Assert.Equal(208,schema.Tablas);
             Assert.DoesNotContain(schema.Preparar(schema.EsquemaEsperado(),schema.MigracionBase),x=>x.Tabla.Contains("Recuperacion")||x.Tabla.Contains("DesafiosContacto"));
         }
         finally{await setup.Database.EnsureDeletedAsync();}

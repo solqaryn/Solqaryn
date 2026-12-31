@@ -80,8 +80,8 @@ public sealed class QaAuth04CorreoRecuperacionMySqlTests
             await Phase7MySqlTestDatabase.InitializeFreshAsync(setup);
             await QaMotorRecuperacionPhysicalContract.VerificarAsync(setup,ct);
             Assert.False(setup.Database.HasPendingModelChanges());
-            Assert.Equal(QaMotorRecuperacionPhysicalContract.MigrationId,(await setup.Database.GetAppliedMigrationsAsync(ct)).Last());
-            Assert.Equal(192L,await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").SingleAsync(ct));
+            await QaAuth10EsquemaActual.VerificarAsync(setup,ct);
+            Assert.Equal(208L,await setup.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'").SingleAsync(ct));
             Assert.StartsWith("test_qa_auth04_",setup.Database.GetDbConnection().Database);
             var a=new Empresa("QA AUTH04 A");var b=new Empresa("QA AUTH04 B");setup.AddRange(a,b);await setup.SaveChangesAsync();
             await using(var tx=await setup.Database.BeginTransactionAsync())
