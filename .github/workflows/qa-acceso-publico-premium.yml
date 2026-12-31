@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.21.0'
@@ -26,13 +26,14 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 204ec8cb928e46281bd38a150f632d29c18e971f
+          test "$(git rev-parse HEAD^)" = 260fcedeade8aa37007fe172db4bab375b6662df
+          test "$(git rev-parse HEAD^^)" = 204ec8cb928e46281bd38a150f632d29c18e971f
           node scripts/verify-project-scope.mjs
-          git diff --check HEAD^ HEAD
-          git diff --name-only HEAD^ HEAD | sort > /tmp/acceso-cambios
+          git diff --check HEAD^^ HEAD
+          git diff --name-only HEAD^^ HEAD | sort > /tmp/acceso-cambios
           printf '%s\n' '.github/workflows/qa-acceso-publico-premium.yml' 'CHANGELOG_AI.md' 'docs/adr/QA_ACCESO_PUBLICO_PREMIUM_20261231.md' 'frontend/e2e/qa-acceso-publico-premium.spec.ts' 'frontend/playwright.qa-acceso-publico-premium.config.ts' 'frontend/src/app/features/storefront/storefront-cuenta.component.html' 'frontend/src/app/features/storefront/storefront-cuenta.component.scss' 'frontend/src/app/features/storefront/storefront-cuenta.component.ts' | sort > /tmp/acceso-esperados
           diff -u /tmp/acceso-esperados /tmp/acceso-cambios
-          git diff --quiet HEAD^ HEAD -- backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml frontend/public-qa frontend/server frontend/src/main.public-qa.ts
+          git diff --quiet HEAD^^ HEAD -- backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml frontend/public-qa frontend/server frontend/src/main.public-qa.ts
   frontend:
     needs: alcance
     runs-on: ubuntu-24.04
@@ -52,7 +53,7 @@ jobs:
           npm ci
           npm run test:unit -- --include=src/app/features/storefront/storefront-cuenta.component.spec.ts
           npm run build:prod 2>&1 | tee /tmp/acceso-build.log
-          npm exec -- ng build --configuration publicQa 2>&1 | tee /tmp/acceso-public-build.log
+          npm exec -- ng build --configuration publicQa --output-hashing all --stats-json 2>&1 | tee /tmp/acceso-public-build.log
           if grep -F 'exceeded maximum budget' /tmp/acceso-build.log /tmp/acceso-public-build.log; then exit 1; fi
       - name: Chromium con bundle público real y frontera simulada
         working-directory: frontend
@@ -66,6 +67,29 @@ jobs:
           for i in $(seq 1 30); do if curl -fsS http://127.0.0.1:4200/index.html >/dev/null; then break; fi; sleep 1; done
           curl -fsS http://127.0.0.1:4200/index.html >/dev/null
           npx playwright test --config=playwright.qa-acceso-publico-premium.config.ts
+      - name: Empaquetado oficial público QA probado
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          node public-qa/package-build.mjs
+          test "$(find dist/public-qa-deployment/api -type f | wc -l)" -eq 7
+          # QA nunca se indexa; conservar exclusivamente los 27 archivos del perfil vigente.
+          printf 'User-agent: *\nDisallow: /\n' > dist/public-qa-deployment/public/robots.txt
+          rm dist/public-qa-deployment/package.json
+          (cd dist/public-qa-deployment && find . -type f -print0 | sort -z | xargs -0 sha1sum) > dist/acceso-publica.sha1
+          (cd dist/public-qa-deployment && find . -type f -print0 | sort -z | xargs -0 sha256sum) > dist/acceso-publica.sha256
+          (cd dist/public-qa-deployment && sha256sum -c ../acceso-publica.sha256)
+          printf '%s\n' "$GITHUB_SHA" > dist/acceso-publica.revision
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-acceso-publico-paquete
+          path: |
+            frontend/dist/public-qa-deployment/
+            frontend/dist/acceso-publica.sha1
+            frontend/dist/acceso-publica.sha256
+            frontend/dist/acceso-publica.revision
+          if-no-files-found: error
+          retention-days: 7
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

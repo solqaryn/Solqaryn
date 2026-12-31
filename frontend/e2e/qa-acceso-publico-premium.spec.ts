@@ -47,6 +47,8 @@ for(const m of [a,b,c])for(const width of (m===c?[390,1280]:anchos)){
   const panel=access.locator('.access-brand-art');
   if(width>=761) {
     await expect(panel).toBeVisible();
+    await expect.poll(()=>panel.evaluate(el=>getComputedStyle(el).backgroundImage)).toContain('radial-gradient');
+    await expect.poll(()=>page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--color-primary-dark').trim().toLowerCase())).toBe(m.sec);
     const logo=panel.getByRole('img',{name:'Logo de '+m.nombre});
     await expect(logo).toHaveAttribute('src',m.logo);
     await expect.poll(()=>logo.evaluate((im:HTMLImageElement)=>im.complete&&im.naturalWidth>0)).toBe(true);
