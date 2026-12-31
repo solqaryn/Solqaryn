@@ -77,8 +77,24 @@ public sealed class GraphCorreoRecuperacionTests
         Assert.False(j.RootElement.GetProperty("saveToSentItems").GetBoolean());
         Assert.False(m.TryGetProperty("attachments", out _)); Assert.False(m.TryGetProperty("replyTo", out _));
     }
+    [Theory, InlineData("https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/SMTP.Send"),
+     InlineData("https://graph.microsoft.com/Mail.Send https://outlook.office.com/SMTP.Send")]
+    public async Task AlcanceDelegadoDeEnvioUriExactaPermiteSoloUnPost(string scope)
+    {
+        var p = new Proveedor {Scope = scope}; using var http = new HttpClient(p);
+        var r = await Crear(http, ensayo:true).EntregarAsync(Remitente,"fixture",Id,_=>Task.FromResult(true),DateTime.UtcNow.AddMinutes(1),CancellationToken.None);
+        Assert.Equal(ResultadoEnvioSeguridad.AceptacionGraph,r.Resultado);
+        Assert.True(r.AceptadoPorServidor); Assert.False(r.PuedeReintentar);
+        Assert.Equal(1,p.Tokens); Assert.Equal(1,p.Envios);
+        Assert.DoesNotContain("Mail.Read",p.Formulario!);
+    }
     [Theory, InlineData("Mail.Send Mail.Read"), InlineData("Mail.Send Mail.ReadWrite"),
-     InlineData("Mail.Send User.Read"), InlineData("SMTP.Send"), InlineData("Mail.Send https://example.invalid/SMTP.Send")]
+     InlineData("Mail.Send User.Read"), InlineData("SMTP.Send"), InlineData("Mail.Send https://example.invalid/SMTP.Send"),
+     InlineData("https://graph.microsoft.com/SMTP.Send"),
+     InlineData("https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/SMTP.Send https://graph.microsoft.com/Mail.Read"),
+     InlineData("https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/SMTP.Send https://graph.microsoft.com/Mail.ReadWrite"),
+     InlineData("https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/SMTP.Send https://graph.microsoft.com/User.Read"),
+     InlineData("Mail.Send https://graph.microsoft.com.ejemplo.invalid/SMTP.Send")]
     public async Task RechazaPermisosNoAutorizadosSinTransmitir(string scope)
     {
         var p = new Proveedor {Scope = scope}; using var http = new HttpClient(p); var r = await Enviar(Crear(http));

@@ -1,3 +1,8 @@
+## 2026-12-31 — QA: AUTH-10 — reconocer alias exacto SMTP.Send devuelto por Graph
+
+- Ensayo QA: el proveedor OAuth devolvió ambos scopes delegados de envío con prefijo Graph. Se incorpora únicamente el alias exacto `https://graph.microsoft.com/SMTP.Send`; Mail.Send sigue obligatorio y toda autorización de lectura o distinta se rechaza antes del POST. Pruebas dirigidas con alias real, remitente dedicado y rechazo explícito de scopes ajenos.
+- Se corrigió el entorno efímero TLS sin degradar VerifyFull; el ensayo anterior fue limpiado físicamente y Render restaurado. AUTH-10 permanece parcial (74/83), sin entrega real acreditada ni cambios de producción.
+
 ## 2026-12-31 — QA: cierre de limpieza de empresas, usuarios y sesiones sintéticas
 
 - Propietario autorizó en llamada la excepción de mantenimiento estrictamente delimitada para 34 empresas sintéticas. Segundo lote: 2,218 filas de 88 tablas, incluidas 34 empresas y 51 usuarios inactivos. Siete reglas de inmutabilidad se protegieron continuamente mediante reemplazos temporales que sólo permitían la conexión administrativa exclusiva con candado de sesión, tenant y PK exactos (100 filas); las otras conexiones conservaron el comportamiento original. Seis rechazos negativos de reglas incondicionales acreditados; la séptima regla de liquidación monetaria no tenía filas con liquidación asociada en el lote. FK activas. Ensayo ROLLBACK y ejecución real COMMIT preservaron por PK/SHA256 las 5,177 filas fuera del alcance. Las 189 reglas originales se restituyeron exactamente en definición, orden, definidor, modo SQL y colaciones; cero reglas temporales. Lectura posterior: tres empresas (1,195,202), 90 usuarios.

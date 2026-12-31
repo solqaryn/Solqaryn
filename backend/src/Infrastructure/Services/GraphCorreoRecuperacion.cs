@@ -17,7 +17,8 @@ internal sealed class GraphCorreoRecuperacion(IConfiguration cfg, HttpClient htt
     private static readonly Uri Envio = new("https://graph.microsoft.com/v1.0/me/sendMail");
     private const string Solicitud = "https://graph.microsoft.com/Mail.Send offline_access";
     private static readonly HashSet<string> PermisosEnvio = new(StringComparer.OrdinalIgnoreCase)
-    { "Mail.Send", "SMTP.Send", "https://graph.microsoft.com/Mail.Send", "https://outlook.office.com/SMTP.Send" };
+    { "Mail.Send", "SMTP.Send", "https://graph.microsoft.com/Mail.Send", "https://outlook.office.com/SMTP.Send",
+      "https://graph.microsoft.com/SMTP.Send" };
 
     internal static HttpClient CrearCliente() => new(new HttpClientHandler
     {
