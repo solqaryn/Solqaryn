@@ -135,11 +135,21 @@ test('UX04I contabilidad real y confirmaciones de factura sin proveedores extern
   const reglaVigente=sql("SELECT COUNT(*) FROM ReglasTelefonicasPais r JOIN Paises p ON p.Id=r.PaisId JOIN PrefijosInternacionales f ON f.Id=r.PrefijoId WHERE p.IsoAlfa2='HN' AND f.Codigo='504' AND r.Activa=1 AND r.Sellada=1;");
   expect(['0','1']).toContain(reglaVigente);
   if(reglaVigente==='0'){
-    expect(sql("SELECT COUNT(*) FROM Paises p JOIN PaisPrefijos pp ON pp.PaisId=p.Id JOIN PrefijosInternacionales f ON f.Id=pp.PrefijoId WHERE p.IsoAlfa2='HN' AND p.Activo=1 AND f.Codigo='504' AND f.Activo=1;")).toBe('1');
     sql(`START TRANSACTION;
       INSERT INTO FuentesCatalogoGeografico (Proveedor,Version,Documento,Licencia,Sha256,FechaRegistroUtc)
       VALUES ('QA UX04I sintético','1','Fixture aislado sin validez oficial','Prueba interna',SHA2('QA UX04I HN rango 9999 longitud 8',256),UTC_TIMESTAMP(6));
       SET @fuente=LAST_INSERT_ID();
+      INSERT INTO RegionesGeograficas (Codigo,Nombre,FuenteId,Activa,Revision)
+      SELECT '019','Américas (fixture QA)',@fuente,1,1 WHERE NOT EXISTS(SELECT 1 FROM RegionesGeograficas WHERE Codigo='019');
+      SET @region=(SELECT Id FROM RegionesGeograficas WHERE Codigo='019');
+      INSERT INTO Paises (IsoAlfa2,IsoAlfa3,Nombre,RegionId,FuenteId,Activo,Revision)
+      SELECT 'HN','HND','Honduras',@region,@fuente,1,1 WHERE NOT EXISTS(SELECT 1 FROM Paises WHERE IsoAlfa2='HN');
+      INSERT INTO PrefijosInternacionales (Codigo,FuenteId,Activo,Revision)
+      SELECT '504',@fuente,1,1 WHERE NOT EXISTS(SELECT 1 FROM PrefijosInternacionales WHERE Codigo='504');
+      INSERT INTO PaisPrefijos (PaisId,PrefijoId,FuenteId)
+      SELECT p.Id,f.Id,@fuente FROM Paises p CROSS JOIN PrefijosInternacionales f
+      WHERE p.IsoAlfa2='HN' AND p.Activo=1 AND f.Codigo='504' AND f.Activo=1
+      AND NOT EXISTS(SELECT 1 FROM PaisPrefijos pp WHERE pp.PaisId=p.Id AND pp.PrefijoId=f.Id);
       INSERT INTO ReglasTelefonicasPais (PaisId,PrefijoId,Version,FuenteId,FechaRegistroUtc,Sellada,Activa,ClaveActiva,Revision)
       SELECT p.Id,f.Id,COALESCE((SELECT MAX(r.Version) FROM ReglasTelefonicasPais r WHERE r.PaisId=p.Id AND r.PrefijoId=f.Id),0)+1,@fuente,UTC_TIMESTAMP(6),0,0,NULL,1
       FROM Paises p JOIN PaisPrefijos pp ON pp.PaisId=p.Id JOIN PrefijosInternacionales f ON f.Id=pp.PrefijoId WHERE p.IsoAlfa2='HN' AND f.Codigo='504';
@@ -148,6 +158,7 @@ test('UX04I contabilidad real y confirmaciones de factura sin proveedores extern
       UPDATE ReglasTelefonicasPais SET Sellada=1 WHERE Id=@regla AND FuenteId=@fuente;
       UPDATE ReglasTelefonicasPais SET Activa=1,ClaveActiva=1,Revision=2 WHERE Id=@regla AND FuenteId=@fuente AND Sellada=1;
       COMMIT;`);
+    expect(sql("SELECT COUNT(*) FROM Paises p JOIN PaisPrefijos pp ON pp.PaisId=p.Id JOIN PrefijosInternacionales f ON f.Id=pp.PrefijoId WHERE p.IsoAlfa2='HN' AND p.Activo=1 AND f.Codigo='504' AND f.Activo=1;")).toBe('1');
     expect(sql("SELECT COUNT(*) FROM ReglasTelefonicasPais r JOIN FuentesCatalogoGeografico f ON f.Id=r.FuenteId JOIN RangosTelefonicosNacionales n ON n.ReglaId=r.Id WHERE f.Proveedor='QA UX04I sintético' AND r.Activa=1 AND r.Sellada=1 AND n.PrefijoNacional='9999';")).toBe('1');
   }
   // Comprobar el catálogo real del runner; no simular respuesta HTTP.

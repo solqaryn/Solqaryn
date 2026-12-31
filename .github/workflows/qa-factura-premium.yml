@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 6
+          fetch-depth: 7
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -26,11 +26,12 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 242ad83b9aaff1b9847cf0ccd06c9f23c21686a9
-          test "$(git rev-parse HEAD^^)" = 1744e8419b116826d8361d458ca4f7d8354a6052
-          test "$(git rev-parse HEAD^^^)" = aca7622a43c4942a9353f94a4f273d03137704f3
-          test "$(git rev-parse HEAD^^^^)" = 3cf5826fc022cbfe588bed9b6f7d6984104831b9
-          test "$(git rev-parse HEAD^^^^^)" = 22643f606dc574b55fd764ff96774482722cf68b
+          test "$(git rev-parse HEAD^)" = 71548e0a2af1aeb22e48a5b7c6863857fe61003a
+          test "$(git rev-parse HEAD^^)" = 242ad83b9aaff1b9847cf0ccd06c9f23c21686a9
+          test "$(git rev-parse HEAD^^^)" = 1744e8419b116826d8361d458ca4f7d8354a6052
+          test "$(git rev-parse HEAD^^^^)" = aca7622a43c4942a9353f94a4f273d03137704f3
+          test "$(git rev-parse HEAD^^^^^)" = 3cf5826fc022cbfe588bed9b6f7d6984104831b9
+          test "$(git rev-parse HEAD^^^^^^)" = 22643f606dc574b55fd764ff96774482722cf68b
           node scripts/verify-project-scope.mjs
           git diff --check 3cf5826fc022cbfe588bed9b6f7d6984104831b9 HEAD
           git diff --name-only 3cf5826fc022cbfe588bed9b6f7d6984104831b9 HEAD | sort > /tmp/factura-cambios
