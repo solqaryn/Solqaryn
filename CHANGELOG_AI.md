@@ -1,3 +1,8 @@
+## 2026-12-31 — QA: contrato de entrega de verificación de contacto
+
+- CI criptografía previa 52997490874/164095117537: 12/12, cero fallos y build correcto. Se conserva como evidencia; este candidato no altera criptografía. Se añade modelo de dominio para entrega autenticada separada, con propietario global o cliente compuesto, desafío exacto, validación de contexto y cierre reutilizando el contrato existente de outbox. No se mapea a base ni se activa entrega.
+- Se actualiza el ADR de enrolamiento con el contrato de fila efímera única, FK futuras a desafíos existentes, autoridad de sesión, revalidación y prueba de no cruce. CI dirigida de dominio pendiente. No nuevos usuarios, tablas activas, servidores, producción o compras.
+
 ## 2026-12-31 — QA: primitiva de comprobante cifrado de verificación de contacto
 
 - Hallazgo AUTH-10: interfaz de contacto y desafío autenticado existentes, entrega registrada como deshabilitada. Se mantiene apagada; sin DDL, Program.cs, envío ni activación. [ADR](docs/adr/QA_AUTH_10_VERIFICACION_CONTACTO_CORREO_PRIVADO.md) delimita reutilización del proceso privado Graph y el contrato de entrega durable, separado de recuperación anónima.
