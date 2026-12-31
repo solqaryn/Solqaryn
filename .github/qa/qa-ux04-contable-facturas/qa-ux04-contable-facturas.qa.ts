@@ -126,8 +126,20 @@ test('UX04I contabilidad real y confirmaciones de factura sin proveedores extern
   // Bloquear la apertura externa deliberadamente, sin contacto real. La auditoría
   // de intento queda en API local, si el usuario confirma.
   await page.evaluate(()=>{window.open=()=>null;});
-  const tel=wha.locator('input').first();await tel.fill('50499999999');
+  const tel=wha.getByLabel('Número de teléfono (con código de país)',{exact:true});
   const wa=wha.getByRole('button',{name:'Abrir WhatsApp',exact:true});
+  await tel.fill('+50499999999');await expect(wa).toBeDisabled();
+  // El número editado requiere regla vigente; comprobar el catálogo real del runner.
+  const selector=wha.locator('app-telefono-regla-selector');
+  const reglas=page.waitForResponse(r=>{const u=new URL(r.url());return match(u,'/geografia/telefonia/vigentes')&&r.request().method()==='GET'&&u.searchParams.get('buscar')==='Honduras';},{timeout:45000});
+  await selector.getByLabel('Buscar país o prefijo').fill('Honduras');
+  await selector.getByLabel('Buscar país o prefijo').press('Enter');
+  const catalogo=await data<{items:{id:number;isoAlfa2:string;prefijo:string;rangos:{prefijoNacional:string;longitudMin:number;longitudMax:number}[]}[]}>(await reglas,'catálogo telefónico real');
+  const hn=catalogo.items.find(r=>r.isoAlfa2==='HN'&&r.prefijo==='504'&&r.rangos.some(g=>'99999999'.startsWith(g.prefijoNacional)&&g.longitudMin<=8&&g.longitudMax>=8));
+  expect(hn,'regla hondureña vigente para el fixture aislado').toBeDefined();
+  await selector.getByLabel('Regla vigente').selectOption(String(hn!.id));
+  await expect(selector.getByText('Formato internacional: +50499999999',{exact:true})).toBeVisible();
+  await expect(wa).toBeEnabled();
   expect(sql("SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='HistorialEnviosFactura' AND COLUMN_NAME='Resultado';")).toBe('50');
   const intentos=()=>Number(sql(`SELECT COUNT(*) FROM HistorialEnviosFactura WHERE FacturaId=${id} AND Canal='WhatsApp' AND Resultado='WHATSAPP_CLIENT_OPEN_REQUESTED';`));
   const anteriores=intentos();
