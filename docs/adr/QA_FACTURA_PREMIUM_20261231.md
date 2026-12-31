@@ -12,3 +12,7 @@ Autorización expresa del propietario: implementar las cuatro propuestas aprobad
 
 - Run 53018522422: identidad/alcance OK, Angular compilado, 5/5 pruebas de componente, backend 0 errores/0 advertencias, 11/11 PDF/contraste. El presupuesto del estilo fue excedido por 1.95 kB; no se amplía. Se retiran estilos obsoletos sin uso, se agrupan selectores y se adapta el título del documento; nuevo control de presupuesto obligatorio.
 - Próximo candidato conserva las pruebas y añade Chromium local con API simulada (dos identidades, cuatro anchos, siete perfiles, vista previa de los tres canales, ninguna escritura ni descarga antes de confirmar, lector sin permisos); además conserva 21 PDF sintéticos y sus primeras páginas renderizadas. Revisar resultados y aspecto antes de certificar o publicar.
+
+- Run 53019062863: redujo el exceso de estilos a 491 bytes, pero la compuerta lo rechazó correctamente antes del navegador. Se extrae la geometría de papel de los breakpoints de la ventana: A4/carta/legal/oficio y A5 mantienen la forma del documento con desplazamiento interno y zoom; POS conserva anchos físicos de la vista. Reglas compartidas consolidadas sin ampliar los límites.
+
+- PDF del mismo run: 11/11 pruebas y 21 documentos generados; la imagen del runner no disponía de `pdftoppm`, por eso el render visual quedó pendiente, no falló el generador. Instalar únicamente Poppler del repositorio Ubuntu en el runner desechable si no está presente.
