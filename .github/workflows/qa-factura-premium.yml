@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -26,10 +26,11 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 645254c4cdccd4777a6cb9a16c597260ec554ba5
+          test "$(git rev-parse HEAD^)" = e36e35099ce1958a1387cad156681749f43ca710
+          test "$(git rev-parse HEAD^^)" = 645254c4cdccd4777a6cb9a16c597260ec554ba5
           node scripts/verify-project-scope.mjs
-          git diff --check HEAD^ HEAD
-          git diff --name-only HEAD^ HEAD | sort > /tmp/factura-cambios
+          git diff --check 645254c4cdccd4777a6cb9a16c597260ec554ba5 HEAD
+          git diff --name-only 645254c4cdccd4777a6cb9a16c597260ec554ba5 HEAD | sort > /tmp/factura-cambios
           printf '%s\n' '.github/workflows/qa-factura-premium.yml' 'CHANGELOG_AI.md' 'backend/src/Infrastructure/Services/QuestPdfFacturaPerfilesService.cs' 'backend/src/Infrastructure/Services/QuestPdfFacturaService.cs' 'backend/tests/Solqaryn.Tests/QaFacturaPremiumTests.cs' 'docs/adr/QA_FACTURA_PREMIUM_20261231.md' 'frontend/src/app/features/facturas/factura-premium.component.spec.ts' 'frontend/src/app/features/facturas/factura-view.component.html' 'frontend/src/app/features/facturas/factura-view.component.scss' 'frontend/src/app/features/facturas/factura-view.component.ts' | sort > /tmp/factura-esperados
           diff -u /tmp/factura-esperados /tmp/factura-cambios
   frontend:
