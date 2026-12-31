@@ -30,7 +30,7 @@ jobs:
           (cd .. && node scripts/verify-project-scope.mjs)
           npm install -g npm@11.19.0
           npm ci
-          npx ng build --configuration publicQa --stats-json
+          npx ng build --configuration production,publicQa --stats-json
           node public-qa/package-build.mjs
           cmp server/private-entry.js dist/public-qa-deployment/server/private-entry.js
           cmp public-qa/api/private-entry.js dist/public-qa-deployment/api/private-entry.js
