@@ -1,0 +1,50 @@
+name: QA - Empaquetado exacto portal público AUTH10
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-auth10-publica-package.yml'
+permissions:
+  contents: read
+concurrency:
+  group: qa-auth10-publica-package
+  cancel-in-progress: false
+jobs:
+  package:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 86ba88453d2f25193764d1af87223c326b996004
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+      - name: Identidad y empaquetado oficial del candidato probado
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 86ba88453d2f25193764d1af87223c326b996004
+          (cd .. && node scripts/verify-project-scope.mjs)
+          npm install -g npm@11.19.0
+          npm ci
+          npx ng build --configuration publicQa --stats-json
+          node public-qa/package-build.mjs
+          cmp server/private-entry.js dist/public-qa-deployment/server/private-entry.js
+          cmp public-qa/api/private-entry.js dist/public-qa-deployment/api/private-entry.js
+          test "$(find dist/public-qa-deployment/api -type f | wc -l)" -eq 7
+          (cd dist/public-qa-deployment && find . -type f -print0 | sort -z | xargs -0 sha256sum) > dist/auth10-publica.sha256
+          (cd dist/public-qa-deployment && sha256sum -c ../auth10-publica.sha256)
+          printf '%s\n' 86ba88453d2f25193764d1af87223c326b996004 > dist/auth10-publica.revision
+          find dist/public-qa-deployment -type f | wc -l
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-auth10-publica-exacta
+          path: |
+            frontend/dist/public-qa-deployment/
+            frontend/dist/auth10-publica.sha256
+            frontend/dist/auth10-publica.revision
+          if-no-files-found: error
+          retention-days: 7
