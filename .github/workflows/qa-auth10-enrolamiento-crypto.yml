@@ -1,0 +1,46 @@
+name: QA - AUTH10 cifrado de entrega de verificación de contacto
+on:
+  push:
+    branches: [qa]
+    paths:
+      - '.github/workflows/qa-auth10-enrolamiento-crypto.yml'
+permissions:
+  contents: read
+concurrency:
+  group: qa-auth10-enrolamiento-crypto
+  cancel-in-progress: false
+jobs:
+  crypto:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Identidad y alcance QA
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 74f9092575b4b772c50827f1a427f671fc782329
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code HEAD^ HEAD -- backend/src/Infrastructure.Migrations backend/src/API/Program.cs
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.401'
+      - name: Compilación y criptografía dirigida de contacto
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          dotnet restore Solqaryn.sln
+          dotnet build Solqaryn.sln --configuration Release --no-restore -warnaserror
+          dotnet test tests/Solqaryn.Tests/Solqaryn.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~ContactoRecuperacionCryptoTests' --logger 'trx;LogFileName=qa-auth10-enrolamiento-crypto.trx'
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qa-auth10-enrolamiento-crypto
+          path: backend/**/TestResults/qa-auth10-enrolamiento-crypto.trx
+          if-no-files-found: warn
+          retention-days: 7

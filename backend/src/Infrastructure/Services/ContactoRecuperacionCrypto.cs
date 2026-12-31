@@ -18,7 +18,7 @@ public static class ContactoRecuperacionCrypto
     {
         if(c.EmpresaId<0 || c.PropietarioId<=0 || version<=0 ||
            !Enum.IsDefined(c.Canal) || !Enum.IsDefined(c.Proposito) ||
-           c.DesafioId==Guid.Empty || (purpose=="comprobante" && !c.DesafioId.HasValue))
+           c.DesafioId==Guid.Empty || ((purpose=="comprobante" || purpose=="entrega-verificacion") && !c.DesafioId.HasValue))
             throw new ArgumentException("Contexto de recuperación inválido.");
         // El prefijo y un marcador explícito distinguen personal global de empresa,
         // contacto confirmado de desafío, y cifrado del comprobante.
@@ -40,6 +40,9 @@ public static class ContactoRecuperacionCrypto
     }
 
     public static Protegido Cifrar(string valorCanonico,Contexto c,int version,ReadOnlySpan<byte> key)
+        =>CifrarProtegido(valorCanonico,c,version,key,"destino");
+
+    private static Protegido CifrarProtegido(string valorCanonico,Contexto c,int version,ReadOnlySpan<byte> key,string propositoCifrado)
     {
         ValidarClave(key);
         if(string.IsNullOrWhiteSpace(valorCanonico)||valorCanonico.Any(char.IsControl))
@@ -50,13 +53,16 @@ public static class ContactoRecuperacionCrypto
             if(texto.Length is <1 or >320)throw new ArgumentException("Destino inválido.");
             byte[] nonce=RandomNumberGenerator.GetBytes(12),cipher=new byte[texto.Length],tag=new byte[16];
             using var aes=new AesGcm(key,tag.Length);
-            aes.Encrypt(nonce,texto,cipher,tag,Aad(c,version,"destino"));
+            aes.Encrypt(nonce,texto,cipher,tag,Aad(c,version,propositoCifrado));
             return new(version,nonce,cipher,tag);
         }
         finally { CryptographicOperations.ZeroMemory(texto); }
     }
 
     public static string Descifrar(Protegido value,Contexto c,ReadOnlySpan<byte> key)
+        =>DescifrarProtegido(value,c,key,"destino");
+
+    private static string DescifrarProtegido(Protegido value,Contexto c,ReadOnlySpan<byte> key,string propositoCifrado)
     {
         ValidarClave(key);
         if(value.Version<=0 || value.Nonce.Length!=12 || value.Tag.Length!=16 ||
@@ -66,11 +72,32 @@ public static class ContactoRecuperacionCrypto
         try
         {
             using var aes=new AesGcm(key,value.Tag.Length);
-            aes.Decrypt(value.Nonce,value.TextoCifrado,value.Tag,texto,Aad(c,value.Version,"destino"));
+            aes.Decrypt(value.Nonce,value.TextoCifrado,value.Tag,texto,Aad(c,value.Version,propositoCifrado));
             return new UTF8Encoding(false,true).GetString(texto);
         }
         finally { CryptographicOperations.ZeroMemory(texto); }
     }
+    // Capacidad de entrega temporal exclusiva del trabajador privado de verificación.
+    // AAD diferente de destino y HMAC; nunca sirve como contacto ni como prueba de reset.
+    public static Protegido CifrarComprobanteEntrega(string codigo,Contexto c,int version,ReadOnlySpan<byte> key)
+    {
+        if(c.Canal!=CanalContactoRecuperacion.Correo||!c.DesafioId.HasValue||c.DesafioId==Guid.Empty||
+           codigo is not {Length:6}||codigo.Any(x=>x is <'0' or >'9'))
+            throw new ArgumentException("Comprobante de verificación inválido.");
+        return CifrarProtegido(codigo,c,version,key,"entrega-verificacion");
+    }
+
+    public static string DescifrarComprobanteEntrega(Protegido value,Contexto c,ReadOnlySpan<byte> key)
+    {
+        if(c.Canal!=CanalContactoRecuperacion.Correo||!c.DesafioId.HasValue||c.DesafioId==Guid.Empty||
+           value.TextoCifrado.Length!=6)
+            throw new CryptographicException("Comprobante de verificación protegido inválido.");
+        var codigo=DescifrarProtegido(value,c,key,"entrega-verificacion");
+        if(codigo.Length!=6||codigo.Any(x=>x is <'0' or >'9'))
+            throw new CryptographicException("Comprobante de verificación protegido inválido.");
+        return codigo;
+    }
+
     // Usar exclusivamente en el servidor y con adaptador de entrega autorizado.
     // Nunca retornar código o HMAC en una respuesta HTTP ni incluirlo en logs.
     public static string GenerarComprobante()=>RandomNumberGenerator.GetInt32(0,1_000_000).ToString("D6",System.Globalization.CultureInfo.InvariantCulture);

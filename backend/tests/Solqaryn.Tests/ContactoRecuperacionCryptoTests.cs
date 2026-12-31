@@ -49,6 +49,37 @@ public sealed class ContactoRecuperacionCryptoTests
         Assert.False(ContactoRecuperacionCrypto.VerificarComprobante("invalido",huella,ctx,1,Hmac));
     }
 
+    [Fact]
+    public void ComprobanteEntregaCorreo_CifradoSeparado_Desafio_Propietario_Empresa_Version()
+    {
+        var id=Guid.NewGuid();
+        var ctx=Scope(51,7,id);
+        const string codigo="012345";
+        var protegido=ContactoRecuperacionCrypto.CifrarComprobanteEntrega(codigo,ctx,1,Key);
+        Assert.Equal(codigo,ContactoRecuperacionCrypto.DescifrarComprobanteEntrega(protegido,ctx,Key));
+        Assert.Equal(6,protegido.TextoCifrado.Length);
+        Assert.NotEqual(Convert.ToHexString(protegido.Nonce),Convert.ToHexString(ContactoRecuperacionCrypto.CifrarComprobanteEntrega(codigo,ctx,1,Key).Nonce));
+        Assert.ThrowsAny<CryptographicException>(()=>ContactoRecuperacionCrypto.Descifrar(protegido,ctx,Key));
+        var datoDestino=ContactoRecuperacionCrypto.Cifrar(codigo,ctx,1,Key);
+        Assert.ThrowsAny<CryptographicException>(()=>ContactoRecuperacionCrypto.DescifrarComprobanteEntrega(datoDestino,ctx,Key));
+        foreach(var ajeno in new[]{Scope(52,7,id),Scope(51,8,id),Scope(0,7,id),Scope(51,7,Guid.NewGuid()),Scope(51,7,id,CanalContactoRecuperacion.Sms)})
+            Assert.ThrowsAny<CryptographicException>(()=>ContactoRecuperacionCrypto.DescifrarComprobanteEntrega(protegido,ajeno,Key));
+        Assert.ThrowsAny<CryptographicException>(()=>ContactoRecuperacionCrypto.DescifrarComprobanteEntrega(protegido with {Version=2},ctx,Key));
+        var tag=(byte[])protegido.Tag.Clone();tag[0]^=1;
+        Assert.ThrowsAny<CryptographicException>(()=>ContactoRecuperacionCrypto.DescifrarComprobanteEntrega(protegido with {Tag=tag},ctx,Key));
+        Assert.ThrowsAny<CryptographicException>(()=>ContactoRecuperacionCrypto.DescifrarComprobanteEntrega(protegido,ctx,Hmac));
+        Assert.Throws<ArgumentException>(()=>ContactoRecuperacionCrypto.CifrarComprobanteEntrega(codigo,Scope(51,7),1,Key));
+        Assert.Throws<ArgumentException>(()=>ContactoRecuperacionCrypto.CifrarComprobanteEntrega(codigo,Scope(51,7,id,CanalContactoRecuperacion.WhatsApp),1,Key));
+    }
+
+    [Theory]
+    [InlineData("12345")]
+    [InlineData("1234567")]
+    [InlineData("12345x")]
+    [InlineData("１２３４５６")]
+    public void ComprobanteEntregaRechazaFormatoInvalido(string codigo)
+        =>Assert.Throws<ArgumentException>(()=>ContactoRecuperacionCrypto.CifrarComprobanteEntrega(codigo,Scope(51,7,Guid.NewGuid()),1,Key));
+
     [Theory]
     [InlineData("a@example.invalid")]
     [InlineData("A@EXAMPLE.INVALID")]

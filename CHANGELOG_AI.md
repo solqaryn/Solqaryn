@@ -1,3 +1,8 @@
+## 2026-12-31 — QA: primitiva de comprobante cifrado de verificación de contacto
+
+- Hallazgo AUTH-10: interfaz de contacto y desafío autenticado existentes, entrega registrada como deshabilitada. Se mantiene apagada; sin DDL, Program.cs, envío ni activación. [ADR](docs/adr/QA_AUTH_10_VERIFICACION_CONTACTO_CORREO_PRIVADO.md) delimita reutilización del proceso privado Graph y el contrato de entrega durable, separado de recuperación anónima.
+- Candidato criptográfico: seis dígitos para entrega por correo, cifrado AES-GCM con AAD exclusivo de entrega vinculado a desafío, tenant, titular, canal y versión; no intercambiable con destino ni comprobante HMAC. Se conserva contrato de cifrado histórico de destino. Pruebas de cruce, formato, alteración y clave; CI dirigida pendiente. No se certifica el enrolamiento por este cambio.
+
 ## 2026-12-31 — QA: disponibilidad de recuperación empresarial publicada
 
 - Candidato exacto 86ba884…, CI 52994100928: 17 HTTP + 6 Angular + 29 Chromium = 52/52. Paquete oficial 52995523630, artefacto 18342213868, integridad verificada; 26/27 archivos previos intactos, sólo función privada corregida.
