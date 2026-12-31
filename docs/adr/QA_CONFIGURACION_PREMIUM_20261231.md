@@ -17,3 +17,7 @@ Rollback: revertir este commit preservando el historial; no hay DDL, ni cambio d
 ### Carga por tarjeta de empresa
 
 La evidencia de Chromium mostró que una consulta de publicación de una tarjeta aún no abierta podía presentar un diálogo modal antes de elegir una sección. Se monta cada editor de empresa por primera vez al abrirlo y se conserva durante la misma sesión y contexto autorizado para mantener borradores; al perder acceso o cambiar contexto se destruye. No se cambia ninguna consulta ni operación mutadora. Las respuestas sintéticas reproducen los contratos existentes y la prueba exige cero lecturas de esos paneles antes de abrirlos, sin ignorar alertas ni sustituir selectores reales. Se repite también el recorrido desechable completo, previamente aprobado.
+
+### Fidelidad de la evidencia visual
+
+El candidato de carga por tarjeta pasó 139 pruebas unitarias y 13 de Chromium. En la revisión de 74 capturas se detectó una limitación exclusiva del fixture: bloqueaba la fuente de iconos ya usada por el frontend, y la respuesta simulada de automatización no proporcionaba `versionReglas`. Se permite únicamente la lectura de los recursos públicos de fuente ya declarados, sin credenciales, y se exige que el navegador cargue la fuente real. Se completa el contrato sintético de automatización M12.1 y catálogos locales de teléfono/moneda; la prueba exige tres grupos visibles y los límites esperados. No se modifican reglas, código de producto ni datos activos.

@@ -22,6 +22,10 @@ async function preparar(page:Page,ambito:'global'|'empresa',id=195,lector=false)
  await page.route('**/*',async route=>{
   const rq=route.request(),u=new URL(rq.url()),p=u.pathname,m=rq.method();
   if(u.hostname==='127.0.0.1'&&u.port==='4200')return route.continue();
+  // Only the existing public font assets; no API, account, or provider calls.
+  if(m==='GET'&&u.protocol==='https:'&&((u.hostname==='fonts.googleapis.com'&&u.pathname==='/css2'&&u.searchParams.getAll('family').every(f=>f.startsWith('Inter:')||f==='Material Icons'))||(u.hostname==='fonts.gstatic.com'&&/^\/s\/(materialicons|inter)\//.test(u.pathname)))){
+   const safeHeaders={...rq.headers()};delete safeHeaders.authorization;delete safeHeaders.cookie;delete safeHeaders.referer;return route.continue({headers:safeHeaders});
+  }
   if(u.hostname!=='localhost'||u.port!=='5005')return route.abort();
   const headers={'access-control-allow-origin':'http://127.0.0.1:4200','access-control-allow-headers':'authorization, content-type, x-empresa-id, accept','access-control-allow-methods':'GET, OPTIONS','content-type':'application/json'};
   if(m==='OPTIONS')return route.fulfill({status:204,headers});
@@ -43,13 +47,18 @@ async function preparar(page:Page,ambito:'global'|'empresa',id=195,lector=false)
   else if(p===`/saas/tenants/${id}/limites`)data={items:[],pagina:1,tamanoPagina:50,total:0};
   else if(p===`/email-empresarial/tenants/${id}`)data={items:[],pagina:Number(u.searchParams.get('pagina')||1),tamano:Number(u.searchParams.get('tamano')||25),total:0};
   else if(p==='/respaldos-empresa')data={empresaId:id,contratado:true,operativo:true,limite:{copiasSemanales:1,retencionSemanas:4,maxBytes:104857600},agenda:{activa:false,diaUtc:1,horaUtc:3,version:'qa'},trabajos:[]};
+  else if(p==='/geografia/telefonia/vigentes')data={items:[{id:1,paisId:1,pais:'Honduras',isoAlfa2:'HN',prefijoId:1,prefijo:'504',version:1,revision:1,rangos:[{prefijoNacional:'9',longitudMin:8,longitudMax:8}]}],total:1};
+  else if(p==='/geografia/documentos/vigentes')data={items:[],total:0};
+  else if(['/geografia/paises','/geografia/plataforma/paises','/geografia/direcciones/paises','/geografia/plataforma/direcciones/paises'].includes(p))data={items:[{id:1,codigo:'HN',nombre:'Honduras'}],total:1};
+  else if(['/geografia/monedas/vigentes','/geografia/monedas/plataforma/vigentes'].includes(p))data={items:[{id:1,monedaId:1,codigo:'HNL',nombre:'Lempira',simbolo:'L',decimales:2,version:1,revision:1}],total:1};
   else if(p.startsWith('/seguridad/politicas-intentos'))data=['Login','SolicitudRecuperacion','ComprobanteRecuperacion','VerificacionContacto'].map(proposito=>({proposito,valores:{umbral:5,ventanaSegundos:600,bloqueoBaseSegundos:30,bloqueoMaximoSegundos:900},limitesPlataforma:{umbral:5,ventanaSegundos:600,bloqueoBaseSegundos:30,bloqueoMaximoSegundos:900},revisionGlobal:1,revisionEmpresa:null,heredada:true,ajustadaPorLimites:false,actualizadaUtc:'2026-12-31T00:00:00Z'}));
-  else if(p==='/automatizaciones/configuracion')data={version:'qa-1',diasBorradorVentaAlerta:3,diasBorradorCompraAlerta:5,diasCargaPendienteAlerta:2,diasMovimientoFinancieroPendienteAlerta:7,limiteSugerencias:20,limiteAutocompletado:10,mostrarRecordatoriosDashboard:true};
+  else if(p==='/automatizaciones/configuracion')data={versionReglas:'M12.1',revision:'qa-1',diasBorradorVentaAlerta:3,diasBorradorCompraAlerta:5,diasCargaPendienteAlerta:2,diasMovimientoFinancieroPendienteAlerta:7,limiteSugerencias:20,limiteAutocompletado:10,mostrarRecordatoriosDashboard:true};
   else return route.fulfill({status:404,headers,body:'{"success":false}'});
   return route.fulfill({status:200,headers,body:JSON.stringify(ok(data))});
  });
  await page.goto(global?'/plataforma/configuracion':'/configuracion');
  await expect(page.locator('.config-directory')).toBeVisible();
+ await expect.poll(()=>page.evaluate(async()=>{try{const f=await document.fonts.load('24px "Material Icons"','arrow_back');return f.some(x=>x.status==='loaded');}catch{return false;}})).toBe(true);
  return {writes,globalLecturas,marca,lecturasPanel};
 }
 async function geometria(page:Page){
@@ -86,6 +95,11 @@ for(const ambito of ['global','empresa'] as const)for(const width of [320,390,76
     await nombre.fill('Borrador visual QA');
     for(const k of sub){await page.locator('[data-config-subsection="'+k+'"]').click();await expect(page.locator('.tenant-settings-section:not([hidden])')).toHaveCount(1);await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2)).toBe(true);if(width===1280||width===390)await page.screenshot({path:info.outputPath('empresa-'+k+'.png'),fullPage:true});}
     await page.locator('[data-config-subsection="datos"]').click();await expect(nombre).toHaveValue('Borrador visual QA');
+   }
+   if(id==='automatizacion'){
+    await expect(page.locator('.automation-group')).toHaveCount(3);
+    await expect(page.locator('input[formcontrolname="limiteSugerencias"]')).toHaveValue('20');
+    await expect(page.locator('input[formcontrolname="limiteAutocompletado"]')).toHaveValue('10');
    }
    if(id==='general'){
     const eslogan=page.locator('input[formcontrolname="eslogan"]');await expect(eslogan).toHaveValue('Gestión QA');await eslogan.fill('Borrador global QA');

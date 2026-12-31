@@ -4103,3 +4103,5 @@ LIVE 52702818809, SQL auditado y limpieza completa; FX 4 direcciones en MySQL de
 - Rediseño de detalle, confirmación y vistas previas de impresión, WhatsApp y correo; identidad visual efectiva y PDF condicionado al envío real. Sin proveedor externo, sin DDL, sin cambios en montos ni producción. [ADR](docs/adr/QA_FACTURA_PREMIUM_20261231.md); CI causal y validación LIVE pendientes.
 
 - QA Configuración premium: carga inicial de editores de empresa bajo demanda, preservación de borradores dentro del contexto autorizado y bloqueo de instancias al perder permisos. Pruebas de directorio sin consultas prematuras y contratos sintéticos acreditables; sin cambios de API, base activa ni producción.
+
+- QA Configuración: evidencia visual con fuentes institucionales existentes y fixture de automatización M12.1; sin cambios de producto. Se valida el editor real, los tres grupos y los límites vigentes en datos sintéticos.

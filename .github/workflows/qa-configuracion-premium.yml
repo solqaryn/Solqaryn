@@ -26,13 +26,13 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = e0a24d0019bee02fa9f0df905d0445af44e89c4a
+          test "$(git rev-parse HEAD^)" = 93de0316c5ae89d10adc951d63923d3a9b86b63c
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           git diff --name-only HEAD^ HEAD | sort > /tmp/cfg-actual
-          printf '%s\n' 'frontend/src/app/features/configuracion/configuracion.component.ts' 'frontend/src/app/features/configuracion/configuracion.component.html' 'frontend/e2e/qa-configuracion-premium.spec.ts' 'frontend/playwright.qa-configuracion-premium.config.ts' '.github/workflows/qa-configuracion-premium.yml' '.github/workflows/qa-ux04-config-transiciones.yml' 'docs/adr/QA_CONFIGURACION_PREMIUM_20261231.md' 'CHANGELOG_AI.md' | sort > /tmp/cfg-esperados
+          printf '%s\n' 'frontend/e2e/qa-configuracion-premium.spec.ts' '.github/workflows/qa-configuracion-premium.yml' 'docs/adr/QA_CONFIGURACION_PREMIUM_20261231.md' 'CHANGELOG_AI.md' | sort > /tmp/cfg-esperados
           diff -u /tmp/cfg-esperados /tmp/cfg-actual
-          git diff --quiet HEAD^ HEAD -- backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml frontend/public-qa frontend/server frontend/src/main.public-qa.ts frontend/src/app/core/auth frontend/src/app/services
+          git diff --quiet HEAD^ HEAD -- frontend/src backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml frontend/public-qa frontend/server frontend/src/main.public-qa.ts frontend/src/app/core/auth frontend/src/app/services
   frontend:
     needs: alcance
     runs-on: ubuntu-24.04
