@@ -86,8 +86,23 @@ test('UX04I contabilidad real y confirmaciones de factura sin proveedores extern
   expect(count()).toBe('0');
   await start(page);await page.goto('/asientos-contables');await ancho(page,320);
   const panel=page.locator('app-evento-contable-panel'),nuevo=panel.getByRole('button',{name:'Nuevo evento',exact:true});
-  await decision(page,nuevo,'Abrir evento contable','Abrir formulario',false,writes);await expect(panel.locator('form')).toHaveCount(0);
-  await decision(page,nuevo,'Abrir evento contable','Abrir formulario',true,writes);const form=panel.locator('form');
+  // Abrir y cerrar un formulario intacto no requiere una confirmación.
+  const sinEscrituras=writes.length;const form=panel.locator('form');
+  await nuevo.click();await expect(form).toBeVisible();await expect(page.locator('app-alert-dialog')).toHaveCount(0);
+  await panel.getByRole('button',{name:'Ocultar',exact:true}).click();await expect(form).toHaveCount(0);
+  expect(writes).toHaveLength(sinEscrituras);expect(count()).toBe('0');
+  await nuevo.click();await expect(form).toBeVisible();await expect(page.locator('app-alert-dialog')).toHaveCount(0);
+  await form.locator('input[formcontrolname="referencia"]').fill('Borrador QA');
+  await panel.getByRole('button',{name:'Ocultar',exact:true}).click();
+  const descartar=page.locator('app-alert-dialog');
+  await expect(descartar.getByRole('heading',{name:'Descartar evento contable',exact:true})).toBeVisible();
+  await descartar.getByRole('button',{name:'Continuar editando',exact:true}).click();
+  await expect(form.locator('input[formcontrolname="referencia"]')).toHaveValue('Borrador QA');
+  expect(writes).toHaveLength(sinEscrituras);expect(count()).toBe('0');
+  await panel.getByRole('button',{name:'Ocultar',exact:true}).click();
+  await descartar.getByRole('button',{name:'Descartar cambios',exact:true}).click();
+  await expect(form).toHaveCount(0);expect(writes).toHaveLength(sinEscrituras);expect(count()).toBe('0');
+  await nuevo.click();await expect(form).toBeVisible();
   await form.locator('mat-select[formcontrolname="tipo"]').click();await page.getByRole('option',{name:'Venta',exact:true}).click();
   await form.locator('input[formcontrolname="documentoOrigenId"]').fill(String(venta));await form.locator('input[formcontrolname="fecha"]').fill('2085-04-15T12:00');
   await form.locator('input[formcontrolname="monto"]').fill(String(factura.total));await form.locator('input[formcontrolname="referencia"]').fill(label);
@@ -134,7 +149,9 @@ test('UX04I contabilidad real y confirmaciones de factura sin proveedores extern
   await decision(page,enviar,'Confirmar envío de factura por correo','Enviar correo',false,writes);expect(email).toBe(0);
   await decision(page,enviar,'Confirmar envío de factura por correo','Enviar correo',true,writes);await expect.poll(()=>email).toBe(1);
   const fiscal=invoice.locator('app-factura-fiscal-emision');
-  await decision(page,fiscal.getByRole('button',{name:'Preparar emisión fiscal',exact:true}),'Abrir emisión fiscal','Abrir formulario',true,writes);
+  const antesFiscal=writes.length;await fiscal.getByRole('button',{name:'Preparar emisión fiscal',exact:true}).click();
+  await expect(fiscal.getByLabel('Jurisdicción',{exact:true})).toBeVisible();
+  await expect(page.locator('app-alert-dialog')).toHaveCount(0);expect(writes).toHaveLength(antesFiscal);
   await fiscal.getByLabel('Jurisdicción',{exact:true}).fill('QA');await fiscal.getByLabel('Proveedor fiscal',{exact:true}).fill('demo');await fiscal.getByLabel('Tipo de documento',{exact:true}).fill('FACTURA');
   let fiscalCalls=0;await page.route(u=>match(u,'/facturacion-fiscal/emisiones'),r=>{fiscalCalls++;return r.fulfill({json:{registroId:1,estado:'Confirmado',esTransitorio:false,idempotente:false,reintentoAceptado:false,mensaje:'Simulación fiscal QA'}})});
   const emitir=fiscal.getByRole('button',{name:'Emitir',exact:true});

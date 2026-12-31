@@ -57,7 +57,7 @@ public sealed class QaFacturaPremiumTests
         Assert.Contains("F-QA-42",texto);
         Assert.Contains("S-QA-42",texto);
         Assert.Contains("CÓDIGO:BIL-014A",texto);
-        Assert.Equal(1,Regex.Matches(texto,"BIL-014A").Count);
+        Assert.Single(Regex.Matches(texto,"BIL-014A"));
         Assert.Contains("RTNQAEMISOR",texto);
         Assert.Contains("RTNQACLIENTE",texto);
         Assert.Contains("NOCONSTITUYECOMPROBANTEFISCAL",texto);
