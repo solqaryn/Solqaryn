@@ -4101,3 +4101,5 @@ LIVE 52702818809, SQL auditado y limpieza completa; FX 4 direcciones en MySQL de
 
 ## 2026-12-31 HN — Factura premium QA, candidato
 - Rediseño de detalle, confirmación y vistas previas de impresión, WhatsApp y correo; identidad visual efectiva y PDF condicionado al envío real. Sin proveedor externo, sin DDL, sin cambios en montos ni producción. [ADR](docs/adr/QA_FACTURA_PREMIUM_20261231.md); CI causal y validación LIVE pendientes.
+
+- QA Configuración premium: carga inicial de editores de empresa bajo demanda, preservación de borradores dentro del contexto autorizado y bloqueo de instancias al perder permisos. Pruebas de directorio sin consultas prematuras y contratos sintéticos acreditables; sin cambios de API, base activa ni producción.

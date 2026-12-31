@@ -83,7 +83,11 @@ jobs:
           git diff --check HEAD^ HEAD
           # Anclaje actualizado al cierre QA de acceso/roles (acta del 25-12-2026).
           # El diff 3105d406..d2f882a no modifica ningún path protegido; la barrera sigue siendo exacta.
-          if [ "$GITHUB_EVENT_BEFORE" = "6ac6999ec3146c66e8b16b2c687239cd4296eb60" ]; then
+          if [ "$GITHUB_EVENT_BEFORE" = "e0a24d0019bee02fa9f0df905d0445af44e89c4a" ]; then
+            test "$(git rev-parse HEAD^)" = "e0a24d0019bee02fa9f0df905d0445af44e89c4a"
+            diff -u <(printf '%s\n' 'frontend/src/app/features/configuracion/configuracion.component.ts' 'frontend/src/app/features/configuracion/configuracion.component.html' 'frontend/e2e/qa-configuracion-premium.spec.ts' 'frontend/playwright.qa-configuracion-premium.config.ts' '.github/workflows/qa-configuracion-premium.yml' '.github/workflows/qa-ux04-config-transiciones.yml' 'docs/adr/QA_CONFIGURACION_PREMIUM_20261231.md' 'CHANGELOG_AI.md' | sort) <(git diff --name-only HEAD^ HEAD | sort)
+            git diff --exit-code HEAD^ HEAD -- backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml ops frontend/src/app/core/auth frontend/src/app/services frontend/public-qa frontend/server
+          elif [ "$GITHUB_EVENT_BEFORE" = "6ac6999ec3146c66e8b16b2c687239cd4296eb60" ]; then
             # El HTTP 400 acreditó que el runner intenta instanciar el proveedor retirado. Recuperar sólo la barrera de prueba local.
             test "$(git rev-parse HEAD^)" = "6ac6999ec3146c66e8b16b2c687239cd4296eb60"
             diff -u <(printf '%s\n' '.github/workflows/qa-ux04-config-transiciones.yml' '.github/qa/qa-ux04-config-transiciones/qa-ux04-config-transiciones.qa.ts' 'docs/adr/QA_CONFIGURACION_PREMIUM_20261231.md' 'CHANGELOG_AI.md' | sort) <(git diff --name-only HEAD^ HEAD | sort)
@@ -147,14 +151,14 @@ jobs:
           echo "::add-mask::$jwt"
           printf 'SeedAdmin__Password=%s\nPHASE7_ADMIN_PASSWORD=%s\nJwt__Secret=%s\n' "$pass" "$pass" "$jwt" >> "$GITHUB_ENV"
       - name: Adaptador local no externo, sin alterar el producto
-        if: github.event.before == '64843df6a2cf5b9f8c567ae08ff4cba67f2db9c0' || github.event.before == '61a7e6265bb6d0939dd5ff0a748e4043e9f4e5ed' || github.event.before == '6ac6999ec3146c66e8b16b2c687239cd4296eb60'
+        if: github.event.before == '64843df6a2cf5b9f8c567ae08ff4cba67f2db9c0' || github.event.before == '61a7e6265bb6d0939dd5ff0a748e4043e9f4e5ed' || github.event.before == '6ac6999ec3146c66e8b16b2c687239cd4296eb60' || github.event.before == 'e0a24d0019bee02fa9f0df905d0445af44e89c4a'
         env:
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
         shell: bash
         run: |
           set -euo pipefail
           test "$CI:$GITHUB_REPOSITORY:$GITHUB_REF:$ASPNETCORE_ENVIRONMENT" = 'true:solqaryn/Solqaryn:refs/heads/qa:Development'
-          if [ "$GITHUB_EVENT_BEFORE" = "6ac6999ec3146c66e8b16b2c687239cd4296eb60" ]; then
+          if [ "$GITHUB_EVENT_BEFORE" = "6ac6999ec3146c66e8b16b2c687239cd4296eb60" ] || [ "$GITHUB_EVENT_BEFORE" = "e0a24d0019bee02fa9f0df905d0445af44e89c4a" ]; then
             test "$(git rev-parse HEAD:backend/src/API/Program.cs)" = 2f20fcbd1aca9a8aae00d7ea4d6b2eda378fdb9f
           else
             test "$(git rev-parse HEAD:backend/src/API/Program.cs)" = 14ff98313098234f79f499caec765a60b9e96353

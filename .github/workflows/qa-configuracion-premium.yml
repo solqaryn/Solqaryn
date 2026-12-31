@@ -26,12 +26,11 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = c87c8716435786e6709fad796a5f79d6cde8cbf2
-          test "$(git rev-parse HEAD^^)" = 9a97ebef317d9db938803d23744df53fe4543e1a
+          test "$(git rev-parse HEAD^)" = e0a24d0019bee02fa9f0df905d0445af44e89c4a
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD
           git diff --name-only HEAD^ HEAD | sort > /tmp/cfg-actual
-          printf '%s\n' 'frontend/src/app/features/configuracion/configuracion.component.scss' '.github/workflows/qa-configuracion-premium.yml' '.github/workflows/qa-ux04-config-transiciones.yml' '.github/qa/qa-ux04-config-transiciones/qa-ux04-config-transiciones.qa.ts' 'docs/adr/QA_CONFIGURACION_PREMIUM_20261231.md' 'CHANGELOG_AI.md' | sort > /tmp/cfg-esperados
+          printf '%s\n' 'frontend/src/app/features/configuracion/configuracion.component.ts' 'frontend/src/app/features/configuracion/configuracion.component.html' 'frontend/e2e/qa-configuracion-premium.spec.ts' 'frontend/playwright.qa-configuracion-premium.config.ts' '.github/workflows/qa-configuracion-premium.yml' '.github/workflows/qa-ux04-config-transiciones.yml' 'docs/adr/QA_CONFIGURACION_PREMIUM_20261231.md' 'CHANGELOG_AI.md' | sort > /tmp/cfg-esperados
           diff -u /tmp/cfg-esperados /tmp/cfg-actual
           git diff --quiet HEAD^ HEAD -- backend scripts .agents AGENTS.md docs/PROJECT_SCOPE_LOCK.md render.yaml frontend/public-qa frontend/server frontend/src/main.public-qa.ts frontend/src/app/core/auth frontend/src/app/services
   frontend:

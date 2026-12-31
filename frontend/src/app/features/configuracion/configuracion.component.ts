@@ -104,6 +104,7 @@ export class ConfiguracionComponent implements OnInit {
   readonly trazoIconoConfiguracion=trazoIconoConfiguracion;
   readonly buscarTarjeta = signal('');
   readonly tarjetaSeleccionada = signal<PanelConfiguracion | null>(null);
+  private readonly tarjetasVisitadas = signal<ReadonlySet<PanelConfiguracion>>(new Set());
   private readonly tituloDetalle = viewChild<ElementRef<HTMLElement>>('tituloDetalle');
   private readonly directorio = viewChild<ElementRef<HTMLElement>>('directorio');
   readonly gruposConfiguracion = computed(() => {
@@ -127,8 +128,12 @@ export class ConfiguracionComponent implements OnInit {
     return (plataforma||id!==null)&&this.identidadService.identidadVigente(id)
       ?this.identidadService.nombreSistema():(plataforma?'Plataforma':'Empresa activa');
   }
+  panelMontado(id:PanelConfiguracion): boolean {
+    return this.tarjetasVisitadas().has(id) && this.gruposConfiguracion().some(g=>g.tarjetas.some(t=>t.id===id));
+  }
   abrirTarjeta(id:PanelConfiguracion):void {
     if(!this.gruposConfiguracion().some(g=>g.tarjetas.some(t=>t.id===id)))return;
+    this.tarjetasVisitadas.update(visitadas=>new Set([...visitadas,id]));
     this.tarjetaSeleccionada.set(id);
     afterNextRender({write:()=>this.tituloDetalle()?.nativeElement.focus()},{injector:this.injectorGeo});
   }
@@ -249,11 +254,16 @@ export class ConfiguracionComponent implements OnInit {
       this.auth.generacionSesion();
       this.auth.isAuthenticated();
       if(!this.esSesionPlataforma())this.tenantContext.contextoVerificado?.();
-      untracked(()=>{this.tarjetaSeleccionada.set(null);this.buscarTarjeta.set('');});
+      untracked(()=>{this.tarjetaSeleccionada.set(null);this.tarjetasVisitadas.set(new Set());this.buscarTarjeta.set('');});
     });
     effect(()=>{
       const id=this.tarjetaSeleccionada();
-      if(id&&!this.gruposConfiguracion().some(g=>g.tarjetas.some(t=>t.id===id)))untracked(()=>this.tarjetaSeleccionada.set(null));
+      const permitidas=new Set(this.gruposConfiguracion().flatMap(g=>g.tarjetas.map(t=>t.id)));
+      const visitadas=this.tarjetasVisitadas();
+      untracked(()=>{
+        if(id&&!permitidas.has(id))this.tarjetaSeleccionada.set(null);
+        if([...visitadas].some(t=>!permitidas.has(t)))this.tarjetasVisitadas.set(new Set([...visitadas].filter(t=>permitidas.has(t))));
+      });
     });
     effect(() => {
       const sesion = this.auth.generacionSesion();

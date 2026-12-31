@@ -132,16 +132,16 @@
   </form>
 
   }
-  <app-politica-intentos-card class="config-panel" [hidden]="panelActivo() !== 'seguridad'" [plataforma]="esSesionPlataforma()" [globalVer]="capacidadesPlataforma().ver" [globalEditar]="capacidadesPlataforma().editar"></app-politica-intentos-card>
+  @if (esSesionPlataforma() || panelMontado('seguridad')) { <app-politica-intentos-card class="config-panel" [hidden]="panelActivo() !== 'seguridad'" [plataforma]="esSesionPlataforma()" [globalVer]="capacidadesPlataforma().ver" [globalEditar]="capacidadesPlataforma().editar"></app-politica-intentos-card> }
   @if (!esSesionPlataforma()) {
-  <app-empresa-configuracion-tenant-card class="config-panel" [hidden]="panelActivo() !== 'empresa'"></app-empresa-configuracion-tenant-card>
-  <app-tienda-publicacion-card class="config-panel" [hidden]="panelActivo() !== 'publicacion'"></app-tienda-publicacion-card>
-  <app-empresa-configuracion-plantillas-tenant-card class="config-panel" [hidden]="panelActivo() !== 'plantillas'"></app-empresa-configuracion-plantillas-tenant-card>
-  <app-whatsapp-business-card class="config-panel" [hidden]="panelActivo() !== 'whatsapp'"></app-whatsapp-business-card>
-  <app-email-empresarial-card class="config-panel" [hidden]="panelActivo() !== 'correo'"></app-email-empresarial-card>
-  <app-suscripcion-saas-card class="config-panel" [hidden]="panelActivo() !== 'suscripcion'"></app-suscripcion-saas-card>
-  <app-respaldo-empresa-card class="config-panel" [hidden]="panelActivo() !== 'respaldos'"></app-respaldo-empresa-card>
-  <app-secuencia-documento-card class="config-panel" [hidden]="panelActivo() !== 'numeraciones'"></app-secuencia-documento-card>
+  @if (panelMontado('empresa')) { <app-empresa-configuracion-tenant-card class="config-panel" [hidden]="panelActivo() !== 'empresa'"></app-empresa-configuracion-tenant-card> }
+  @if (panelMontado('publicacion')) { <app-tienda-publicacion-card class="config-panel" [hidden]="panelActivo() !== 'publicacion'"></app-tienda-publicacion-card> }
+  @if (panelMontado('plantillas')) { <app-empresa-configuracion-plantillas-tenant-card class="config-panel" [hidden]="panelActivo() !== 'plantillas'"></app-empresa-configuracion-plantillas-tenant-card> }
+  @if (panelMontado('whatsapp')) { <app-whatsapp-business-card class="config-panel" [hidden]="panelActivo() !== 'whatsapp'"></app-whatsapp-business-card> }
+  @if (panelMontado('correo')) { <app-email-empresarial-card class="config-panel" [hidden]="panelActivo() !== 'correo'"></app-email-empresarial-card> }
+  @if (panelMontado('suscripcion')) { <app-suscripcion-saas-card class="config-panel" [hidden]="panelActivo() !== 'suscripcion'"></app-suscripcion-saas-card> }
+  @if (panelMontado('respaldos')) { <app-respaldo-empresa-card class="config-panel" [hidden]="panelActivo() !== 'respaldos'"></app-respaldo-empresa-card> }
+  @if (panelMontado('numeraciones')) { <app-secuencia-documento-card class="config-panel" [hidden]="panelActivo() !== 'numeraciones'"></app-secuencia-documento-card> }
   }
   @if (puedeConsultarCatalogoGeo()) {
     <section class="card settings-section config-panel" [hidden]="panelActivo() !== 'geografia'">

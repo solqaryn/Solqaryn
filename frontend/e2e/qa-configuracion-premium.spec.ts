@@ -12,7 +12,7 @@ async function preparar(page:Page,ambito:'global'|'empresa',id=195,lector=false)
  const tenant={empresaId:id,version:1,nombre:marca,razonSocial:marca,moneda:'HNL',zonaHoraria:'America/Tegucigalpa',correoConfigurado:false,impuestosJson:'{}',emisionJson:'{}',tema:theme,plantillasCorreo:[]};
  const permisos=['Configuracion:Ver',...(lector?[]:['Configuracion:Editar','Configuracion:VerRespaldos','Configuracion:GestionarRespaldos','Configuracion:DescargarRespaldo'])];
  const caps=['ConfiguracionPlataforma:Ver',...(lector?[]:['ConfiguracionPlataforma:Editar'])];
- const writes:string[]=[],globalLecturas:string[]=[];
+ const writes:string[]=[],globalLecturas:string[]=[],lecturasPanel:string[]=[];
  await page.addInitScript(({global,id})=>{
   localStorage.setItem('solqaryn_token',global?'fixture.'+btoa(JSON.stringify({id:1,sesionPlataforma:'true'}))+'.fixture':'qa-configuracion-premium');
   localStorage.setItem('solqaryn_user','qa-config');localStorage.setItem('solqaryn_nombre_completo','QA Configuración');
@@ -27,6 +27,7 @@ async function preparar(page:Page,ambito:'global'|'empresa',id=195,lector=false)
   if(m==='OPTIONS')return route.fulfill({status:204,headers});
   if(m!=='GET'){writes.push(m+' '+p);return route.fulfill({status:403,headers,body:'{"success":false}'});}
   if(/^(\/empresa-configuracion$|\/empresa-configuracion\/plataforma\/capacidades)$/.test(p))globalLecturas.push(p);
+  if(p===`/empresa-configuracion/tenant/${id}/tienda-publicada`||p===`/saas/tenants/${id}/limites`||p===`/email-empresarial/tenants/${id}`||p==='/respaldos-empresa')lecturasPanel.push(p);
   let data:unknown;
   if(p==='/auth/plataforma/capacidades')data=caps;
   else if(p==='/empresa-configuracion/plataforma/capacidades')data={ver:global,editar:global&&!lector,crear:false,activar:false,desactivar:false};
@@ -36,6 +37,12 @@ async function preparar(page:Page,ambito:'global'|'empresa',id=195,lector=false)
   else if(p==='/tenant-context/'+id+'/identidad')data={empresaId:id,nombre:marca,moneda:'HNL',zonaHoraria:'America/Tegucigalpa',locale:'es-HN'};
   else if(p==='/tema-visual'||p==='/tema-visual/base'||p==='/tenant-context/'+id+'/tema')data=theme;
   else if(p==='/empresa-configuracion/tenant/'+id)data=tenant;
+  else if(p===`/empresa-configuracion/tenant/${id}/tienda-publicada`)data={empresaId:id,slug:'',dominioPropio:null,estadoDominio:null,slugAutorizado:false,subdominioAutorizado:false,dominioPropioAutorizado:false,slugPrivadoHabilitado:false,subdominioPrivadoHabilitado:false,dominioPropioPrivadoHabilitado:false,slugHabilitado:false,subdominioHabilitado:false,dominioPropioHabilitado:false};
+  else if(p===`/saas/tenants/${id}/suscripcion`)data={id:1,empresaId:id,planCodigo:'QA',planNombre:'Plan sintético',estado:1,inicioUtc:'2026-12-01T00:00:00Z',finUtc:null};
+  else if(p===`/saas/tenants/${id}/modulos`)data=[{clave:'INVENTARIO',nombre:'Inventario',habilitado:true}];
+  else if(p===`/saas/tenants/${id}/limites`)data={items:[],pagina:1,tamanoPagina:50,total:0};
+  else if(p===`/email-empresarial/tenants/${id}`)data={items:[],pagina:Number(u.searchParams.get('pagina')||1),tamano:Number(u.searchParams.get('tamano')||25),total:0};
+  else if(p==='/respaldos-empresa')data={empresaId:id,contratado:true,operativo:true,limite:{copiasSemanales:1,retencionSemanas:4,maxBytes:104857600},agenda:{activa:false,diaUtc:1,horaUtc:3,version:'qa'},trabajos:[]};
   else if(p.startsWith('/seguridad/politicas-intentos'))data=['Login','SolicitudRecuperacion','ComprobanteRecuperacion','VerificacionContacto'].map(proposito=>({proposito,valores:{umbral:5,ventanaSegundos:600,bloqueoBaseSegundos:30,bloqueoMaximoSegundos:900},limitesPlataforma:{umbral:5,ventanaSegundos:600,bloqueoBaseSegundos:30,bloqueoMaximoSegundos:900},revisionGlobal:1,revisionEmpresa:null,heredada:true,ajustadaPorLimites:false,actualizadaUtc:'2026-12-31T00:00:00Z'}));
   else if(p==='/automatizaciones/configuracion')data={version:'qa-1',diasBorradorVentaAlerta:3,diasBorradorCompraAlerta:5,diasCargaPendienteAlerta:2,diasMovimientoFinancieroPendienteAlerta:7,limiteSugerencias:20,limiteAutocompletado:10,mostrarRecordatoriosDashboard:true};
   else return route.fulfill({status:404,headers,body:'{"success":false}'});
@@ -43,7 +50,7 @@ async function preparar(page:Page,ambito:'global'|'empresa',id=195,lector=false)
  });
  await page.goto(global?'/plataforma/configuracion':'/configuracion');
  await expect(page.locator('.config-directory')).toBeVisible();
- return {writes,globalLecturas,marca};
+ return {writes,globalLecturas,marca,lecturasPanel};
 }
 async function geometria(page:Page){
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2)).toBe(true);
@@ -58,11 +65,12 @@ async function geometria(page:Page){
 for(const ambito of ['global','empresa'] as const)for(const width of [320,390,768,1280,1920,2560]){
  test('configuración premium '+ambito+' '+width,async({page},info)=>{
   await page.setViewportSize({width,height:900});
-  const {writes,globalLecturas,marca}=await preparar(page,ambito,width===768?202:195);
+  const {writes,globalLecturas,marca,lecturasPanel}=await preparar(page,ambito,width===768?202:195);
   const ids=ambito==='global'?glob:emp;
   await expect(page.locator('[data-config-card]')).toHaveCount(ids.length);
   await expect(page.locator('.config-scope')).toContainText(marca);
   await geometria(page);
+  if(ambito==='empresa')expect(lecturasPanel).toEqual([]);
   await page.screenshot({path:info.outputPath('directorio.png'),fullPage:true});
   const search=page.getByRole('searchbox',{name:'Buscar configuración'});
   await search.fill('seguridad');await expect(page.locator('[data-config-card="seguridad"]')).toBeVisible();await expect(page.locator('[data-config-card="empresa"]')).toHaveCount(0);await search.fill('');
@@ -82,6 +90,7 @@ for(const ambito of ['global','empresa'] as const)for(const width of [320,390,76
    if(id==='general'){
     const eslogan=page.locator('input[formcontrolname="eslogan"]');await expect(eslogan).toHaveValue('Gestión QA');await eslogan.fill('Borrador global QA');
    }
+   await expect(page.locator('.cdk-overlay-container [role="alertdialog"], .cdk-overlay-container [role="dialog"]')).toHaveCount(0);
    await page.screenshot({path:info.outputPath('detalle-'+id+'.png'),fullPage:true});
    await page.getByRole('button',{name:'Volver a configuración',exact:true}).click();
    await expect(page.locator('.config-directory')).toBeVisible();await expect(boton).toBeFocused();
