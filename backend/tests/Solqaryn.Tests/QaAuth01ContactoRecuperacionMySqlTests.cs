@@ -122,7 +122,12 @@ public sealed class QaAuth01ContactoRecuperacionMySqlTests
                 return(new(empresa,cuenta.Id,sesion.Id),token);
             }
             var ca=await Cuenta(a.Id);var cb=await Cuenta(b.Id);
-            async Task<T> Cliente<T>((AutoridadContactoCliente Autoridad,string Token) cuenta,Func<ContactoRecuperacionService,Task<T>> probar,int? tenant=null,IEntregaVerificacionContacto? e=null)
+            var configuracionCola=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{
+                ["RecuperacionCorreo:VerificacionContactoHabilitada"]="true",
+                ["RecuperacionCorreo:CanalHabilitado"]="true",
+                ["RecuperacionCorreo:TrabajadorHabilitado"]="true"
+            }).Build();
+            async Task<T> Cliente<T>((AutoridadContactoCliente Autoridad,string Token) cuenta,Func<ContactoRecuperacionService,Task<T>> probar,int? tenant=null,IEntregaVerificacionContacto? e=null,bool encolar=false)
             {
                 var ctx=new DefaultHttpContext();var target=tenant??cuenta.Autoridad.EmpresaId;
                 ctx.Request.Path="/tienda/cuenta/contactos-recuperacion";
@@ -131,7 +136,8 @@ public sealed class QaAuth01ContactoRecuperacionMySqlTests
                 ctx.Request.Headers["X-Storefront-Session"]=cuenta.Token;
                 var accessor=new HttpContextAccessor{HttpContext=ctx};
                 await using var db=new AppDbContext(opts,httpContextAccessor:accessor);
-                return await probar(new(db,new CurrentUserService(accessor),accessor,telefono,claves,e??transporte,clock));
+                IEntregaVerificacionContacto elegido=encolar?new ColaCorreoVerificacionContacto(db,claves,configuracionCola,clock):e??transporte;
+                return await probar(new(db,new CurrentUserService(accessor),accessor,telefono,claves,elegido,clock));
             }
             async Task<T> Personal<T>(int empresa,Func<ContactoRecuperacionService,Task<T>> probar)
             {
@@ -201,6 +207,31 @@ public sealed class QaAuth01ContactoRecuperacionMySqlTests
             Assert.Single(await setup.Set<UsuarioContactoRecuperacion>().AsNoTracking().ToListAsync());
             var eventos=await setup.RegistrosAuditoria.AsNoTracking().Where(x=>x.Entidad=="ContactoRecuperacion").ToListAsync();
             Assert.NotEmpty(eventos);Assert.All(eventos,x=>{Assert.Null(x.ValoresNuevos);Assert.Null(x.ValoresAnteriores);Assert.DoesNotContain(Email,x.Descripcion);Assert.Null(x.Error);});
+            // Ensayo de integración de la reserva: no se conecta un proveedor.
+            // El código sólo se abre dentro de esta prueba descartable; no sale de su proceso.
+            int pruebasAntes=transporte.Pruebas.Count;
+            var reservado=await Cliente(cb,s=>s.SolicitarVerificacionPropiaAsync(cb.Autoridad,Entrada(),ct),encolar:true);
+            Assert.Equal(pruebasAntes,transporte.Pruebas.Count);
+            setup.ChangeTracker.Clear();
+            var envio=await setup.Set<VerificacionContactoCorreoOutbox>().IgnoreQueryFilters().AsNoTracking().SingleAsync(x=>x.DesafioId==reservado.Referencia,ct);
+            Assert.Equal(EstadoEntregaRecuperacion.Pendiente,envio.Estado);
+            Assert.Equal(b.Id,envio.EmpresaId);Assert.Equal(cb.Autoridad.CuentaClienteId,envio.CuentaClienteId);
+            Assert.Null(envio.UsuarioId);Assert.Equal(0,envio.Intentos);Assert.Equal(6,envio.Cifrado!.Length);
+            using var llaves=claves.Obtener(envio.ClaveVersion!.Value);
+            var protegido=new ContactoRecuperacionCrypto.Protegido(envio.ClaveVersion.Value,envio.Nonce!,envio.Cifrado!,envio.Tag!);
+            var contexto=ContactoRecuperacionCiclo.Contexto(b.Id,cb.Autoridad.CuentaClienteId,CanalContactoRecuperacion.Correo,reservado.Referencia);
+            string codigoDescartable=ContactoRecuperacionCrypto.DescifrarComprobanteEntrega(protegido,contexto,llaves.Cifrado);
+            await Assert.ThrowsAsync<BusinessRuleException>(()=>Cliente(ca,s=>s.ConfirmarPropioAsync(ca.Autoridad,new(reservado.Referencia,codigoDescartable),ct),encolar:true));
+            Assert.Equal(EstadoEntregaRecuperacion.Pendiente,(await setup.Set<VerificacionContactoCorreoOutbox>().IgnoreQueryFilters().AsNoTracking().SingleAsync(x=>x.DesafioId==reservado.Referencia,ct)).Estado);
+            var confirmadoB=await Cliente(cb,s=>s.ConfirmarPropioAsync(cb.Autoridad,new(reservado.Referencia,codigoDescartable),ct),encolar:true);
+            Assert.True(confirmadoB.Verificado);
+            var cerradoB=await setup.Set<VerificacionContactoCorreoOutbox>().IgnoreQueryFilters().AsNoTracking().SingleAsync(x=>x.DesafioId==reservado.Referencia,ct);
+            Assert.Equal(EstadoEntregaRecuperacion.Cancelada,cerradoB.Estado);
+            Assert.Null(cerradoB.Cifrado);Assert.Null(cerradoB.Tag);Assert.Null(cerradoB.Nonce);Assert.Null(cerradoB.ClaveVersion);
+            await Assert.ThrowsAsync<BusinessRuleException>(()=>Cliente(cb,s=>s.ConfirmarPropioAsync(cb.Autoridad,new(reservado.Referencia,codigoDescartable),ct),encolar:true));
+            Assert.Equal(pruebasAntes,transporte.Pruebas.Count);
+            Assert.Empty(await setup.Set<VerificacionContactoCorreoOutbox>().AsNoTracking().ToListAsync(ct));
+
             var schema=TenantBackupContract.Cargar();
             Assert.Equal(209,schema.Tablas);
             Assert.DoesNotContain(schema.Preparar(schema.EsquemaEsperado(),schema.MigracionBase),x=>x.Tabla.Contains("Recuperacion")||x.Tabla.Contains("DesafiosContacto")||x.Tabla==QaVerificacionContactoCorreoPhysicalContract.Tabla);

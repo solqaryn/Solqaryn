@@ -101,7 +101,10 @@ public sealed class ContactoRecuperacionService(
         if(string.IsNullOrEmpty(password)||password.Length>256||!BCrypt.Net.BCrypt.Verify(password,d.Hash))
             throw new BusinessRuleException("La contraseña actual no es correcta.");
     }
-    private bool Habilitada(Dueño d,CanalContactoRecuperacion c)=>entrega.Habilitada(c,d.Empresa==0?null:d.Empresa);
+    private bool Habilitada(Dueño d,CanalContactoRecuperacion c)=>entrega is IColaVerificacionContacto cola?
+        cola.HabilitadaTitular(c,d.Empresa,d.Id):entrega.Habilitada(c,d.Empresa==0?null:d.Empresa);
+    private Task CancelarEntregaAsync(IDesafioContactoRecuperacion desafio,DateTime ahora,CancellationToken ct)
+        =>entrega is IColaVerificacionContacto cola?cola.CancelarAsync(desafio,ahora,ct):Task.CompletedTask;
     private async Task<string> CanonizarAsync(SolicitarVerificacionContactoDto dto,CancellationToken ct)
     {
         if(!dto.Consentimiento||dto.ConsentimientoVersion!=ConsentimientoVigente||!Enum.IsDefined(dto.Canal))
@@ -170,15 +173,24 @@ public sealed class ContactoRecuperacionService(
         if(desafios.Any(x=>x.ConsentimientoUtc>ahora-VerificacionContactoPolitica.ReemisionMinima)||desafios.Count(x=>x.ConsentimientoUtc>ahora.AddMinutes(-10))>=5)
             throw new BusinessRuleException("Espera antes de solicitar otra verificación.");
         foreach(var x in desafios.Where(x=>x.Canal==dto.Canal))
+        {
             ContactoRecuperacionCiclo.Cerrar(x,EstadoDesafioContacto.Revocado,ahora);
+            await CancelarEntregaAsync(x,ahora,ct);
+        }
         var nuevo=NuevoDesafio(d);
         var (resultado,comprobante)=Ciclo.Crear(nuevo,d.Empresa,d.Id,dto.Canal,destino,ConsentimientoVigente,ahora);
-        db.Add(nuevo);Auditar(d,dto.Canal,"solicitud",true);
+        db.Add(nuevo);
+        var cola=entrega as IColaVerificacionContacto;
+        cola?.Preparar(nuevo,destino,comprobante,ahora);
+        Auditar(d,dto.Canal,"solicitud",true);
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
-        // Transport can only be a trusted configured adapter. If it fails, the
-        // random proof was never published by HTTP; do not claim delivery.
-        try{await entrega.EntregarAsync(dto.Canal,d.Empresa==0?null:d.Empresa,destino,resultado.Referencia,comprobante,ct);}
-        catch(Exception) when(!ct.IsCancellationRequested){throw new BusinessRuleException("No se confirmó la entrega de la verificación. Espera antes de reintentar.");}
+        // Una reserva cifrada no acredita entrega. El proceso privado transmite.
+        // El adaptador en memoria heredado sólo se usa en ensayos unitarios/aislados.
+        if(cola is null)
+        {
+            try{await entrega.EntregarAsync(dto.Canal,d.Empresa==0?null:d.Empresa,destino,resultado.Referencia,comprobante,ct);}
+            catch(Exception) when(!ct.IsCancellationRequested){throw new BusinessRuleException("No se confirmó la entrega de la verificación. Espera antes de reintentar.");}
+        }
         return resultado;
     }
 
@@ -192,11 +204,15 @@ public sealed class ContactoRecuperacionService(
         var contactos=await ContactosAsync(d,ct);var anterior=contactos.SingleOrDefault(x=>x.Canal==desafio.Canal);
         var contacto=anterior??NuevoContacto(d);
         var aceptado=Ciclo.Confirmar(desafio,contacto,d.Empresa,d.Id,MismaSesion(d,desafio)&&Habilitada(d,desafio.Canal),dto.Comprobante??"",ahora);
+        if(desafio.Estado!=EstadoDesafioContacto.Pendiente)await CancelarEntregaAsync(desafio,ahora,ct);
         if(aceptado)
         {
             if(anterior is null)db.Add(contacto);
             foreach(var otro in desafios.Where(x=>x.Id!=desafio.Id&&x.Canal==desafio.Canal))
+            {
                 ContactoRecuperacionCiclo.Cerrar(otro,EstadoDesafioContacto.Revocado,ahora);
+                await CancelarEntregaAsync(otro,ahora,ct);
+            }
         }
         Auditar(d,desafio.Canal,"confirmación",aceptado);
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
@@ -212,7 +228,11 @@ public sealed class ContactoRecuperacionService(
         var d=await resolver(true,ct);Reautenticar(d,dto.PasswordActual);var ahora=Ahora;
         var contactos=await ContactosAsync(d,ct);var desafios=await DesafiosAsync(d,ahora,null,ct);
         ContactoRecuperacionCiclo.Revocar(contactos.SingleOrDefault(x=>x.Canal==dto.Canal),ahora);
-        foreach(var x in desafios.Where(x=>x.Canal==dto.Canal))ContactoRecuperacionCiclo.Cerrar(x,EstadoDesafioContacto.Revocado,ahora);
+        foreach(var x in desafios.Where(x=>x.Canal==dto.Canal))
+        {
+            ContactoRecuperacionCiclo.Cerrar(x,EstadoDesafioContacto.Revocado,ahora);
+            await CancelarEntregaAsync(x,ahora,ct);
+        }
         Auditar(d,dto.Canal,"revocación",true);await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
     }
     public Task<IReadOnlyList<ContactoRecuperacionDto>> ListarPropiosAsync(CancellationToken ct)=>ListarAsync(ResolverPersonalAsync,ct);

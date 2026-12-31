@@ -236,6 +236,14 @@ public partial class AppDbContext
                     audit.Motivo is not null||audit.Error is not null||audit.CorrelationId is not null||
                     Database.IsRelational()&&Database.CurrentTransaction is null)throw MotorDenegado();
             }
+            // El outbox de verificación se rige por la guarda de contacto ya ejecutada,
+            // nunca por la autoridad del motor de restablecimiento.
+            if(e.Entity is VerificacionContactoCorreoOutbox)
+            {
+                if(_motorProposito.HasValue||!(_recuperacionUsuarioId.HasValue||_recuperacionCuentaId.HasValue))
+                    throw MotorDenegado();
+                continue;
+            }
             if(e.Entity is not (IRecuperacionDesafio or IRecuperacionOutbox or IRecuperacionSesion))continue;
             if(!(solicitud||comprobacion)||Database.IsRelational()&&Database.CurrentTransaction is null||e.State==EntityState.Deleted)
                 throw MotorDenegado();

@@ -45,6 +45,10 @@ internal sealed class CanalCorreoEnsayoQa : ICanalMotorRecuperacion
     public bool Habilitado(CanalContactoRecuperacion canal,int empresaEntrada,bool esPersonal)=>
         acreditado&&reloj.GetUtcNow()<hasta&&canal==CanalContactoRecuperacion.Correo&&
         (esPersonal?personal:clientes).Any(x=>x.Entrada==empresaEntrada);
+    // El contacto personal es global aunque el usuario haya entrado por una empresa.
+    // Conserva sólo titulares personales explícitos y la misma caducidad del ensayo.
+    internal bool PermiteUsuarioGlobalVerificacion(int usuario)=>
+        acreditado&&reloj.GetUtcNow()<hasta&&usuario>0&&personal.Any(x=>x.Titular==usuario);
     internal bool PermiteTitular(CanalContactoRecuperacion canal,int entrada,int? usuario,int? empresa,int? cuenta)
     {
         if(!Habilitado(canal,entrada,usuario.HasValue))return false;

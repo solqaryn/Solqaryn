@@ -1,3 +1,9 @@
+## 2026-12-31 — QA: reserva cifrada atómica del código de verificación de correo
+
+- CI esquema previo 52999013948/164100225315 SUCCESS, modelo EF sin diferencias, Release 0/0 y 5/5 integradas MySQL descartable; artefacto 18344711094. No se aplica la migración a Hostinger.
+- Se prepara el adaptador de cola privado sin Graph en el API. La solicitud autenticada reserva el código cifrado en la misma transacción del desafío; confirmación, revocación y reemisión cancelan la entrega activa y purgan material cifrado. El worker aún no tiene autoridad ni integración. La guarda de contacto distingue propietario, desafío y transacción; el motor anónimo no autoriza el nuevo outbox. El adaptador DI por defecto permanece deshabilitado.
+- Ensayo dispuesto con dos cuentas descartables: no llama proveedor ni transportes falsos, rechaza cruce, conserva sólo ciphertext temporal y cancela/materializa terminal al comprobar el código en memoria de prueba. No envío real, cambio de esquema, publicación ni producción. CI nueva dirigida sin repetir batería de criptografía verde.
+
 ## 2026-12-31 — QA: candidato físico inactivo de verificación de contacto
 
 - CI de contrato de dominio 52998172460 job 164097397828: 4/4, Release 0 advertencias y 0 errores, artefacto 18342359968. Se conserva la evidencia de 12/12 criptografía previa.

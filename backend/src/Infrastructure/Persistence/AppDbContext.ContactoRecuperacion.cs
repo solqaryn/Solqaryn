@@ -36,8 +36,11 @@ public partial class AppDbContext
 
     private void ConfigurarFiltrosRecuperacion(ModelBuilder modelBuilder)
     {
-        // Candidato físico inactivo: sin autoridad de lectura hasta integrar el trabajador.
-        modelBuilder.Entity<VerificacionContactoCorreoOutbox>().HasQueryFilter("VerificacionContactoCorreoInactiva",x=>false);
+        // Auto-gestión únicamente: todavía no existe autoridad de lectura del trabajador.
+        modelBuilder.Entity<VerificacionContactoCorreoOutbox>().HasQueryFilter("VerificacionContactoCorreoPropia",x=>
+            _recuperacionUsuarioId.HasValue&&x.UsuarioId==_recuperacionUsuarioId&&x.EmpresaId==null&&x.CuentaClienteId==null||
+            _recuperacionEmpresaId.HasValue&&_recuperacionCuentaId.HasValue&&x.UsuarioId==null&&
+                x.EmpresaId==_recuperacionEmpresaId&&x.CuentaClienteId==_recuperacionCuentaId);
         modelBuilder.Entity<TiendaCuentaCliente>().HasAlternateKey(x=>new{x.EmpresaId,x.Id}).HasName("AK_TiendaCuenta_Recuperacion");
         modelBuilder.Entity<TiendaSesionCliente>().HasAlternateKey(x=>new{x.CuentaClienteId,x.Id}).HasName("AK_TiendaSesion_Recuperacion");
         modelBuilder.Entity<UsuarioContactoRecuperacion>().HasAlternateKey(x=>new{x.UsuarioId,x.Id}).HasName("AK_UContacto_Usuario");
@@ -57,9 +60,7 @@ public partial class AppDbContext
     }
     private void ValidarEscriturasContactoRecuperacion()
     {
-        // Fail-closed para el candidato físico. Ni siquiera la autogestión puede crear entregas aún.
-        if(ChangeTracker.Entries<VerificacionContactoCorreoOutbox>().Any(x=>x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
-            throw new ForbiddenAccessException("Entrega de verificación de contacto aún no autorizada.");
+        ValidarEscriturasEntregaVerificacionContacto();
         if(!CommercialRequestRequiresTenant)return;
         foreach(var e in ChangeTracker.Entries().Where(x=>x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
         {
@@ -91,4 +92,42 @@ public partial class AppDbContext
             }
         }
     }
+
+    private void ValidarEscriturasEntregaVerificacionContacto()
+    {
+        foreach(var e in ChangeTracker.Entries<VerificacionContactoCorreoOutbox>().Where(x=>x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+        {
+            var o=e.Entity;
+            var personal=_recuperacionUsuarioId.HasValue&&o.UsuarioId==_recuperacionUsuarioId&&o.EmpresaId is null&&o.CuentaClienteId is null;
+            var cliente=_recuperacionEmpresaId.HasValue&&_recuperacionCuentaId.HasValue&&o.UsuarioId is null&&o.EmpresaId==_recuperacionEmpresaId&&o.CuentaClienteId==_recuperacionCuentaId;
+            if(!(personal||cliente)||_motorEntregaCanal||_motorProposito.HasValue||_http?.HttpContext is null||
+                Database.CurrentTransaction is null||e.State==EntityState.Deleted)
+                throw new ForbiddenAccessException("Entrega de verificación fuera de autoridad.");
+            var desafio=ChangeTracker.Entries().SingleOrDefault(x=>x.Entity is IDesafioContactoRecuperacion d&&d.Id==o.DesafioId&&
+              (personal&&d is UsuarioDesafioContacto u&&u.UsuarioId==o.UsuarioId||
+               cliente&&d is CuentaClienteDesafioContacto c&&c.EmpresaId==o.EmpresaId&&c.CuentaClienteId==o.CuentaClienteId));
+            if(desafio?.Entity is not IDesafioContactoRecuperacion d||d.Canal!=CanalContactoRecuperacion.Correo)
+                throw new ForbiddenAccessException("Desafío de verificación no acreditado.");
+            if(e.State==EntityState.Added)
+            {
+                if(desafio.State!=EntityState.Added||o.Estado!=EstadoEntregaRecuperacion.Pendiente||o.Intentos!=0||
+                    o.Revision!=1||o.LeaseId.HasValue||o.LeaseHastaUtc.HasValue||!o.CoincideActivo(d,o.NoAntesUtc))
+                    throw new ForbiddenAccessException("Alta de entrega de verificación inválida.");
+                continue;
+            }
+            bool Inmutable(string p)=>Equals(e.Property(p).OriginalValue,e.Property(p).CurrentValue);
+            var anterior=(EstadoEntregaRecuperacion)e.Property(nameof(o.Estado)).OriginalValue!;
+            if(!Inmutable(nameof(o.DesafioId))||!Inmutable(nameof(o.UsuarioId))||
+               !Inmutable(nameof(o.EmpresaId))||!Inmutable(nameof(o.CuentaClienteId))||
+               !Inmutable(nameof(o.ExpiraUtc))||!Inmutable(nameof(o.NoAntesUtc))||!Inmutable(nameof(o.Intentos))||
+               e.Properties.Any(p=>p.IsModified&&p.Metadata.Name is not ("Estado" or "Revision" or "CerradoUtc" or "LeaseId" or "LeaseHastaUtc" or "ClaveVersion" or "Nonce" or "Cifrado" or "Tag"))||
+               anterior is not (EstadoEntregaRecuperacion.Pendiente or EstadoEntregaRecuperacion.Adjudicada)||
+               o.Revision!=checked((long)e.Property(nameof(o.Revision)).OriginalValue!+1)||
+               d.Estado==EstadoDesafioContacto.Pendiente||o.Estado!=EstadoEntregaRecuperacion.Cancelada||
+               o.CerradoUtc is null||o.LeaseId.HasValue||o.LeaseHastaUtc.HasValue||o.ClaveVersion.HasValue||
+               o.Nonce is not null||o.Cifrado is not null||o.Tag is not null)
+                throw new ForbiddenAccessException("Cancelación de entrega de verificación inválida.");
+        }
+    }
+
 }

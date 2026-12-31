@@ -2,7 +2,8 @@ namespace Solqaryn.Domain.Entities;
 
 // Entrega de verificación autenticada, no recuperación de contraseña.
 // Reutiliza el contrato de lease y cierre de outbox sin compartir sus desafíos.
-// Este candidato no se mapea aún ni habilita persistencia, transporte o permisos.
+// La tabla candidata es privada, su autoridad se acredita en la guarda de contacto.
+// No habilita transporte ni credenciales por sí sola.
 public sealed class VerificacionContactoCorreoOutbox : IRecuperacionOutbox
 {
     public Guid DesafioId { get; set; }
