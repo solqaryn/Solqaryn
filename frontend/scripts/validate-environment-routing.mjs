@@ -141,9 +141,9 @@ if (!failures.length) console.log('QA_PROXY_LOGIN_TIMEOUT=PASS cases=8 no_retrie
 const hostCases = [
   ['admin.solqarynqa.cloud', undefined, true],
   ['solqarynqa-nu.vercel.app', undefined, true],
-  ['varistorehn.solqarynqa.cloud', 'admin.solqarynqa.cloud', false],
+  ['tenant-aud11.solqarynqa.cloud', 'admin.solqarynqa.cloud', false],
   ['qa-aud11-a.solqarynqa.cloud', undefined, false],
-  ['varistorehn.com', 'admin.solqarynqa.cloud', false],
+  ['tenant-aud11.example.invalid', 'admin.solqarynqa.cloud', false],
   ['solqarynqa.cloud', undefined, false],
   ['admin.solqarynqa.cloud.example.invalid', undefined, false],
 ];
