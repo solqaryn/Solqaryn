@@ -36,7 +36,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 5811d69eb27c2a8480028238588593804efd5b5e
+          test "$(git rev-parse HEAD^)" = 2b313e498a80783e567ce2159d94fb6b6853c5a1
           git diff --exit-code HEAD^ HEAD -- backend/src frontend
           node scripts/verify-project-scope.mjs
           git diff --check HEAD^ HEAD

@@ -1,3 +1,7 @@
+## 2026-12-30 — QA AUTH-10: historial limpio frente a historial acumulado
+
+- Run 52888461024 confirmó compilación y scope PASS. Los tres tests alcanzaron MySQL y se detuvieron por una comparación incorrecta: 56 migraciones aplicadas en instalación limpia frente a las 163 registradas en Hostinger. Se comprueba la secuencia exacta compilada de 56 migraciones, última vigente, presencia única AUTH, cero pendientes, contratos físicos y 208 tablas. No se modifica MySQL real, código de aplicación ni controles funcionales. Reintento exclusivo de tres pendientes; 66 aprobadas preservadas.
+
 ## 2026-12-30 — QA AUTH-10: reconciliar pruebas históricas con esquema QA vigente
 
 - 52887215329 compiló sin warnings/errores; seis pruebas mínimo privilegio PASS; tres históricas se detuvieron en aserción del esquema de 26/12, tras conexión MySQL exitosa. Manifiesto vigente 208 tablas/163 migraciones, última QaLiquidacionMonetaria. Se exige exactitud actual, tres migraciones AUTH presentes una sola vez, cero pendientes y replay de las migraciones AUTH faltantes en esquema desechable sin retirar posteriores. Conserva controles funcionales y de seguridad y acredita por separado el replay intermedio histórico. No cambia ejecutable, MySQL real, permisos, frontend ni producción. Reutilizar 60+6 verdes por TRX oficiales verificados; recuperar sólo las tres pendientes.

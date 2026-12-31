@@ -11,7 +11,11 @@ internal static class QaAuth10EsquemaActual
         string schema=db.Database.GetDbConnection().Database;
         Assert.Matches(@"^test_qa_auth0[134]_[a-f0-9]{32}$",schema);
         var ids=(await db.Database.GetAppliedMigrationsAsync(ct)).ToArray();
-        Assert.Equal(163,ids.Length);
+        // Instalación limpia: la historia del servidor contiene migraciones anteriores al baseline.
+        // No confundir el historial acumulado de Hostinger con las migraciones compiladas.
+        var disponibles=db.Database.GetMigrations().ToArray();
+        Assert.Equal(56,disponibles.Length);
+        Assert.Equal(disponibles,ids);
         Assert.Equal("20261230053000_QaLiquidacionMonetaria",ids.Last());
         foreach(var id in new[]{QaContactosRecuperacionPhysicalContract.MigrationId,QaPoliticasIntentosPhysicalContract.MigrationId,QaMotorRecuperacionPhysicalContract.MigrationId})
             Assert.Single(ids.Where(x=>x==id));
