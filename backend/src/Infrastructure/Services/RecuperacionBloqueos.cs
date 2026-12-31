@@ -10,6 +10,7 @@ using Solqaryn.Infrastructure.Persistence;
 
 namespace Solqaryn.Infrastructure.Services;
 internal sealed record PistaEntregaRecuperacion(PropietarioRecuperacion Propietario,int Entrada,Guid Desafio);
+internal sealed record PistaEntregaVerificacionCorreo(int? Usuario,int? Empresa,int? Cuenta,Guid Desafio);
 internal sealed record PropietarioReferenciaRecuperacion(PropietarioRecuperacion Propietario,CanalContactoRecuperacion Canal);
 internal sealed record PistaSesionRecuperacion(PropietarioRecuperacion Propietario,CanalContactoRecuperacion Canal,Guid Desafio);
 
@@ -192,4 +193,82 @@ internal sealed class RecuperacionBloqueos(AppDbContext db)
         Parametro(cmd,"@proposito",(int)proposito,DbType.Int32);
         if(await cmd.ExecuteScalarAsync(ct) is null)throw new InvalidOperationException("Política de recuperación no disponible.");
     }
+
+    private static bool PistaVerificacionValida(PistaEntregaVerificacionCorreo p)=>
+        p.Desafio!=Guid.Empty&&(p.Usuario is >0&&!p.Empresa.HasValue&&!p.Cuenta.HasValue||
+            !p.Usuario.HasValue&&p.Empresa is >0&&p.Cuenta is >0);
+
+    private static void ParametrosVerificacion(DbCommand cmd,PistaEntregaVerificacionCorreo p,bool referencia=true)
+    {
+        Parametro(cmd,"@id",p.Usuario??p.Cuenta!.Value,DbType.Int32);
+        if(p.Empresa.HasValue)Parametro(cmd,"@empresa",p.Empresa.Value,DbType.Int32);
+        if(referencia)Parametro(cmd,"@desafio",p.Desafio.ToString("D"),DbType.String);
+    }
+
+    // Sólo IDs de trabajo; no destinatario, comprobante, hashes ni datos comerciales.
+    internal async Task<IReadOnlyList<PistaEntregaVerificacionCorreo>> DescubrirVerificacionCorreoAsync(DateTime ahora,CancellationToken ct)
+    {
+        if(!db.ProcesoVerificacionCorreoAcreditable||ahora.Kind!=DateTimeKind.Utc)
+            throw new InvalidOperationException("Proceso de verificación no acreditado.");
+        await using var cmd=Comando("SELECT UsuarioId,EmpresaId,CuentaClienteId,DesafioId FROM VerificacionContactoCorreoOutbox WHERE ((Estado=1 AND NoAntesUtc<=@ahora) OR (Estado=2 AND LeaseHastaUtc<=@ahora)) ORDER BY NoAntesUtc,DesafioId LIMIT 16");
+        Parametro(cmd,"@ahora",ahora,DbType.DateTime);
+        await using var r=await cmd.ExecuteReaderAsync(ct);
+        var salida=new List<PistaEntregaVerificacionCorreo>(16);
+        while(await r.ReadAsync(ct))
+        {
+            var p=new PistaEntregaVerificacionCorreo(r.IsDBNull(0)?null:r.GetInt32(0),r.IsDBNull(1)?null:r.GetInt32(1),
+                r.IsDBNull(2)?null:r.GetInt32(2),Guid.Parse(r.GetValue(3).ToString()!));
+            if(!PistaVerificacionValida(p))throw new InvalidOperationException("Pista de verificación privada inválida.");
+            salida.Add(p);
+        }
+        return salida;
+    }
+
+    // Mismo orden que la autogestión: dueño -> sesión/desafío -> entrega.
+    // No se necesita permiso UPDATE de Usuarios, cuenta, sesión ni desafío.
+    internal async Task<bool> BloquearVerificacionCorreoAsync(PistaEntregaVerificacionCorreo p,CancellationToken ct)
+    {
+        if(!db.ProcesoVerificacionCorreoAcreditable||!PistaVerificacionValida(p))return false;
+        bool personal=p.Usuario.HasValue;
+        await using(var cmd=Comando(personal?"SELECT Id FROM Usuarios WHERE Id=@id FOR SHARE":
+            "SELECT Id FROM TiendaCuentasCliente WHERE EmpresaId=@empresa AND Id=@id FOR SHARE"))
+        {
+            ParametrosVerificacion(cmd,p,false);
+            if(await cmd.ExecuteScalarAsync(ct) is null)return false;
+        }
+        await using(var cmd=Comando(personal?
+            "SELECT Id FROM UsuarioDesafiosContacto WHERE UsuarioId=@id AND Id=@desafio AND Canal=1 FOR SHARE":
+            "SELECT SesionClienteId FROM CuentaClienteDesafiosContacto WHERE EmpresaId=@empresa AND CuentaClienteId=@id AND Id=@desafio AND Canal=1 FOR SHARE"))
+        {
+            ParametrosVerificacion(cmd,p);
+            var referencia=await cmd.ExecuteScalarAsync(ct);
+            if(referencia is null)return false;
+            if(!personal)
+            {
+                await using var sesion=Comando("SELECT Id FROM TiendaSesionesCliente WHERE CuentaClienteId=@id AND Id=@sesion FOR SHARE");
+                Parametro(sesion,"@id",p.Cuenta!.Value,DbType.Int32);
+                Parametro(sesion,"@sesion",Convert.ToInt32(referencia,System.Globalization.CultureInfo.InvariantCulture),DbType.Int32);
+                if(await sesion.ExecuteScalarAsync(ct) is null)return false;
+            }
+        }
+        await using(var cmd=Comando(personal?
+            "SELECT DesafioId FROM VerificacionContactoCorreoOutbox WHERE UsuarioId=@id AND EmpresaId IS NULL AND CuentaClienteId IS NULL AND DesafioId=@desafio FOR UPDATE":
+            "SELECT DesafioId FROM VerificacionContactoCorreoOutbox WHERE UsuarioId IS NULL AND EmpresaId=@empresa AND CuentaClienteId=@id AND DesafioId=@desafio FOR UPDATE"))
+        {
+            ParametrosVerificacion(cmd,p);
+            return await cmd.ExecuteScalarAsync(ct) is not null;
+        }
+    }
+
+    internal async Task<bool> VigenteVerificacionCorreoAsync(PistaEntregaVerificacionCorreo p,DateTime ahora,CancellationToken ct)
+    {
+        if(!PistaVerificacionValida(p)||ahora.Kind!=DateTimeKind.Utc||
+            !db.EntregaVerificacionCorreoAutorizada(p.Usuario,p.Empresa,p.Cuenta,p.Desafio))return false;
+        await using var cmd=Comando(p.Usuario.HasValue?
+            "SELECT EXISTS(SELECT 1 FROM UsuarioDesafiosContacto d JOIN Usuarios u ON u.Id=d.UsuarioId WHERE d.UsuarioId=@id AND d.Id=@desafio AND d.Canal=1 AND d.Proposito=1 AND d.Estado=1 AND d.ExpiraUtc>@ahora AND d.ConsentimientoVersion='recuperacion-contacto-v1' AND u.Activo=1 AND u.Bloqueado=0 AND u.Eliminado=0 AND u.VersionSesion=d.VersionSesion)":
+            "SELECT EXISTS(SELECT 1 FROM CuentaClienteDesafiosContacto d JOIN TiendaCuentasCliente c ON c.EmpresaId=d.EmpresaId AND c.Id=d.CuentaClienteId JOIN TiendaSesionesCliente s ON s.CuentaClienteId=c.Id AND s.Id=d.SesionClienteId JOIN Clientes cl ON cl.Id=c.ClienteId AND cl.EmpresaId=c.EmpresaId WHERE d.EmpresaId=@empresa AND d.CuentaClienteId=@id AND d.Id=@desafio AND d.Canal=1 AND d.Proposito=1 AND d.Estado=1 AND d.ExpiraUtc>@ahora AND d.ConsentimientoVersion='recuperacion-contacto-v1' AND c.Activa=1 AND cl.Activo=1 AND s.RevocadaUtc IS NULL AND s.ExpiraUtc>@ahora)");
+        ParametrosVerificacion(cmd,p);Parametro(cmd,"@ahora",ahora,DbType.DateTime);
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct),System.Globalization.CultureInfo.InvariantCulture)==1;
+    }
+
 }

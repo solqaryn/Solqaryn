@@ -6,6 +6,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Solqaryn.Application.Security;
+using System.Collections.Concurrent;
+using System.Text.RegularExpressions;
 using Moq;
 using Solqaryn.Application.DTOs;
 using Solqaryn.Application.Exceptions;
@@ -38,6 +42,22 @@ public sealed class QaAuth01ContactoRecuperacionMySqlTests
         public Task EntregarAsync(CanalContactoRecuperacion canal,int? empresaId,string destinoCanonico,Guid desafioId,string comprobante,CancellationToken ct)
         {
             Pruebas.Add(desafioId,comprobante);return Task.CompletedTask;
+        }
+    }
+    private sealed class CapturaCorreoVerificacion : ITransporteCorreoRecuperacion
+    {
+        private int _envios;
+        public int Envios=>Volatile.Read(ref _envios);
+        public ConcurrentDictionary<string,string> Mensajes {get;}=new();
+        public bool Incierto {get;set;}
+        public async Task<TransicionCorreoSeguridad> EntregarAsync(string destino,string texto,string messageId,
+            Func<CancellationToken,Task<bool>> revalidar,DateTime leaseHastaUtc,CancellationToken ct)
+        {
+            if(!await revalidar(ct))return new(ResultadoEnvioSeguridad.RechazoDefinitivo,true,false,false);
+            Interlocked.Increment(ref _envios);
+            Assert.True(Mensajes.TryAdd(messageId,texto));
+            return Incierto?new(ResultadoEnvioSeguridad.EntregaIncierta,false,false,false):
+                new(ResultadoEnvioSeguridad.AceptacionGraph,false,false,true);
         }
     }
     private static SolicitarVerificacionContactoDto Entrada(string clave=Password,string email=Email)
@@ -125,7 +145,8 @@ public sealed class QaAuth01ContactoRecuperacionMySqlTests
             var configuracionCola=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{
                 ["RecuperacionCorreo:VerificacionContactoHabilitada"]="true",
                 ["RecuperacionCorreo:CanalHabilitado"]="true",
-                ["RecuperacionCorreo:TrabajadorHabilitado"]="true"
+                ["RecuperacionCorreo:TrabajadorHabilitado"]="true",
+                ["RecuperacionCorreo:Proveedor"]="MicrosoftGraph"
             }).Build();
             async Task<T> Cliente<T>((AutoridadContactoCliente Autoridad,string Token) cuenta,Func<ContactoRecuperacionService,Task<T>> probar,int? tenant=null,IEntregaVerificacionContacto? e=null,bool encolar=false)
             {
@@ -231,6 +252,70 @@ public sealed class QaAuth01ContactoRecuperacionMySqlTests
             await Assert.ThrowsAsync<BusinessRuleException>(()=>Cliente(cb,s=>s.ConfirmarPropioAsync(cb.Autoridad,new(reservado.Referencia,codigoDescartable),ct),encolar:true));
             Assert.Equal(pruebasAntes,transporte.Pruebas.Count);
             Assert.Empty(await setup.Set<VerificacionContactoCorreoOutbox>().AsNoTracking().ToListAsync(ct));
+
+            // Trabajador privado simulado: dos titulares reales sólo de la copia
+            // descartable. No hay conexión a Graph ni solicitud de correo externo.
+            clock.Ahora=clock.Ahora.AddMinutes(11);
+            var va=await Cliente(ca,s=>s.SolicitarVerificacionPropiaAsync(ca.Autoridad,Entrada(),ct),encolar:true);
+            var vb=await Cliente(cb,s=>s.SolicitarVerificacionPropiaAsync(cb.Autoridad,Entrada(),ct),encolar:true);
+            // La autoridad del trabajador no otorga acceso a otro dueño ni
+            // permiso de cambiar el comprobante, intentos o estado del desafío.
+            await using(var limitada=new AppDbContext(opts,httpContextAccessor:new HttpContextAccessor()))
+            {
+                await using var tx=await limitada.Database.BeginTransactionAsync(ct);
+                var pista=new PistaEntregaVerificacionCorreo(null,a.Id,ca.Autoridad.CuentaClienteId,va.Referencia);
+                var locks=new RecuperacionBloqueos(limitada);
+                Assert.True(await locks.BloquearVerificacionCorreoAsync(pista,ct));
+                limitada.AutorizarEntregaVerificacionCorreo(pista.Usuario,pista.Empresa,pista.Cuenta,pista.Desafio);
+                Assert.Empty(await limitada.Set<VerificacionContactoCorreoOutbox>().Where(x=>x.DesafioId==vb.Referencia).ToListAsync(ct));
+                Assert.Empty(await limitada.Set<CuentaClienteDesafioContacto>().Where(x=>x.Id==vb.Referencia).ToListAsync(ct));
+                var propio=await limitada.Set<CuentaClienteDesafioContacto>().SingleAsync(x=>x.Id==va.Referencia,ct);
+                propio.Intentos++;
+                await Assert.ThrowsAsync<ForbiddenAccessException>(()=>limitada.SaveChangesAsync(ct));
+                await tx.RollbackAsync(ct);
+            }
+            var coleccion=new ServiceCollection();
+            coleccion.AddSingleton<IHttpContextAccessor,HttpContextAccessor>();
+            coleccion.AddScoped(sp=>new AppDbContext(opts,httpContextAccessor:sp.GetRequiredService<IHttpContextAccessor>()));
+            coleccion.AddScoped<RecuperacionBloqueos>();coleccion.AddSingleton(claves);coleccion.AddSingleton<TimeProvider>(clock);
+            using var proveedor=coleccion.BuildServiceProvider();
+            var captura=new CapturaCorreoVerificacion();
+            var worker=new EntregaVerificacionContactoCorreo(proveedor.GetRequiredService<IServiceScopeFactory>(),clock,configuracionCola,captura);
+            var ejecuciones=await Task.WhenAll(Enumerable.Range(0,4).Select(_=>worker.ProcesarLoteAsync(ct)));
+            Assert.Equal(2,ejecuciones.Sum());Assert.Equal(2,captura.Envios);
+            Assert.Equal(0,await worker.ProcesarLoteAsync(ct));
+            string Codigo(Guid id)
+            {
+                var msg=captura.Mensajes[Hash("solqaryn-verificacion-contacto-v1:"+id.ToString("D"))];
+                var match=Regex.Match(msg,@"[0-9]{6}");
+                Assert.True(match.Success);return match.Value;
+            }
+            foreach(var id in new[]{va.Referencia,vb.Referencia})
+            {
+                var fila=await setup.Set<VerificacionContactoCorreoOutbox>().IgnoreQueryFilters().AsNoTracking().SingleAsync(x=>x.DesafioId==id,ct);
+                Assert.Equal(EstadoEntregaRecuperacion.Entregada,fila.Estado);Assert.Equal(1,fila.Intentos);
+                Assert.Null(fila.Cifrado);Assert.Null(fila.Nonce);Assert.Null(fila.Tag);Assert.Null(fila.ClaveVersion);
+            }
+            await Assert.ThrowsAsync<BusinessRuleException>(()=>Cliente(cb,s=>s.ConfirmarPropioAsync(cb.Autoridad,new(va.Referencia,Codigo(va.Referencia)),ct),encolar:true));
+            Assert.True((await Cliente(ca,s=>s.ConfirmarPropioAsync(ca.Autoridad,new(va.Referencia,Codigo(va.Referencia)),ct),encolar:true)).Verificado);
+            Assert.True((await Cliente(cb,s=>s.ConfirmarPropioAsync(cb.Autoridad,new(vb.Referencia,Codigo(vb.Referencia)),ct),encolar:true)).Verificado);
+            clock.Ahora=clock.Ahora.AddMinutes(11);
+            var incierto=await Cliente(ca,s=>s.SolicitarVerificacionPropiaAsync(ca.Autoridad,Entrada(),ct),encolar:true);
+            var revocado=await Cliente(cb,s=>s.SolicitarVerificacionPropiaAsync(cb.Autoridad,Entrada(),ct),encolar:true);
+            await Cliente(cb,async s=>{await s.RevocarPropioAsync(cb.Autoridad,new(CanalContactoRecuperacion.Correo,Password),ct);return true;},encolar:true);
+            captura.Incierto=true;
+            Assert.Equal(1,await worker.ProcesarLoteAsync(ct));Assert.Equal(3,captura.Envios);
+            Assert.Equal(0,await worker.ProcesarLoteAsync(ct));Assert.Equal(3,captura.Envios);
+            var terminal=await setup.Set<VerificacionContactoCorreoOutbox>().IgnoreQueryFilters().AsNoTracking().SingleAsync(x=>x.DesafioId==incierto.Referencia,ct);
+            Assert.Equal(EstadoEntregaRecuperacion.FalloTerminal,terminal.Estado);Assert.Null(terminal.Cifrado);
+            var filaRevocada=await setup.Set<VerificacionContactoCorreoOutbox>().IgnoreQueryFilters().AsNoTracking().SingleAsync(x=>x.DesafioId==revocado.Referencia,ct);
+            Assert.Equal(EstadoEntregaRecuperacion.Cancelada,filaRevocada.Estado);Assert.Null(filaRevocada.Cifrado);
+            clock.Ahora=clock.Ahora.AddMinutes(11);
+            var vencido=await Cliente(ca,s=>s.SolicitarVerificacionPropiaAsync(ca.Autoridad,Entrada(),ct),encolar:true);
+            clock.Ahora=clock.Ahora.AddMinutes(11);
+            Assert.Equal(0,await worker.ProcesarLoteAsync(ct));Assert.Equal(3,captura.Envios);
+            var filaVencida=await setup.Set<VerificacionContactoCorreoOutbox>().IgnoreQueryFilters().AsNoTracking().SingleAsync(x=>x.DesafioId==vencido.Referencia,ct);
+            Assert.Equal(EstadoEntregaRecuperacion.Cancelada,filaVencida.Estado);Assert.Null(filaVencida.Cifrado);
 
             var schema=TenantBackupContract.Cargar();
             Assert.Equal(209,schema.Tablas);

@@ -1,3 +1,9 @@
+## 2026-12-31 — QA: candidato trabajador privado de verificación por correo
+
+- Reserva cifrada en MySQL descartable 52999906502/164103232614: SUCCESS, 1/1 integrada, EF exacto, Release 0/0 y artefacto 18344576218. Se preserva evidencia de criptografía, contrato y esquema.
+- Se integra candidato de procesamiento de cola de verificación con el proceso privado Graph existente, sin nuevo listener, contenedor, usuario de VPS, credenciales en API HTTP ni proveedor. Sólo IDs para descubrimiento, lock dueño/sesión/desafío/outbox, scoped guard por referencia y revalidación de sesión/consentimiento/TTL y lease antes de transmisión; material cifrado eliminado terminalmente y envío incierto sin repetición.
+- Registro de API exclusivo QA acreditado + opt-in + Graph; por defecto adaptador deshabilitado. CI dirigida a trabajador simulado, dos titulares descartables, concurrencia, rechazo cruzado, autoridad sobre campos, expiración, revocación, no reenvío y regresión de motor anterior. No se activa servicio, no se aplica DDL real ni se acredita correo de verificación recibido fuera de ensayo.
+
 ## 2026-12-31 — QA: reserva cifrada atómica del código de verificación de correo
 
 - CI esquema previo 52999013948/164100225315 SUCCESS, modelo EF sin diferencias, Release 0/0 y 5/5 integradas MySQL descartable; artefacto 18344711094. No se aplica la migración a Hostinger.

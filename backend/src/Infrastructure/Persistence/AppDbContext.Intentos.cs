@@ -42,7 +42,7 @@ public partial class AppDbContext
         }
         _desbloqueoTemporal=true;_desbloqueoEmpresa=empresa;_intentoEmpresa=empresa;_intentoCuenta=cuenta;
     }
-    private bool AutoridadIntentosOcupada=>_motorEntregaCanal||_motorProposito.HasValue||_intentoUsuario.HasValue||_intentoCuenta.HasValue||_politicaGlobal||_politicaEmpresa.HasValue;
+    private bool AutoridadIntentosOcupada=>_verificacionEntregaDesafio.HasValue||_motorEntregaCanal||_motorProposito.HasValue||_intentoUsuario.HasValue||_intentoCuenta.HasValue||_politicaGlobal||_politicaEmpresa.HasValue;
     private static ForbiddenAccessException IntentoDenegado()=>new("Autoridad de seguridad no acreditada.");
     private bool RutaAnonimaIntentos(bool cliente)
     {

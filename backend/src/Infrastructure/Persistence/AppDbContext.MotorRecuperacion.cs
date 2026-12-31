@@ -240,7 +240,7 @@ public partial class AppDbContext
             // nunca por la autoridad del motor de restablecimiento.
             if(e.Entity is VerificacionContactoCorreoOutbox)
             {
-                if(_motorProposito.HasValue||!(_recuperacionUsuarioId.HasValue||_recuperacionCuentaId.HasValue))
+                if(_motorProposito.HasValue||!(_recuperacionUsuarioId.HasValue||_recuperacionCuentaId.HasValue||_verificacionEntregaDesafio.HasValue))
                     throw MotorDenegado();
                 continue;
             }

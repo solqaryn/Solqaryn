@@ -12,10 +12,34 @@ public partial class AppDbContext
     private int? _recuperacionEmpresaId;
     private int? _recuperacionCuentaId;
     private int? _recuperacionSesionId;
+    private int? _verificacionEntregaUsuario;
+    private int? _verificacionEntregaEmpresa;
+    private int? _verificacionEntregaCuenta;
+    private Guid? _verificacionEntregaDesafio;
+
+    internal bool ProcesoVerificacionCorreoAcreditable=>CommercialRequestRequiresTenant&&_http?.HttpContext is null&&
+        Database.IsRelational()&&Database.CurrentTransaction is not null&&!AutoridadIntentosOcupada&&
+        !_recuperacionUsuarioId.HasValue&&!_recuperacionCuentaId.HasValue&&!_verificacionEntregaDesafio.HasValue;
+
+    internal void AutorizarEntregaVerificacionCorreo(int? usuario,int? empresa,int? cuenta,Guid desafio)
+    {
+        bool personal=usuario is >0&&!empresa.HasValue&&!cuenta.HasValue;
+        bool cliente=!usuario.HasValue&&empresa is >0&&cuenta is >0;
+        if(!ProcesoVerificacionCorreoAcreditable||!(personal||cliente)||desafio==Guid.Empty)
+            throw new ForbiddenAccessException("Autoridad de verificación privada no acreditada.");
+        _verificacionEntregaUsuario=usuario;_verificacionEntregaEmpresa=empresa;
+        _verificacionEntregaCuenta=cuenta;_verificacionEntregaDesafio=desafio;
+    }
+
+    internal bool EntregaVerificacionCorreoAutorizada(int? usuario,int? empresa,int? cuenta,Guid desafio)=>
+        _verificacionEntregaDesafio.HasValue&&_verificacionEntregaDesafio==desafio&&
+        _verificacionEntregaUsuario==usuario&&_verificacionEntregaEmpresa==empresa&&_verificacionEntregaCuenta==cuenta&&
+        _http?.HttpContext is null&&Database.IsRelational()&&Database.CurrentTransaction is not null;
+
 
     internal void AutorizarContactoPersonal(int usuarioId)
     {
-        if(_motorEntregaCanal || _motorProposito.HasValue || usuarioId<=0 || _http?.HttpContext?.User.Identity?.IsAuthenticated!=true ||
+        if(_verificacionEntregaDesafio.HasValue||_motorEntregaCanal || _motorProposito.HasValue || usuarioId<=0 || _http?.HttpContext?.User.Identity?.IsAuthenticated!=true ||
            _http.HttpContext.User.FindFirst("id")?.Value!=usuarioId.ToString(System.Globalization.CultureInfo.InvariantCulture) ||
            _recuperacionCuentaId.HasValue ||
            (_recuperacionUsuarioId.HasValue && _recuperacionUsuarioId!=usuarioId))
@@ -24,7 +48,7 @@ public partial class AppDbContext
     }
     internal void AutorizarContactoCliente(int empresaId,int cuentaId,int sesionId)
     {
-        if(_motorEntregaCanal || _motorProposito.HasValue || empresaId<=0 || cuentaId<=0 || sesionId<=0 || _recuperacionUsuarioId.HasValue ||
+        if(_verificacionEntregaDesafio.HasValue||_motorEntregaCanal || _motorProposito.HasValue || empresaId<=0 || cuentaId<=0 || sesionId<=0 || _recuperacionUsuarioId.HasValue ||
            PublicStoreEmpresaId!=empresaId || LeerEmpresaVerificada(PublicStoreRegistryTenantItemKey)!=empresaId ||
            (_recuperacionCuentaId.HasValue &&
             (_recuperacionEmpresaId!=empresaId || _recuperacionCuentaId!=cuentaId || _recuperacionSesionId!=sesionId)))
@@ -36,11 +60,13 @@ public partial class AppDbContext
 
     private void ConfigurarFiltrosRecuperacion(ModelBuilder modelBuilder)
     {
-        // Auto-gestión únicamente: todavía no existe autoridad de lectura del trabajador.
+        // Auto-gestión propia o trabajador privado limitado a la referencia y dueño exactos.
         modelBuilder.Entity<VerificacionContactoCorreoOutbox>().HasQueryFilter("VerificacionContactoCorreoPropia",x=>
             _recuperacionUsuarioId.HasValue&&x.UsuarioId==_recuperacionUsuarioId&&x.EmpresaId==null&&x.CuentaClienteId==null||
             _recuperacionEmpresaId.HasValue&&_recuperacionCuentaId.HasValue&&x.UsuarioId==null&&
-                x.EmpresaId==_recuperacionEmpresaId&&x.CuentaClienteId==_recuperacionCuentaId);
+                x.EmpresaId==_recuperacionEmpresaId&&x.CuentaClienteId==_recuperacionCuentaId||
+            _verificacionEntregaDesafio.HasValue&&x.DesafioId==_verificacionEntregaDesafio&&
+            x.UsuarioId==_verificacionEntregaUsuario&&x.EmpresaId==_verificacionEntregaEmpresa&&x.CuentaClienteId==_verificacionEntregaCuenta);
         modelBuilder.Entity<TiendaCuentaCliente>().HasAlternateKey(x=>new{x.EmpresaId,x.Id}).HasName("AK_TiendaCuenta_Recuperacion");
         modelBuilder.Entity<TiendaSesionCliente>().HasAlternateKey(x=>new{x.CuentaClienteId,x.Id}).HasName("AK_TiendaSesion_Recuperacion");
         modelBuilder.Entity<UsuarioContactoRecuperacion>().HasAlternateKey(x=>new{x.UsuarioId,x.Id}).HasName("AK_UContacto_Usuario");
@@ -49,17 +75,21 @@ public partial class AppDbContext
             x=>!CommercialRequestRequiresTenant||_recuperacionUsuarioId.HasValue&&x.UsuarioId==_recuperacionUsuarioId||
                 _motorUsuario.HasValue&&x.UsuarioId==_motorUsuario&&x.Canal==_motorCanal&&x.Proposito==PropositoContactoRecuperacion.RecuperarContrasena);
         modelBuilder.Entity<UsuarioDesafioContacto>().HasQueryFilter("DesafioPropio",
-            x=>!CommercialRequestRequiresTenant||_recuperacionUsuarioId.HasValue&&x.UsuarioId==_recuperacionUsuarioId);
+            x=>!CommercialRequestRequiresTenant||_recuperacionUsuarioId.HasValue&&x.UsuarioId==_recuperacionUsuarioId||
+                _verificacionEntregaDesafio.HasValue&&_verificacionEntregaUsuario.HasValue&&x.Id==_verificacionEntregaDesafio&&x.UsuarioId==_verificacionEntregaUsuario);
         modelBuilder.Entity<CuentaClienteContactoRecuperacion>().HasQueryFilter("ContactoClientePropio",
             x=>!CommercialRequestRequiresTenant||_recuperacionEmpresaId.HasValue&&_recuperacionCuentaId.HasValue&&
                 x.EmpresaId==_recuperacionEmpresaId&&x.CuentaClienteId==_recuperacionCuentaId||
                 _motorEmpresa.HasValue&&_motorCuenta.HasValue&&x.EmpresaId==_motorEmpresa&&x.CuentaClienteId==_motorCuenta&&x.Canal==_motorCanal&&x.Proposito==PropositoContactoRecuperacion.RecuperarContrasena);
         modelBuilder.Entity<CuentaClienteDesafioContacto>().HasQueryFilter("DesafioClientePropio",
             x=>!CommercialRequestRequiresTenant||_recuperacionEmpresaId.HasValue&&_recuperacionCuentaId.HasValue&&
-                x.EmpresaId==_recuperacionEmpresaId&&x.CuentaClienteId==_recuperacionCuentaId);
+                x.EmpresaId==_recuperacionEmpresaId&&x.CuentaClienteId==_recuperacionCuentaId||
+                _verificacionEntregaDesafio.HasValue&&_verificacionEntregaEmpresa.HasValue&&_verificacionEntregaCuenta.HasValue&&
+                x.Id==_verificacionEntregaDesafio&&x.EmpresaId==_verificacionEntregaEmpresa&&x.CuentaClienteId==_verificacionEntregaCuenta);
     }
     private void ValidarEscriturasContactoRecuperacion()
     {
+        if(_verificacionEntregaDesafio.HasValue){ValidarEscriturasTrabajadorVerificacionCorreo();return;}
         ValidarEscriturasEntregaVerificacionContacto();
         if(!CommercialRequestRequiresTenant)return;
         foreach(var e in ChangeTracker.Entries().Where(x=>x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
@@ -127,6 +157,42 @@ public partial class AppDbContext
                o.CerradoUtc is null||o.LeaseId.HasValue||o.LeaseHastaUtc.HasValue||o.ClaveVersion.HasValue||
                o.Nonce is not null||o.Cifrado is not null||o.Tag is not null)
                 throw new ForbiddenAccessException("Cancelación de entrega de verificación inválida.");
+        }
+    }
+
+
+    private void ValidarEscriturasTrabajadorVerificacionCorreo()
+    {
+        if(_http?.HttpContext is not null||!Database.IsRelational()||Database.CurrentTransaction is null)
+            throw new ForbiddenAccessException("Proceso de verificación no acreditado.");
+        foreach(var e in ChangeTracker.Entries().Where(x=>x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+        {
+            if(e.State!=EntityState.Modified||e.Entity is not VerificacionContactoCorreoOutbox o||
+                !EntregaVerificacionCorreoAutorizada(o.UsuarioId,o.EmpresaId,o.CuentaClienteId,o.DesafioId))
+                throw new ForbiddenAccessException("Proceso de verificación no autoriza esa escritura.");
+            bool Inmutable(string p)=>Equals(e.Property(p).OriginalValue,e.Property(p).CurrentValue);
+            if(!Inmutable("UsuarioId")||!Inmutable("EmpresaId")||!Inmutable("CuentaClienteId")||!Inmutable("DesafioId")||
+                !Inmutable("ExpiraUtc")||o.Revision!=checked((long)e.Property("Revision").OriginalValue!+1)||
+                e.Properties.Any(p=>p.IsModified&&p.Metadata.Name is not
+                    ("Estado" or "Revision" or "Intentos" or "LeaseId" or "LeaseHastaUtc" or "NoAntesUtc" or "CerradoUtc" or "ClaveVersion" or "Nonce" or "Cifrado" or "Tag")))
+                throw new ForbiddenAccessException("Transición de verificación fuera de autoridad.");
+            var anterior=(EstadoEntregaRecuperacion)e.Property("Estado").OriginalValue!;
+            var intentos=(int)e.Property("Intentos").OriginalValue!;
+            bool antesActivo=anterior is EstadoEntregaRecuperacion.Pendiente or EstadoEntregaRecuperacion.Adjudicada;
+            bool terminal=o.Estado is EstadoEntregaRecuperacion.Entregada or EstadoEntregaRecuperacion.Cancelada or EstadoEntregaRecuperacion.FalloTerminal;
+            bool cifradoIgual=Inmutable("ClaveVersion")&&new[]{"Nonce","Cifrado","Tag"}.All(n=>
+                e.Property(n).OriginalValue is byte[] a&&e.Property(n).CurrentValue is byte[] b&&a.AsSpan().SequenceEqual(b));
+            bool legal=antesActivo&&(terminal
+                ?o.Intentos==intentos&&Inmutable("NoAntesUtc")&&o.CerradoUtc.HasValue&&o.LeaseId is null&&o.LeaseHastaUtc is null&&
+                 o.ClaveVersion is null&&o.Nonce is null&&o.Cifrado is null&&o.Tag is null&&
+                 (o.Estado!=EstadoEntregaRecuperacion.Entregada||anterior==EstadoEntregaRecuperacion.Adjudicada)
+                :cifradoIgual&&o.CerradoUtc is null&&(
+                  o.Estado==EstadoEntregaRecuperacion.Adjudicada&&anterior==EstadoEntregaRecuperacion.Pendiente&&
+                  o.Intentos==intentos+1&&o.Intentos<=3&&Inmutable("NoAntesUtc")&&o.LeaseId.HasValue&&o.LeaseId!=Guid.Empty&&
+                  o.LeaseHastaUtc.HasValue&&o.LeaseHastaUtc<=o.ExpiraUtc||
+                  o.Estado==EstadoEntregaRecuperacion.Pendiente&&anterior==EstadoEntregaRecuperacion.Adjudicada&&
+                  o.Intentos==intentos&&o.LeaseId is null&&o.LeaseHastaUtc is null&&o.NoAntesUtc<o.ExpiraUtc));
+            if(!legal)throw new ForbiddenAccessException("Transición de lease de verificación inválida.");
         }
     }
 

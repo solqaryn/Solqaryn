@@ -62,6 +62,7 @@ public static class RecuperacionCorreoHost
             ?new CanalCorreoEnsayoQa(b.Configuration,sp.GetRequiredService<TimeProvider>())
             :new CanalCorreoTrabajador(b.Configuration));
         b.Services.AddSingleton<EntregaCorreoRecuperacion>();
+        b.Services.AddSingleton<EntregaVerificacionContactoCorreo>();
         b.Services.AddHostedService<ServicioCorreoRecuperacion>();
         using var host=b.Build();await host.RunAsync();
     }
@@ -72,7 +73,7 @@ internal sealed class CanalCorreoTrabajador(IConfiguration cfg):ICanalMotorRecup
         =>canal==CanalContactoRecuperacion.Correo&&cfg.GetValue<bool>("RecuperacionCorreo:TrabajadorHabilitado")&&
             cfg.GetValue<bool>("RecuperacionCorreo:CanalHabilitado");
 }
-internal sealed class ServicioCorreoRecuperacion(EntregaCorreoRecuperacion entrega,ILogger<ServicioCorreoRecuperacion> log):BackgroundService
+internal sealed class ServicioCorreoRecuperacion(EntregaCorreoRecuperacion entrega,EntregaVerificacionContactoCorreo verificacion,ILogger<ServicioCorreoRecuperacion> log):BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -81,6 +82,9 @@ internal sealed class ServicioCorreoRecuperacion(EntregaCorreoRecuperacion entre
             try{await entrega.ProcesarLoteAsync(stoppingToken);}
             catch(OperationCanceledException) when(stoppingToken.IsCancellationRequested){break;}
             catch(Exception){log.LogWarning("Cola privada de recuperación no disponible.");}
+            try{await verificacion.ProcesarLoteAsync(stoppingToken);}
+            catch(OperationCanceledException) when(stoppingToken.IsCancellationRequested){break;}
+            catch(Exception){log.LogWarning("Cola privada de verificación no disponible.");}
             await Task.Delay(TimeSpan.FromSeconds(5),stoppingToken);
         }
     }

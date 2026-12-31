@@ -175,7 +175,7 @@ builder.Services.AddScoped<ContactoRecuperacionService>();
 builder.Services.AddScoped<IContactoRecuperacionPersonalService>(sp=>sp.GetRequiredService<ContactoRecuperacionService>());
 builder.Services.AddScoped<IContactoRecuperacionClienteService>(sp=>sp.GetRequiredService<ContactoRecuperacionService>());
 builder.Services.AddSingleton<ContactoRecuperacionClaves>();
-builder.Services.AddSingleton<IEntregaVerificacionContacto, EntregaVerificacionContactoDeshabilitada>();
+builder.Services.RegistrarVerificacionContactoCorreoQa(builder.Configuration,builder.Environment.IsStaging()&&renderSharedQa);
 if(!useR2) builder.Services.AddScoped<IPerfilImagenStorageService, CloudinaryPerfilImagenStorageService>();
 builder.Services.AddScoped<IUsuarioRepository, UsuarioRepository>();
 builder.Services.AddScoped<IEmpresaService, EmpresaService>();

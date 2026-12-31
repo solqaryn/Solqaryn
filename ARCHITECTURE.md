@@ -1,3 +1,11 @@
+## QA AUTH-10 — entrega privada de verificación de contacto
+
+Candidato QA inactivo hasta configuración, migración y autorización del propietario. La solicitud autenticada conserva reautenticación, consentimiento y lock del titular; valida y reserva el desafío, y cifra sus seis dígitos con AAD de entrega que no puede servir como destino ni como HMAC. Se usa una tabla privada `VerificacionContactoCorreoOutbox` con dueño XOR, claves externas compuestas al desafío, exclusión de respaldo empresarial y cancelación terminal. La API sólo encola en la transacción de identidad; nunca lee credenciales Graph ni transmite un correo.
+
+El mismo trabajador privado de seguridad procesa verificación separadamente del motor de restablecimiento, reutilizando `IRecuperacionOutbox`, política de lease y transporte Graph send-only. Descubrimiento de IDs sin prueba ni destinatario, lock de dueño/sesión/desafío/entrega, autoridad exclusiva exacta, revalidación inmediatamente antes de enviar, TTL, consentimiento y sesión vigente. La guarda EF sólo permite modificar campos de entrega y prohíbe cambios a desafío, contacto o datos de negocio; envío incierto nunca se relanza a ciegas. El modo temporal conserva los titulares exactos, vencimiento y buzón dedicado. No se agrega listener, otro contenedor, nuevo proveedor, identidad permanente ni servicio público. La verificación sigue requiriendo el comprobante correcto en la sesión autenticada; aceptación Graph no equivale a entrega acreditada.
+
+Referencia [ADR](docs/adr/QA_AUTH_10_VERIFICACION_CONTACTO_CORREO_PRIVADO.md). La migración se ensayó sólo en MySQL descartable, y el despliegue/credenciales/autoridad real continúan pendientes. No se toca producción.
+
 ## QA AUD-06 — arquitectura de liquidación monetaria interna
 
 - La revisión de los privilegios reales QA confirmó sólo SELECT en catálogo. Se usa FOR SHARE para la lectura actual de catálogos y raíz inmutable; se mantiene FOR UPDATE en configuración empresarial, cuentas y saldos. Nuevos permisos técnicos estrictamente SELECT para pares/tasas y SELECT+INSERT para raíz, sin UPDATE/DELETE ni DDL. La restauración aislada exacta verificó 206 huellas, 711 FKs sin huérfanos, 208 tablas/163 migraciones/189 triggers. Migración activa QA y permisos mínimos aprobados bajo mantenimiento.

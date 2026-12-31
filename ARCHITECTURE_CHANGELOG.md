@@ -1,3 +1,13 @@
+## 2026-12-31 — AUTH-10 verificación privada mediante cola efímera y trabajador existente
+
+## QA AUTH-10 — entrega privada de verificación de contacto
+
+Candidato QA inactivo hasta configuración, migración y autorización del propietario. La solicitud autenticada conserva reautenticación, consentimiento y lock del titular; valida y reserva el desafío, y cifra sus seis dígitos con AAD de entrega que no puede servir como destino ni como HMAC. Se usa una tabla privada `VerificacionContactoCorreoOutbox` con dueño XOR, claves externas compuestas al desafío, exclusión de respaldo empresarial y cancelación terminal. La API sólo encola en la transacción de identidad; nunca lee credenciales Graph ni transmite un correo.
+
+El mismo trabajador privado de seguridad procesa verificación separadamente del motor de restablecimiento, reutilizando `IRecuperacionOutbox`, política de lease y transporte Graph send-only. Descubrimiento de IDs sin prueba ni destinatario, lock de dueño/sesión/desafío/entrega, autoridad exclusiva exacta, revalidación inmediatamente antes de enviar, TTL, consentimiento y sesión vigente. La guarda EF sólo permite modificar campos de entrega y prohíbe cambios a desafío, contacto o datos de negocio; envío incierto nunca se relanza a ciegas. El modo temporal conserva los titulares exactos, vencimiento y buzón dedicado. No se agrega listener, otro contenedor, nuevo proveedor, identidad permanente ni servicio público. La verificación sigue requiriendo el comprobante correcto en la sesión autenticada; aceptación Graph no equivale a entrega acreditada.
+
+Referencia [ADR](docs/adr/QA_AUTH_10_VERIFICACION_CONTACTO_CORREO_PRIVADO.md). La migración se ensayó sólo en MySQL descartable, y el despliegue/credenciales/autoridad real continúan pendientes. No se toca producción.
+
 ## QA PHY-05 — 2026-12-29 HN (candidato)
 - [ADR](docs/adr/QA_PHY05_REGISTRO_PATRIMONIAL.md): agregado patrimonial, módulos/planes/permisos, rutas privadas, vínculos de propiedad y anexos; no duplicar stock. MAPA_ARQUITECTURA: ACTUALIZADO. Compilación, ensayos DDL, despliegue QA y prueba real pendientes.
 
