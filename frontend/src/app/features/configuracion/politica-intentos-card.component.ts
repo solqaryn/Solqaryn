@@ -58,7 +58,9 @@ const validaVista=(v:Vista|null|undefined):v is Vista=>!!v&&Object.hasOwn(TITULO
  :host{display:block;min-width:0}.politica{margin-block:1rem;padding:clamp(12px,3vw,24px);border:1px solid var(--color-border);border-radius:12px}header{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
  h2,h3,p{margin:0 0 10px;overflow-wrap:anywhere}h2{font-size:1.15rem}h3{font-size:1rem}.sub{margin-block:12px;padding:12px;border:1px solid var(--color-border);border-radius:8px;min-width:0}
  .campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:12px}.campos label{display:grid;gap:6px;min-width:0;font-size:.85rem}.campos input,.campos select{box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:8px;border:1px solid currentColor;border-radius:6px;color:inherit;background:var(--color-fondo-tarjeta,Canvas);font:inherit}.campos select option{color:CanvasText;background:Canvas}.acciones{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:10px}
- `]
+
+    .politica{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.75rem;margin:0;padding:clamp(12px,2vw,20px);width:100%;box-sizing:border-box}.politica>header,.politica>p{flex:1 1 100%;min-width:0}.politica .sub{flex:1 1 28rem;min-width:min(100%,28rem);margin:0;box-sizing:border-box;border-radius:10px}.campos{gap:.65rem}.acciones{border-top:1px solid var(--color-border);padding-top:.5rem}
+`]
 })
 export class PoliticaIntentosCardComponent {
  readonly plataforma=input(false);readonly globalVer=input(false);readonly globalEditar=input(false);

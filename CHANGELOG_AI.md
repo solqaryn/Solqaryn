@@ -1,3 +1,7 @@
+## 2026-12-31 — QA: rediseño premium de configuración global y empresa
+
+- Propuestas escritorio/móvil aprobadas por el propietario. Directorio dinámico de 9/10 tarjetas, 8 secciones empresariales, ancho útil completo, búsqueda local y edición por sección; mismo ámbito/autoridad, componentes montados, borradores y operaciones independientes. CSS adaptable en las tarjetas, identidad visual y shell sólo para configuración; sin cambios a reglas de automatización, backend, datos, DNS o producción. CI y validación LIVE pendientes. Ver docs/adr/QA_CONFIGURACION_PREMIUM_20261231.md.
+
 ## 2026-12-31 — QA: validar recorrido invitado en acceso premium
 
 - Cierre 53033450464: el aviso histórico de cuenta opcional era transitorio durante carga; el estado estable presenta el enlace Continuar como invitado. La regresión comprueba la navegación efectiva al catálogo sin sesión, conserva el registro y todas las garantías de almacenamiento de sesión. Sólo prueba, documentación y workflow fijado al SHA. Sin cambios a runtime o producción.

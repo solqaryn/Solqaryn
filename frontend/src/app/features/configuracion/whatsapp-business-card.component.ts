@@ -138,7 +138,10 @@ interface ConsultaWhatsApp {
       .summary-grid, .connection-panel { grid-template-columns: 1fr; }
       dl > div { grid-template-columns: 1fr; gap: .25rem; }
     }
-  `]
+
+    :host{display:block;width:100%;min-width:0}.whatsapp-card{margin:0;width:100%;min-width:0;box-sizing:border-box;padding:clamp(12px,2vw,20px);container-type:inline-size}.header-row{flex-wrap:wrap}.header-row>div{min-width:0;flex:1 1 12rem}.status-chip{white-space:normal;overflow-wrap:anywhere}.summary-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:.65rem}.summary-grid>div{min-width:0;overflow-wrap:anywhere;border-color:var(--color-border)}.connection-panel{grid-template-columns:minmax(0,1fr)}dl>div{grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr))}
+    @container(min-width:600px){.connection-panel{grid-template-columns:minmax(0,220px) minmax(0,1fr)}}
+`]
 })
 export class WhatsappBusinessCardComponent {
   private readonly http = inject(HttpClient);

@@ -252,7 +252,12 @@ interface EstadoOpcion {
     .pagination { margin-top: .8rem; }
     @media (max-width: 960px) { .layout-grid { grid-template-columns: minmax(0,1fr); } }
     @media (max-width: 640px) { .header-row, .panel-heading { align-items: stretch; } .two-columns, .filters { grid-template-columns: minmax(0,1fr); } .mode-switch { display: grid; } }
-  `]
+
+    .email-card{margin:0;padding:clamp(12px,2vw,20px);width:100%;container-type:inline-size}
+    .layout-grid{grid-template-columns:minmax(0,1fr);gap:.75rem}.panel{border-color:var(--color-border);padding:clamp(10px,2vw,16px)}
+    .mode-switch{flex-wrap:wrap}.two-columns{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
+    @container(min-width:760px){.layout-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}}
+`]
 })
 export class EmailEmpresarialCardComponent implements OnInit {
   private readonly http = inject(HttpClient);

@@ -54,7 +54,13 @@ type SeccionAutomatizacion = keyof typeof SECCIONES_AUTOMATIZACION;
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .section-actions{display:flex;justify-content:flex-end;gap:8px}.automation-settings{margin:24px 0;padding:24px}.heading{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.heading h2{margin:0 0 6px}.heading p{margin:0;max-width:760px}.heading>span{font-weight:700}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;margin-top:12px}.grid mat-form-field{min-width:0;width:100%}.automation-group{padding:14px;border:1px solid var(--color-border);border-radius:10px;margin:14px 0;min-width:0}.automation-group h3{display:flex;align-items:center;gap:8px;margin:0 0 6px;color:var(--color-heading);font-size:15px}.automation-group h3 mat-icon{flex:0 0 24px;color:var(--color-primary)}.version-label{font-size:12px;color:var(--color-text-muted);overflow-wrap:anywhere}.toggle{display:flex;gap:10px;align-items:center;margin:4px 0 14px}.hint{opacity:.78}.readonly{display:flex;gap:8px;align-items:center}.error{color:var(--color-danger)}button{min-height:44px}.loading{display:flex;justify-content:center;padding:24px}@media(max-width:600px){.automation-settings{padding:18px}.heading{flex-direction:column}}
-  `]
+
+    :host{display:block;min-width:0;width:100%}.automation-settings{margin:0;padding:clamp(12px,2vw,20px)}
+    .automation-settings form{display:flex;flex-wrap:wrap;gap:.75rem;align-items:flex-start}
+    .automation-settings form>.automation-group{flex:1 1 25rem;margin:0;min-width:min(100%,25rem);box-sizing:border-box}
+    .automation-settings form>p{flex:1 1 100%;margin:0;min-width:0}
+    .heading{flex-wrap:wrap}.heading>div{min-width:0}
+`]
 })
 export class AutomatizacionConfiguracionCardComponent implements OnInit {
   private readonly fb = inject(FormBuilder);

@@ -37,6 +37,8 @@ import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service
 import { TenantContextService, TenantContextoVerificado } from '../../core/auth/tenant-context.service';
 import { ConfigEmpresaTenant, EmpresaConfiguracionService } from '../../services/empresa-configuracion.service';
 
+import { SECCIONES_VISUALES_EMPRESA, SeccionVisualEmpresa } from './configuracion-navegacion';
+
 const SECCIONES_EMPRESA = {"datos":["nombre","razonSocial","correoContacto","rtn","direccion","direccionEntrada","telefono","telefonoPublico"],"redes":["facebook","instagram","whatsApp","tikTok","sitioWeb"],"tema":["tema"],"textos":["piePaginaActivo","piePaginaTexto","mostrarCopyright","copyright","usarAnioAutomaticoCopyright"],"localizacion":["moneda","zonaHoraria","localizacionEntrada"],"impuestos":["impuestosJson","emisionJson"],"correo":["correoRemitente","correoNombreRemitente"]} as const;
 type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
 
@@ -69,9 +71,14 @@ type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
           <button mat-icon-button type="button" (click)="cargar()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
         </div>
       } @else {
+        <nav class="tenant-config-tabs" aria-label="Secciones de configuración empresarial">
+          @for (seccion of seccionesVisuales;track seccion.id) {
+            <button type="button" [attr.data-config-subsection]="seccion.id" [attr.aria-pressed]="seccionVisual()===seccion.id" (click)="cambiarSeccionVisual(seccion.id)">{{seccion.titulo}}</button>
+          }
+        </nav>
         <form [formGroup]="form" (ngSubmit)="$event.preventDefault()" class="tenant-form" aria-label="Configuración de la empresa activa">
 
-          <section class="tenant-settings-section"><div class="section-title"><h3>Datos de empresa</h3><span>Empresa #{{ empresaId() }}</span></div>
+          <section class="tenant-settings-section" [hidden]="seccionVisual() !== 'datos'"><div class="section-title"><h3>Datos de empresa</h3><span>Empresa #{{ empresaId() }}</span></div>
           <div class="grid">
             <mat-form-field appearance="outline"><mat-label>Nombre</mat-label><input matInput formControlName="nombre" maxlength="200" autocomplete="organization"><mat-error>El nombre es obligatorio.</mat-error></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>Razón social</mat-label><input matInput formControlName="razonSocial" maxlength="250" autocomplete="organization"></mat-form-field>
@@ -101,7 +108,7 @@ type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
           </div>
 
           @if (puedeEditar()) { <div class="actions"><button mat-icon-button type="button" (click)="cancelarSeccion('datos')" [disabled]="!seccionModificada('datos') || saving() || confirmando() || conflict()" aria-label="Cancelar cambios de datos" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('datos')" [disabled]="!seccionValida('datos') || !seccionModificada('datos') || saving() || confirmando() || conflict()" aria-label="Guardar datos" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
-          </section><section class="tenant-settings-section"><h3>Redes sociales</h3>
+          </section><section class="tenant-settings-section" [hidden]="seccionVisual() !== 'redes'"><h3>Redes sociales</h3>
           <p class="hint">Datos públicos de esta empresa. Guardar el número no abre WhatsApp ni envía mensajes.</p>
           <div class="grid">
             <mat-form-field appearance="outline"><mat-label>Facebook</mat-label><input matInput type="url" formControlName="facebook" maxlength="500" placeholder="https://www.facebook.com/…"></mat-form-field>
@@ -112,7 +119,7 @@ type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
           <app-telefono-regla-selector #selectorWa [valor]="form.controls.whatsApp.value" [original]="whatsappBase()"></app-telefono-regla-selector>
           </div>
           @if (puedeEditar()) { <div class="actions"><button mat-icon-button type="button" (click)="cancelarSeccion('redes')" [disabled]="!seccionModificada('redes') || saving() || confirmando() || conflict()" aria-label="Cancelar cambios de redes" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('redes')" [disabled]="!seccionValida('redes') || !seccionModificada('redes') || saving() || confirmando() || conflict()" aria-label="Guardar redes" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
-          </section><section class="tenant-settings-section tenant-settings-wide">
+          </section><section class="tenant-settings-section tenant-settings-wide" [hidden]="seccionVisual() !== 'tema'">
           <p class="hint">Colores de esta empresa. Puedes heredar cada campo de la plataforma sin perder los demás.</p>
           <app-identidad-visual-editor #editor ambito="empresa" [temaHeredado]="temaHeredado()" [contexto]="form.controls.nombre.value || 'Empresa activa'" [tema]="form.controls.tema.getRawValue()" [temaGuardado]="temaGuardadoVisual()" [contextoClave]="'empresa:'+empresaId()" [revisionBorrador]="revisionBorradorVisual()" [editable]="puedeEditar() && contextoCargado()" [ocupado]="saving() || confirmando() || conflict()" [modificado]="seccionModificada('tema')" (paletaSeleccionada)="aplicarPaletaBorrador($event)" (sugerenciaSeleccionada)="cambiarCampoTema($event.campo,$event.valor)">
             <div editor-campos formGroupName="tema">
@@ -143,7 +150,7 @@ type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
               }
             </div>
           </app-identidad-visual-editor>
-          </section><section class="tenant-settings-section"><h3>Pie de página público</h3>
+          </section><section class="tenant-settings-section" [hidden]="seccionVisual() !== 'textos'"><h3>Pie de página público</h3>
           <p class="hint">Visibilidad y textos del catálogo público de esta empresa.</p>
           <label><input type="checkbox" formControlName="piePaginaActivo"> Mostrar pie de página</label>
           <label><input type="checkbox" formControlName="mostrarCopyright"> Mostrar copyright</label>
@@ -151,7 +158,7 @@ type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
           <mat-form-field appearance="outline"><mat-label>Texto del pie de página</mat-label><textarea matInput rows="2" maxlength="500" formControlName="piePaginaTexto"></textarea></mat-form-field>
           <mat-form-field appearance="outline"><mat-label>Copyright personalizado</mat-label><textarea matInput rows="2" maxlength="500" formControlName="copyright"></textarea><mat-hint>Vacío: se muestra el nombre de la empresa y el año.</mat-hint></mat-form-field>
           @if (puedeEditar()) { <div class="actions"><button mat-icon-button type="button" (click)="cancelarSeccion('textos')" [disabled]="!seccionModificada('textos') || saving() || confirmando() || conflict()" aria-label="Cancelar cambios del pie" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('textos')" [disabled]="!seccionValida('textos') || !seccionModificada('textos') || saving() || confirmando() || conflict()" aria-label="Guardar pie de página" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
-          </section><section class="tenant-settings-section"><h3>Localización y moneda</h3>
+          </section><section class="tenant-settings-section" [hidden]="seccionVisual() !== 'localizacion'"><h3>Localización y moneda</h3>
           <div class="grid">
             <mat-form-field appearance="outline"><mat-label>Moneda actual</mat-label><input matInput formControlName="moneda" readonly></mat-form-field><app-moneda-selector #selectorMoneda [actual]="monedaResumen" [deshabilitado]="saving()||confirmando()||!puedeEditar()"></app-moneda-selector>
             <mat-form-field appearance="outline"><mat-label>Zona horaria IANA</mat-label><input matInput formControlName="zonaHoraria" readonly maxlength="100"><mat-error>La zona horaria es obligatoria.</mat-error></mat-form-field>
@@ -159,7 +166,7 @@ type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
           </div>
 
           @if (puedeEditar()) { <div class="actions"><button mat-icon-button type="button" (click)="cancelarSeccion('localizacion')" [disabled]="!seccionModificada('localizacion') || saving() || confirmando() || conflict()" aria-label="Cancelar cambios de localizacion" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('localizacion')" [disabled]="!seccionValida('localizacion') || !seccionModificada('localizacion') || saving() || confirmando() || conflict()" aria-label="Guardar localizacion" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
-          </section><section class="tenant-settings-section"><h3>Impuestos y emisión</h3>
+          </section><section class="tenant-settings-section" [hidden]="seccionVisual() !== 'impuestos'"><h3>Impuestos y emisión</h3>
           <p class="hint">Los maestros de impuestos y secuencias se gestionan en sus módulos respectivos. Los parámetros técnicos adicionales se conservan.</p><details><summary>Parámetros avanzados de impuestos y emisión</summary>
           <div class="grid">
             <mat-form-field appearance="outline" class="wide"><mat-label>Política de impuestos (JSON)</mat-label><textarea matInput formControlName="impuestosJson" rows="5" spellcheck="false"></textarea></mat-form-field>
@@ -167,7 +174,7 @@ type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
           </div>
 
           </details>@if (puedeEditar()) { <div class="actions"><button mat-icon-button type="button" (click)="cancelarSeccion('impuestos')" [disabled]="!seccionModificada('impuestos') || saving() || confirmando() || conflict()" aria-label="Cancelar cambios de impuestos" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('impuestos')" [disabled]="!seccionValida('impuestos') || !seccionModificada('impuestos') || saving() || confirmando() || conflict()" aria-label="Guardar impuestos" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
-          </section><section class="tenant-settings-section"><h3>Correo</h3>
+          </section><section class="tenant-settings-section" [hidden]="seccionVisual() !== 'correo'"><h3>Correo</h3>
           <div class="mail-status" [class.configured]="correoConfigurado()">
             <mat-icon>{{ correoConfigurado() ? 'verified' : 'info' }}</mat-icon>
             <span>{{ correoConfigurado() ? 'Credencial de correo configurada. El secreto no se muestra.' : 'No hay credencial de correo activa.' }}</span>
@@ -178,7 +185,7 @@ type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
           </div>
 
           @if (puedeEditar()) { <div class="actions"><button mat-icon-button type="button" (click)="cancelarSeccion('correo')" [disabled]="!seccionModificada('correo') || saving() || confirmando() || conflict()" aria-label="Cancelar cambios de correo" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('correo')" [disabled]="!seccionValida('correo') || !seccionModificada('correo') || saving() || confirmando() || conflict()" aria-label="Guardar correo" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
-          </section><section class="tenant-settings-section"><h3>Plantillas de correo (resumen)</h3>
+          </section><section class="tenant-settings-section" [hidden]="seccionVisual() !== 'plantillas'"><h3>Plantillas de correo (resumen)</h3>
           @if (plantillas().length === 0) {
             <p class="hint">No hay plantillas de correo configuradas para esta empresa.</p>
           } @else {
@@ -210,9 +217,25 @@ type SeccionEmpresa = keyof typeof SECCIONES_EMPRESA;
     .visual-group{min-width:0;border:1px solid #d0d9e2;border-radius:.4rem;margin-block-end:.4rem}.visual-group summary{display:flex;align-items:center;gap:.5rem;min-height:2.75rem;padding:.45rem .6rem;cursor:pointer;font-weight:600}.visual-group>.grid{padding:.6rem}
 
     :host{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box}.tenant-card{margin-top:1.25rem;padding:clamp(10px,2vw,20px);width:100%;max-width:100%;min-width:0;box-sizing:border-box}.header-row,.section-title,.actions,.mail-status,.conflict,.readonly,.logo-row,.logo-actions{display:flex;align-items:center;gap:.75rem}.header-row,.section-title{justify-content:space-between;flex-wrap:wrap}h2,h3{margin:0}.tenant-form{display:grid;width:100%;max-width:100%;min-width:0;box-sizing:border-box;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));align-items:start}.tenant-settings-section{min-width:0;width:100%;max-width:100%;box-sizing:border-box;grid-template-columns:minmax(0,1fr);border:1px solid var(--color-border);border-radius:12px;padding:clamp(12px,2vw,20px);display:grid;gap:12px}.tenant-settings-section .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:8px;width:100%;max-width:100%;min-width:0}.grid mat-form-field{min-width:0;width:100%;max-width:100%}.tenant-settings-section .grid{align-items:start}.tenant-settings-section .grid>app-telefono-regla-selector,.tenant-settings-section .grid>app-documento-selector,.tenant-settings-section .grid>app-direccion-selector,.tenant-settings-section .grid>app-moneda-selector,.tenant-settings-section .grid>app-localizacion-selector{grid-column:1/-1;min-width:0}.tenant-settings-section h3,.section-title span,.tenant-settings-section .hint{overflow-wrap:anywhere;min-width:0}.tenant-settings-wide{grid-column:1/-1}.tenant-settings-section .logo-subtitle{font-size:1rem}.tenant-form>.state{grid-column:1/-1}.hint{margin:.25rem 0;opacity:.78}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}.wide{grid-column:1/-1}.state{min-height:120px;display:flex;align-items:center;justify-content:center;gap:.75rem;text-align:center}.error,.conflict{color:var(--color-error,#b3261e)}.state.error{flex-wrap:wrap}.mail-status,.conflict,.readonly{padding:.75rem 1rem;border:1px solid rgba(0,0,0,.12);border-radius:8px}.mail-status.configured{color:#1b5e20}.logo-row{align-items:flex-start;flex-wrap:wrap;width:100%;max-width:100%;min-width:0}.tenant-logo,.logo-placeholder{width:120px;height:72px;border:1px solid rgba(0,0,0,.12);border-radius:8px;object-fit:contain;background:rgba(0,0,0,.02)}.logo-placeholder{display:grid;place-items:center}.logo-actions{flex-wrap:wrap;min-width:0;max-width:100%}.templates{display:grid;gap:.5rem}.templates article{display:grid;grid-template-columns:minmax(140px,1fr) auto;gap:.25rem 1rem;padding:.75rem 1rem;border:1px solid rgba(0,0,0,.12);border-radius:8px}.templates small{grid-column:1/-1;opacity:.75}.actions{justify-content:flex-end;flex-wrap:wrap;min-width:0;max-width:100%}.readonly{width:fit-content}@media(max-width:760px){.tenant-settings-section .grid,.grid{grid-template-columns:minmax(0,1fr)}.wide{grid-column:auto}.header-row>button,.actions button,.conflict button{flex:0 0 auto}.conflict{align-items:flex-start;flex-wrap:wrap}.logo-actions{width:100%}.tenant-logo,.logo-placeholder{max-width:100%;box-sizing:border-box}.templates article{grid-template-columns:minmax(0,1fr) auto}}
-  `]
+
+    .tenant-card{margin:0;padding:clamp(12px,2vw,20px);min-width:0}
+    .tenant-config-tabs{display:flex;flex-wrap:wrap;gap:7px;min-width:0;margin:.85rem 0}
+    .tenant-config-tabs button{flex:0 1 auto;min-height:44px;max-width:100%;overflow-wrap:anywhere;white-space:normal;padding:.45rem .7rem;border:1px solid var(--color-border);border-radius:8px;background:var(--color-surface);color:var(--color-heading);font:inherit;font-size:.8rem;font-weight:600;cursor:pointer}
+    .tenant-config-tabs button[aria-pressed=true]{border-color:var(--color-primary);background:color-mix(in srgb,var(--color-primary) 10%,var(--color-surface));color:var(--color-heading)}
+    .tenant-config-tabs button:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}
+    .tenant-form{display:block;min-width:0}
+    .tenant-form [hidden]{display:none!important}
+    .tenant-settings-section{padding:clamp(10px,1.7vw,18px);margin:0;gap:10px}
+    .tenant-settings-section .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}
+    .tenant-settings-section .actions{padding-top:10px;border-top:1px solid var(--color-border)}
+    .tenant-logo,.logo-placeholder{background:var(--color-surface);border-color:var(--color-border)}
+`]
 })
 export class EmpresaConfiguracionTenantCardComponent implements OnInit {
+  readonly seccionesVisuales=SECCIONES_VISUALES_EMPRESA;
+  readonly seccionVisual=signal<SeccionVisualEmpresa>('datos');
+  cambiarSeccionVisual(id:SeccionVisualEmpresa):void {if(this.seccionesVisuales.some(s=>s.id===id))this.seccionVisual.set(id);}
+
   localizacionActual:LocalizacionResumen|null=null;
   direccionActual:DireccionGeograficaEntrada|null=null;
   @ViewChild("selectorMoneda") selectorMoneda?:MonedaSelectorComponent;
@@ -341,6 +364,7 @@ export class EmpresaConfiguracionTenantCardComponent implements OnInit {
     if(contexto&&contexto===this.contextoAplicado()&&this.conflict()&&this.seccionRecuperacion){void this.recargarConflicto();return;}
     const generation = ++this.loadGeneration;
     this.seccionRecuperacion=undefined;this.avisoMutacion=undefined;
+    if(this.contextoSolicitado!==contexto)this.seccionVisual.set('datos');
     this.contextoSolicitado = contexto;
     this.contextoAplicado.set(null);
     this.version = 0;

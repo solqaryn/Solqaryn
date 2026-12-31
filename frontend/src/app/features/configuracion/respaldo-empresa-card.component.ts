@@ -68,7 +68,9 @@ const ESTADOS:Readonly<Record<string,string>>={Pendiente:'Pendiente',Procesando:
  `,
  styles:[`
  :host{display:block;min-width:0}.respaldos{margin-block:1rem;padding:clamp(12px,3vw,24px);border:1px solid var(--color-border);border-radius:12px}header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}h2,h3,p{margin:0 0 10px;overflow-wrap:anywhere}h2{font-size:1.15rem}h3{font-size:1rem}.limites,.campos,.acciones{display:flex;flex-wrap:wrap;gap:12px;align-items:center}.limites span{border:1px solid var(--color-border);padding:8px;border-radius:8px}.agenda{margin-block:12px;border:1px solid var(--color-border);border-radius:8px;padding:12px}.campos{margin-top:12px}.campos mat-form-field{flex:1 1 160px;min-width:0}.acciones{justify-content:flex-end}.historial{display:grid;gap:8px}.historial article{padding:10px;border:1px solid var(--color-border);border-radius:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}.historial article>div{min-width:0}.historial small{display:block;overflow-wrap:anywhere}.aviso,[role="alert"]{color:var(--color-error)}@media(max-width:360px){.campos mat-form-field{flex-basis:100%}}
- `]
+
+    .respaldos{margin:0;padding:clamp(12px,2vw,20px);width:100%;box-sizing:border-box}header{flex-wrap:wrap}header>div{flex:1 1 12rem;min-width:0}.agenda{padding:.75rem}.campos{gap:.65rem}.historial article{flex-wrap:wrap}.historial article>div{flex:1 1 12rem}
+`]
 })
 export class RespaldoEmpresaCardComponent{
  readonly tenant=inject(TenantContextService);private readonly permisos=inject(PermisosRuntimeService);private readonly http=inject(HttpClient);private readonly alerts=inject(AppAlertService);private readonly destroy=inject(DestroyRef);

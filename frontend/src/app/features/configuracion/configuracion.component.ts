@@ -12,7 +12,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDialog } from '@angular/material/dialog';
 import { modalInstitucional } from '../../shared/modal-institucional/modal-institucional';
 import { PermisosRuntimeService } from '../../core/auth/permisos-runtime.service';
-import { Component, ElementRef, OnInit, DestroyRef, Injector, WritableSignal, effect, untracked, inject, signal, viewChild, ChangeDetectionStrategy, afterNextRender } from '@angular/core';
+import { Component, ElementRef, OnInit, DestroyRef, Injector, WritableSignal, effect, untracked, inject, signal, computed, viewChild, ChangeDetectionStrategy, afterNextRender } from '@angular/core';
 
 import { ReactiveFormsModule, FormsModule, FormBuilder, Validators } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -48,6 +48,8 @@ import { SuscripcionSaaSCardComponent } from './suscripcion-saas-card.component'
 import { RespaldoEmpresaCardComponent } from './respaldo-empresa-card.component';
 import { PoliticaIntentosCardComponent } from './politica-intentos-card.component';
 import { WhatsappBusinessCardComponent } from './whatsapp-business-card.component';
+
+import { buscarConfiguracion, gruposPermitidos, PanelConfiguracion, trazoIconoConfiguracion } from './configuracion-navegacion';
 
 const SECCIONES_PLATAFORMA = {"general":["nombreComercial","razonSocial","eslogan","nombreVisibleSistema","descripcionSistema"],"contacto":["rtn","telefono","correo","direccion","direccionEntrada","sitioWeb"],"redes":["facebook","instagram","whatsApp","tikTok"],"textos":["copyright","mostrarCopyright","usarAnioAutomaticoCopyright","encabezadoActivo","encabezadoTexto","piePaginaActivo","piePaginaTexto"],"facturacion":["mensajeLogin","moneda","zonaHoraria","localizacionEntrada","formatoFecha","informacionFiscal","textoLegal","textoFactura","textoReportes"]} as const;
 type SeccionPlataforma = keyof typeof SECCIONES_PLATAFORMA;
@@ -99,6 +101,44 @@ export class ConfiguracionComponent implements OnInit {
   readonly confirmando = signal(false);
   readonly requiereRecarga = signal(false);
   readonly recargando = signal(false);
+  readonly trazoIconoConfiguracion=trazoIconoConfiguracion;
+  readonly buscarTarjeta = signal('');
+  readonly tarjetaSeleccionada = signal<PanelConfiguracion | null>(null);
+  private readonly tituloDetalle = viewChild<ElementRef<HTMLElement>>('tituloDetalle');
+  private readonly directorio = viewChild<ElementRef<HTMLElement>>('directorio');
+  readonly gruposConfiguracion = computed(() => {
+    const plataforma=this.esSesionPlataforma();
+    const contexto=plataforma?null:this.tenantContext.contextoVerificado?.();
+    const permisos=contexto?this.injectorGeo.get(PermisosRuntimeService):null;
+    return gruposPermitidos({plataforma,autenticada:this.auth.isAuthenticated(),verGlobal:this.capacidadesPlataforma().ver,
+      empresaVerificada:!!contexto,verEmpresa:!!permisos?.puede('Configuracion','Ver'),editarEmpresa:!!permisos?.puede('Configuracion','Editar'),
+      revisionPlataforma:!!contexto?.esRevisionPlataforma,verRespaldos:!!permisos?.puede('Configuracion','VerRespaldos')});
+  });
+  readonly gruposFiltrados = computed(()=>buscarConfiguracion(this.gruposConfiguracion(),this.buscarTarjeta()));
+  readonly cantidadTarjetas = computed(()=>this.gruposConfiguracion().reduce((n,g)=>n+g.tarjetas.length,0));
+  readonly panelVisible = computed(()=>this.gruposConfiguracion().flatMap(g=>g.tarjetas).find(t=>t.id===this.tarjetaSeleccionada())??null);
+  readonly panelActivo = computed(()=>this.panelVisible()?.id??null);
+  esPanelFormularioGlobal(): boolean {
+    const id=this.panelActivo();return id==='general'||id==='contacto'||id==='redes'||id==='textos'||id==='facturacion';
+  }
+  nombreAmbitoConfiguracion(): string {
+    const plataforma=this.esSesionPlataforma();
+    const id=plataforma?null:this.tenantContext.empresaIdVerificada();
+    return (plataforma||id!==null)&&this.identidadService.identidadVigente(id)
+      ?this.identidadService.nombreSistema():(plataforma?'Plataforma':'Empresa activa');
+  }
+  abrirTarjeta(id:PanelConfiguracion):void {
+    if(!this.gruposConfiguracion().some(g=>g.tarjetas.some(t=>t.id===id)))return;
+    this.tarjetaSeleccionada.set(id);
+    afterNextRender({write:()=>this.tituloDetalle()?.nativeElement.focus()},{injector:this.injectorGeo});
+  }
+  volverConfiguracion():void {
+    const anterior=this.panelActivo();
+    this.tarjetaSeleccionada.set(null);
+    this.buscarTarjeta.set('');
+    afterNextRender({write:()=>{const raiz=this.directorio()?.nativeElement;const boton=anterior?raiz?.querySelector<HTMLButtonElement>('[data-config-card="'+anterior+'"]'):null;(boton??raiz)?.focus();}},{injector:this.injectorGeo});
+  }
+
   private tarjetaRecuperacion?: SeccionPlataforma | 'logo' | 'tema';
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
@@ -204,6 +244,17 @@ export class ConfiguracionComponent implements OnInit {
     private alerts: AppAlertService,
     private snackBar: MatSnackBar
   ) {
+    // La selección es sólo presentación, nunca un selector de identidad o permiso.
+    effect(() => {
+      this.auth.generacionSesion();
+      this.auth.isAuthenticated();
+      if(!this.esSesionPlataforma())this.tenantContext.contextoVerificado?.();
+      untracked(()=>{this.tarjetaSeleccionada.set(null);this.buscarTarjeta.set('');});
+    });
+    effect(()=>{
+      const id=this.tarjetaSeleccionada();
+      if(id&&!this.gruposConfiguracion().some(g=>g.tarjetas.some(t=>t.id===id)))untracked(()=>this.tarjetaSeleccionada.set(null));
+    });
     effect(() => {
       const sesion = this.auth.generacionSesion();
       const autenticada = this.auth.isAuthenticated();

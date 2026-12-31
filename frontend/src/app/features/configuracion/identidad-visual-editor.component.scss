@@ -104,3 +104,10 @@ button:focus-visible { outline: 2px solid var(--color-control-focus, #0369a1); o
 .calendar-launch{display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-top:1rem;min-width:0;flex-wrap:wrap}
 .calendar-launch button{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;color:var(--color-text);background:var(--color-surface);border:1px solid var(--color-border,#8d97a5);border-radius:8px;cursor:pointer}
 .calendar-launch button:focus-visible{outline:2px solid var(--color-control-focus,#0369a1);outline-offset:3px}
+
+/* La vista previa conserva todos los controles y se ajusta al ancho real de la tarjeta. */
+.identity-editor{container-type:inline-size}
+.editor-layout{grid-template-columns:minmax(0,1fr)}
+.editor-panel,.palette-card{border-color:var(--color-border,#d0d9e2)}
+.palette-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr))}
+@container(min-width:850px){.editor-layout{grid-template-columns:minmax(0,1fr) minmax(0,1.18fr)}}

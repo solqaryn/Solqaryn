@@ -45,7 +45,9 @@ import { PublicacionEmpresaVista } from '../../services/empresa.service';
     header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}h2,h3,p{margin:0 0 8px;overflow-wrap:anywhere}h2{font-size:1.15rem}h3{font-size:1rem}
     .modalidades{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}.modalidades article{border:1px solid var(--color-border);border-radius:8px;padding:12px;min-width:0}
     small{display:block;color:var(--color-text-muted);margin-top:4px}.hint{margin-top:12px}
-  `]
+
+    .publicacion-card{margin:0;padding:clamp(12px,2vw,20px);width:100%;box-sizing:border-box}header{flex-wrap:wrap}header>div{flex:1 1 12rem;min-width:0}.modalidades{gap:.75rem}.modalidades article{border-radius:10px;background:var(--color-surface)}
+`]
 })
 export class TiendaPublicacionCardComponent {
   readonly tenant=inject(TenantContextService);

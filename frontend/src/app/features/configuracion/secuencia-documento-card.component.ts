@@ -121,7 +121,9 @@ import { SecuenciaDocumentoService } from '../../services/secuencia-documento.se
       .query-grid, .sequence-summary { grid-template-columns:minmax(0,1fr); }
       .query-grid button { width:100%; }
     }
-  `]
+
+    .numeracion-card{margin:0;padding:clamp(12px,2vw,20px);width:100%}.query-grid{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem}.query-grid mat-form-field{flex:1 1 12rem}.query-grid button{flex:0 0 auto;width:var(--target-min,44px)}.sequence-summary{grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr))}
+`]
 })
 export class SecuenciaDocumentoCardComponent implements OnInit {
   private readonly fb = inject(FormBuilder);

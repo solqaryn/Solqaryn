@@ -1,20 +1,52 @@
-<h1 class="page-title">{{ esSesionPlataforma() ? 'Administración de plataforma' : 'Configuración de la empresa' }}</h1>
-<p class="subtitle">{{ esSesionPlataforma() ? 'Administra la identidad y las preferencias propias de SOLQARYN. La gestión de empresas se encuentra en Administración de plataforma.' : 'Administra la configuración de tu empresa. Los ajustes globales requieren autorización independiente de plataforma.' }}</p>
-
+<div class="config-workspace">
+<header class="config-header">
+  <div><p class="config-eyebrow">Inicio / Configuración</p>
+    <h1 class="page-title">{{ esSesionPlataforma() ? 'Configuración de plataforma' : 'Configuración de la empresa' }}</h1>
+    <p class="subtitle">{{ esSesionPlataforma() ? 'Administra identidad, preferencias y políticas globales de SOLQARYN.' : 'Administra las preferencias y servicios de tu empresa activa.' }}</p>
+  </div>
+  <div class="config-scope"><mat-icon aria-hidden="true">{{esSesionPlataforma()?'shield':'business'}}</mat-icon><span>{{nombreAmbitoConfiguracion()}} · {{esSesionPlataforma()?'Ámbito global':'Empresa activa'}}</span></div>
+</header>
 @if (loading()) {
   <div class="loading"><mat-spinner></mat-spinner></div>
 } @else {
+  @if (!panelActivo()) {
+    <section #directorio tabindex="-1" class="config-directory" aria-label="Tarjetas de configuración">
+      <div class="config-toolbar">
+        <label class="config-search"><mat-icon aria-hidden="true">search</mat-icon><input type="search" aria-label="Buscar configuración" placeholder="Buscar configuración…" [value]="buscarTarjeta()" (input)="buscarTarjeta.set($any($event.target).value)"></label>
+        <span class="config-count">{{cantidadTarjetas()}} bloques principales</span>
+      </div>
+      @for (grupo of gruposFiltrados(); track grupo.titulo) {
+        <section class="config-group" [attr.aria-label]="grupo.titulo">
+          <h2>{{grupo.titulo}}</h2>
+          <div class="config-grid">
+            @for (tarjeta of grupo.tarjetas; track tarjeta.id) {
+              <button type="button" class="config-tile" [attr.data-config-card]="tarjeta.id" [attr.aria-label]="'Abrir '+tarjeta.titulo" (click)="abrirTarjeta(tarjeta.id)">
+                <span class="config-tile-top"><span class="config-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="trazoIconoConfiguracion(tarjeta.icono)"></path></svg></span><strong>{{tarjeta.titulo}}</strong><svg viewBox="0 0 24 24" class="config-chevron" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg></span>
+                <span class="config-tile-description">{{tarjeta.descripcion}}</span>
+                <span class="config-tile-tags">@for (etiqueta of tarjeta.etiquetas; track etiqueta) {<span>{{etiqueta}}</span>}</span>
+              </button>
+            }
+          </div>
+        </section>
+      } @empty { <p class="config-empty" role="status">{{cantidadTarjetas() ? 'No hay tarjetas que coincidan con la búsqueda.' : 'No hay configuración disponible para esta sesión.'}}</p> }
+    </section>
+  } @else {
+    <div class="config-detail-header">
+      <button mat-icon-button type="button" (click)="volverConfiguracion()" aria-label="Volver a configuración" title="Volver a configuración" matTooltip="Volver a configuración"><mat-icon aria-hidden="true">arrow_back</mat-icon></button>
+      <div><h2 #tituloDetalle tabindex="-1">{{panelVisible()?.titulo}}</h2><p>{{panelVisible()?.descripcion}}</p></div>
+    </div>
+  }
   @if (esSesionPlataforma() && capacidadesPlataforma().ver) {
   @if (requiereRecarga()) { <button mat-icon-button type="button" (click)="recargarVerificado()" [disabled]="recargando() || confirmando()" aria-label="Recargar configuración" title="Recargar configuración" matTooltip="Consultar configuración vigente"><mat-icon aria-hidden="true">refresh</mat-icon></button> }
-  <h2>Identidad global de la plataforma</h2>
+  <h2 class="config-sr-only">Identidad global de la plataforma</h2>
   @if (!puedeEditar()) {
     <p class="hint readonly-hint">
       <mat-icon>info</mat-icon> Solo puedes ver esta configuración. Necesitas autorización de plataforma para modificarla.
     </p>
   }
 
-  <form [formGroup]="form" (ngSubmit)="$event.preventDefault()" class="form-card identity-settings-grid">
-    <section class="card settings-section">
+  <form [formGroup]="form" (ngSubmit)="$event.preventDefault()" class="form-card identity-settings-grid config-panel" [hidden]="!esPanelFormularioGlobal()">
+    <section class="card settings-section" [hidden]="panelActivo() !== 'general'">
       <h2><mat-icon aria-hidden="true">badge</mat-icon> Información general</h2><p class="section-description">Nombre, descripción e identidad institucional de la plataforma.</p>
       <div class="fields-grid">
         <mat-form-field appearance="outline"><mat-label>Nombre comercial</mat-label><input matInput formControlName="nombreComercial"></mat-form-field>
@@ -42,7 +74,7 @@
       @if (puedeEditar()) { <div class="form-actions"><button mat-icon-button type="button" (click)="cancelarSeccion('general')" [disabled]="!seccionModificada('general') || saving() || confirmando() || requiereRecarga()" aria-label="Cancelar cambios de general" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('general')" [disabled]="!seccionValida('general') || !seccionModificada('general') || saving() || confirmando() || requiereRecarga()" aria-label="Guardar general" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
     </section>
 
-    <section class="card settings-section">
+    <section class="card settings-section" [hidden]="panelActivo() !== 'contacto'">
       <h2><mat-icon aria-hidden="true">contact_mail</mat-icon> Datos de contacto</h2><p class="section-description">Identificación y canales institucionales de contacto.</p>
       <div class="fields-grid">
         <app-documento-selector #selectorDocumento categoria="fiscal" [existente]="documentoExistente" [resumen]="documentoResumen" [deshabilitado]="saving() || confirmando() || !puedeEditar()"></app-documento-selector>
@@ -55,7 +87,7 @@
       </div>
       @if (puedeEditar()) { <div class="form-actions"><button mat-icon-button type="button" (click)="cancelarSeccion('contacto')" [disabled]="!seccionModificada('contacto') || saving() || confirmando() || requiereRecarga()" aria-label="Cancelar cambios de contacto" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('contacto')" [disabled]="!seccionValida('contacto') || !seccionModificada('contacto') || saving() || confirmando() || requiereRecarga()" aria-label="Guardar contacto" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
     </section>
-    <section class="card settings-section">
+    <section class="card settings-section" [hidden]="panelActivo() !== 'redes'">
       <h2><mat-icon aria-hidden="true">public</mat-icon> Redes sociales</h2><p class="section-description">Perfiles oficiales de la plataforma.</p>
       <div class="fields-grid">
         <mat-form-field appearance="outline" class="full-width"><mat-label>Facebook</mat-label><input matInput type="url" maxlength="250" placeholder="https://www.facebook.com/…" formControlName="facebook"></mat-form-field>
@@ -67,7 +99,7 @@
       @if (puedeEditar()) { <div class="form-actions"><button mat-icon-button type="button" (click)="cancelarSeccion('redes')" [disabled]="!seccionModificada('redes') || saving() || confirmando() || requiereRecarga()" aria-label="Cancelar cambios de redes" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('redes')" [disabled]="!seccionValida('redes') || !seccionModificada('redes') || saving() || confirmando() || requiereRecarga()" aria-label="Guardar redes" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
     </section>
 
-    <section class="card settings-section">
+    <section class="card settings-section" [hidden]="panelActivo() !== 'textos'">
       <h2><mat-icon aria-hidden="true">view_agenda</mat-icon> Encabezado, pie de página y copyright</h2><p class="section-description">Configura los textos y la visibilidad institucionales.</p>
       <div class="fields-grid">
         <label class="check-row"><input type="checkbox" formControlName="encabezadoActivo"> Mostrar encabezado</label>
@@ -81,7 +113,7 @@
       @if (puedeEditar()) { <div class="form-actions"><button mat-icon-button type="button" (click)="cancelarSeccion('textos')" [disabled]="!seccionModificada('textos') || saving() || confirmando() || requiereRecarga()" aria-label="Cancelar cambios de textos" matTooltip="Cancelar cambios"><mat-icon aria-hidden="true">undo</mat-icon></button><button mat-icon-button color="primary" type="button" (click)="guardar('textos')" [disabled]="!seccionValida('textos') || !seccionModificada('textos') || saving() || confirmando() || requiereRecarga()" aria-label="Guardar textos" matTooltip="Guardar esta tarjeta"><mat-icon aria-hidden="true">save</mat-icon></button></div> }
     </section>
 
-    <section class="card settings-section">
+    <section class="card settings-section" [hidden]="panelActivo() !== 'facturacion'">
       <h2><mat-icon aria-hidden="true">description</mat-icon> Facturación y textos del sistema</h2><p class="section-description">Preferencias globales y textos institucionales.</p>
       <div class="fields-grid">
         <mat-form-field appearance="outline"><mat-label>Moneda actual</mat-label><input matInput formControlName="moneda" readonly></mat-form-field><app-moneda-selector #selectorMoneda [plataforma]="true" [actual]="monedaResumen" [deshabilitado]="saving()||confirmando()||!puedeEditar()"></app-moneda-selector>
@@ -100,30 +132,30 @@
   </form>
 
   }
-  <app-politica-intentos-card [plataforma]="esSesionPlataforma()" [globalVer]="capacidadesPlataforma().ver" [globalEditar]="capacidadesPlataforma().editar"></app-politica-intentos-card>
+  <app-politica-intentos-card class="config-panel" [hidden]="panelActivo() !== 'seguridad'" [plataforma]="esSesionPlataforma()" [globalVer]="capacidadesPlataforma().ver" [globalEditar]="capacidadesPlataforma().editar"></app-politica-intentos-card>
   @if (!esSesionPlataforma()) {
-  <app-empresa-configuracion-tenant-card></app-empresa-configuracion-tenant-card>
-  <app-tienda-publicacion-card></app-tienda-publicacion-card>
-  <app-empresa-configuracion-plantillas-tenant-card></app-empresa-configuracion-plantillas-tenant-card>
-  <app-whatsapp-business-card></app-whatsapp-business-card>
-  <app-email-empresarial-card></app-email-empresarial-card>
-  <app-suscripcion-saas-card></app-suscripcion-saas-card>
-  <app-respaldo-empresa-card></app-respaldo-empresa-card>
-  <app-secuencia-documento-card></app-secuencia-documento-card>
+  <app-empresa-configuracion-tenant-card class="config-panel" [hidden]="panelActivo() !== 'empresa'"></app-empresa-configuracion-tenant-card>
+  <app-tienda-publicacion-card class="config-panel" [hidden]="panelActivo() !== 'publicacion'"></app-tienda-publicacion-card>
+  <app-empresa-configuracion-plantillas-tenant-card class="config-panel" [hidden]="panelActivo() !== 'plantillas'"></app-empresa-configuracion-plantillas-tenant-card>
+  <app-whatsapp-business-card class="config-panel" [hidden]="panelActivo() !== 'whatsapp'"></app-whatsapp-business-card>
+  <app-email-empresarial-card class="config-panel" [hidden]="panelActivo() !== 'correo'"></app-email-empresarial-card>
+  <app-suscripcion-saas-card class="config-panel" [hidden]="panelActivo() !== 'suscripcion'"></app-suscripcion-saas-card>
+  <app-respaldo-empresa-card class="config-panel" [hidden]="panelActivo() !== 'respaldos'"></app-respaldo-empresa-card>
+  <app-secuencia-documento-card class="config-panel" [hidden]="panelActivo() !== 'numeraciones'"></app-secuencia-documento-card>
   }
   @if (puedeConsultarCatalogoGeo()) {
-    <section class="card settings-section">
+    <section class="card settings-section config-panel" [hidden]="panelActivo() !== 'geografia'">
       <h2><mat-icon aria-hidden="true">public</mat-icon> Catálogo geográfico</h2>
       <p class="section-description">{{ esSesionPlataforma() ? 'Administra países, regiones y referencias internacionales del catálogo maestro.' : 'Consulta países y referencias autorizadas sin cambiar los datos de tu empresa.' }}</p>
       <div class="form-actions"><button mat-icon-button type="button" (click)="abrirCatalogoGeo(false, $event)" [disabled]="abriendoCatalogoGeo()" aria-label="Abrir catálogo geográfico" matTooltip="Abrir catálogo geográfico"><mat-icon aria-hidden="true">open_in_new</mat-icon></button><button mat-icon-button type="button" (click)="abrirCatalogoGeo(true, $event)" [disabled]="abriendoCatalogoGeo()" aria-label="Abrir catálogo territorial" matTooltip="Divisiones y localidades"><mat-icon aria-hidden="true">account_tree</mat-icon></button><button mat-icon-button type="button" (click)="abrirCatalogoGeo('fiscal', $event)" [disabled]="abriendoCatalogoGeo()" aria-label="Perfiles fiscales regionales" matTooltip="Perfiles fiscales regionales"><mat-icon aria-hidden="true">receipt_long</mat-icon></button><button mat-icon-button type="button" (click)="abrirCatalogoGeo('fx', $event)" [disabled]="abriendoCatalogoGeo()" aria-label="Tipos de cambio" matTooltip="Tipos de cambio"><mat-icon aria-hidden="true">currency_exchange</mat-icon></button>@if(esSesionPlataforma()){<button mat-icon-button type="button" (click)="abrirCatalogoGeo('telefonia', $event)" [disabled]="abriendoCatalogoGeo()" aria-label="Reglas telefónicas" matTooltip="Reglas telefónicas"><mat-icon aria-hidden="true">phone</mat-icon></button><button mat-icon-button type="button" (click)="abrirCatalogoGeo('documentos', $event)" [disabled]="abriendoCatalogoGeo()" aria-label="Catálogo documental" matTooltip="Documentos por país"><mat-icon aria-hidden="true">badge</mat-icon></button><button mat-icon-button type="button" (click)="abrirCatalogoGeo('monedas', $event)" [disabled]="abriendoCatalogoGeo()" aria-label="Catálogo monetario" matTooltip="Catálogo monetario"><mat-icon aria-hidden="true">currency_exchange</mat-icon></button>}</div>
     </section>
   }
   @if (esSesionPlataforma() && capacidadesPlataforma().ver) {
-    <app-automatizacion-configuracion-card [edicionAutorizada]="capacidadesPlataforma().editar"></app-automatizacion-configuracion-card>
+    <app-automatizacion-configuracion-card class="config-panel" [hidden]="panelActivo() !== 'automatizacion'" [edicionAutorizada]="capacidadesPlataforma().editar"></app-automatizacion-configuracion-card>
   }
 
   @if (esSesionPlataforma() && capacidadesPlataforma().ver) {
-  <div class="card tema-card">
+  <div class="card tema-card config-panel" [hidden]="panelActivo() !== 'identidad'">
     <p class="subtitle">Colores predeterminados de la plataforma. Se usan en el acceso al sistema y donde la empresa no haya definido sus propios colores.</p>
     @if (loadingTema()) { <div class="loading"><mat-spinner></mat-spinner></div> }
     @else if (!temaDisponible()) { <p class="hint" role="status">No se pudo consultar el tema de plataforma.</p> }
@@ -161,3 +193,5 @@
   </div>
   }
 }
+
+</div>

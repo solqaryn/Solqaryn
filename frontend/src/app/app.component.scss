@@ -477,3 +477,6 @@
     font-size: 11px;
   }
 }
+
+/* Configuración ocupa todo el ancho útil sin alterar las otras rutas. */
+.content:has(> app-configuracion){max-width:none;padding:clamp(12px,1.8vw,24px);}
