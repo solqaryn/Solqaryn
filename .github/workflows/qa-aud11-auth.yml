@@ -1,0 +1,69 @@
+name: QA - AUD11 identidad canónica y autenticación
+on:
+  push:
+    branches: [qa]
+    paths: ['.github/workflows/qa-aud11-auth.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qa-aud11-auth-exclusive
+  cancel-in-progress: false
+jobs:
+  auth:
+    if: github.repository == 'solqaryn/Solqaryn' && github.ref == 'refs/heads/qa' && github.run_attempt == 1
+    environment: QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Alcance exacto y certificación comercial anterior
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 4bd39ede4d68bec3f58852c8e0cc85bc19ab5c5b
+          node scripts/verify-project-scope.mjs
+          git diff --check HEAD^ HEAD
+          git diff --exit-code 4bd39ede4d68bec3f58852c8e0cc85bc19ab5c5b HEAD -- backend frontend
+          diff -u <(printf '%s\n' .github/workflows/qa-aud11-auth.yml .github/qa/qa-aud11-auth/aud11-auth.spec.ts .github/qa/qa-aud11-auth/playwright.qa-aud11.config.ts | sort) <(git diff --name-only HEAD^ HEAD | sort)
+          test "$(git hash-object .github/qa/qa-aud11-auth/aud11-auth.spec.ts)" = 8b0dab747a3369524c1a2a744128befdee30ade9
+          test "$(git hash-object .github/qa/qa-aud11-auth/playwright.qa-aud11.config.ts)" = d7b56d19470078948f8e89d1c4c9f00f5ce9f689
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163619629455 | jq -e '.run_id==52854343316 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/jobs/163611076489 | jq -e '.run_id==52851814878 and .conclusion=="success"' >/dev/null
+          gh api repos/solqaryn/Solqaryn/actions/artifacts/18283311784/zip > "$RUNNER_TEMP/aud10-live.zip"
+          printf '%s  %s\n' 2fca94fe6ecd1935c1589f32e901519e678d2c782ee155573e5216f67e209110 "$RUNNER_TEMP/aud10-live.zip" | sha256sum -c -
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Preparación Chromium exacta
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          if command -v google-chrome >/dev/null; then echo "QA_AUD11_CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"; else npx playwright install chromium; echo "QA_AUD11_CHROME=$(node -e "console.log(require('playwright').chromium.executablePath())")" >> "$GITHUB_ENV"; fi
+          mkdir -p .qa-aud11-auth
+          cp ../.github/qa/qa-aud11-auth/{aud11-auth.spec.ts,playwright.qa-aud11.config.ts} .qa-aud11-auth/
+      - name: Autenticación real en dos empresas sintéticas; sin compras ni pagos
+        working-directory: frontend
+        env:
+          QA_AUD11_EPHEMERAL: ${{ secrets.QA_AUD11_EPHEMERAL }}
+          QA_EXPECT_BACKEND_SHA: '2e8c7af57767031ddccde1f7a6e1645efb7d2c1e'
+          QA_EXPECT_ADMIN_SHA: '50855114db79499d5b41d7d11c4f6ee4580a6228'
+        run: |
+          set -euo pipefail
+          test -n "$QA_AUD11_EPHEMERAL"
+          npx playwright test --config .qa-aud11-auth/playwright.qa-aud11.config.ts --retries=0 --fail-on-flaky-tests
+          jq -e '.result=="PASS" and (.staff|length)==3 and (.clients|length)==2 and (.routes|length)==2 and (.negatives|length)==10' "$RUNNER_TEMP/qa-aud11-auth/result.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-aud11-auth-sin-pii
+          path: ${{ runner.temp }}/qa-aud11-auth/
+          retention-days: 14
+          if-no-files-found: warn

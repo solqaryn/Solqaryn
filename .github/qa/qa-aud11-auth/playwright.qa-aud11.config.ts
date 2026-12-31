@@ -1,0 +1,3 @@
+import {defineConfig} from '@playwright/test';
+if(process.env.CI!=='true'||process.env.GITHUB_REPOSITORY!=='solqaryn/Solqaryn'||process.env.GITHUB_REF!=='refs/heads/qa'||process.env.GITHUB_RUN_ATTEMPT!=='1')throw Error('AUD11 QA fresh attempt required');
+export default defineConfig({testDir:'.',testMatch:'aud11-auth.spec.ts',timeout:600000,expect:{timeout:30000},fullyParallel:false,forbidOnly:true,retries:0,workers:1,reporter:'dot',preserveOutput:'never',use:{browserName:'chromium',trace:'off',video:'off',screenshot:'off',launchOptions:process.env.QA_AUD11_CHROME?{executablePath:process.env.QA_AUD11_CHROME}:undefined}});
