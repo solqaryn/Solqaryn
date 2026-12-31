@@ -84,7 +84,7 @@
             @if (!mostrarHistorial()) { <p class="hint">Consulta el historial y el estado registrado de cada intento.</p> }
             @if (mostrarHistorial() && puedeCompartir()) {
   <div class="panel-historial no-print">
-    
+
     @if (cargandoHistorial()) {
       <div role="status" class="loading"><mat-spinner diameter="28" aria-label="Cargando historial de envíos"></mat-spinner></div>
     } @else if (errorHistorial()) {

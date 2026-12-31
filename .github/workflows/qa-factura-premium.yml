@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 3
+          fetch-depth: 4
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -26,8 +26,9 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = e36e35099ce1958a1387cad156681749f43ca710
-          test "$(git rev-parse HEAD^^)" = 645254c4cdccd4777a6cb9a16c597260ec554ba5
+          test "$(git rev-parse HEAD^)" = d329fa852f1736bde3e8a19f86a183496cd40e84
+          test "$(git rev-parse HEAD^^)" = e36e35099ce1958a1387cad156681749f43ca710
+          test "$(git rev-parse HEAD^^^)" = 645254c4cdccd4777a6cb9a16c597260ec554ba5
           node scripts/verify-project-scope.mjs
           git diff --check 645254c4cdccd4777a6cb9a16c597260ec554ba5 HEAD
           git diff --name-only 645254c4cdccd4777a6cb9a16c597260ec554ba5 HEAD | sort > /tmp/factura-cambios
