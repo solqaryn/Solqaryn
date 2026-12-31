@@ -1,3 +1,8 @@
+## 2026-12-31 — QA: disponibilidad de recuperación empresarial publicada
+
+- Candidato exacto 86ba884…, CI 52994100928: 17 HTTP + 6 Angular + 29 Chromium = 52/52. Paquete oficial 52995523630, artefacto 18342213868, integridad verificada; 26/27 archivos previos intactos, sólo función privada corregida.
+- Publicación directa autorizada por propietario en Vercel QA pública, dpl_J7r38ooW4mTzqBwHqngNWQ6ZZzLZ READY, 27/27 hashes y 7 funciones; cinco alias previos, sin errores. No cambio DNS, Render, otros entornos ni producción real. Comprobación visual aún HTTP403 previo al portal; no se declara certificación visual ni incrementa matriz por código/despliegue solamente.
+
 ## 2026-12-31 — QA: control de disponibilidad de recuperación en entrada empresarial
 
 - Causa del pendiente AUTH-10: el finally del formulario privado reactivaba el botón de envío incluso sin canales. Se limita el estado habilitado a la lista de canales efectivamente devuelta por la ruta y a un identificador válido; se conserva la validación servidor y se evita solicitud por envío forzado sin canal. Selector y botón inicialmente deshabilitados; errores, respuestas inválidas y listas vacías no habilitan envío. CSP recalculado por el contrato existente; sin cambio de API, DB ni publicación.
