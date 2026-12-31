@@ -74,9 +74,18 @@ for(const empresaid of [195,202]) for(const width of [320,390,768,1280]) {
     await page.setViewportSize({width,height:900});
     const {f,intentos}=await preparar(page,empresaid);
     const aside=page.locator('.invoice-aside');
+    const hoja=page.locator('.invoice-workspace .factura-sheet');
     await expect(aside).toBeVisible();
     await expect(aside.getByRole('button',{name:'Compartir por WhatsApp'})).toBeVisible();
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1)).toBe(true);
+    await expect(aside.locator('button.action-icon svg')).toHaveCount(4);
+    await expect.poll(()=>hoja.evaluate(el=>parseFloat(getComputedStyle(el).minWidth)>=680)).toBe(true);
+    const escala=page.getByRole('button',{name:'Restablecer zoom'});
+    const antes=await escala.innerText();
+    await page.getByRole('button',{name:'Aumentar zoom'}).click();
+    await expect(escala).not.toHaveText(antes);
+    await escala.click();
+    await expect(escala).toHaveText(antes);
     await page.screenshot({path:info.outputPath('detalle.png'),fullPage:true});
     const whatsapp=aside.getByRole('button',{name:'Compartir por WhatsApp'});
     await whatsapp.click();
@@ -84,6 +93,8 @@ for(const empresaid of [195,202]) for(const width of [320,390,768,1280]) {
     await expect(dialog).toBeVisible();
     await expect(dialog.locator('.factura-sheet')).toContainText(f.empresaNombre);
     await expect(dialog).toContainText(f.clienteTelefono);
+    await expect(dialog.getByRole('button',{name:'Cerrar vista previa'}).locator('svg')).toBeVisible();
+    await expect.poll(()=>dialog.locator('.dialog-settings').evaluate(el=>el.scrollWidth <= el.clientWidth+1)).toBe(true);
     await expect(dialog.getByRole('button',{name:'Preparar enlace'})).toBeVisible();
     await expect.poll(()=>dialog.evaluate(e=>e.contains(document.activeElement))).toBe(true);
     await page.screenshot({path:info.outputPath('whatsapp.png')});
@@ -92,12 +103,14 @@ for(const empresaid of [195,202]) for(const width of [320,390,768,1280]) {
     await aside.getByRole('button',{name:'Enviar por correo'}).click();
     await expect(dialog).toBeVisible();
     await expect(dialog.getByLabel('Correo del destinatario')).toHaveValue(f.clienteCorreo);
+    await expect.poll(()=>dialog.locator('.dialog-settings').evaluate(el=>el.scrollWidth <= el.clientWidth+1)).toBe(true);
     await expect(dialog.getByRole('button',{name:'Enviar',exact:true})).toBeDisabled();
     await page.screenshot({path:info.outputPath('correo.png')});
     await dialog.getByRole('button',{name:'Cerrar vista previa'}).click();
     await aside.getByRole('button',{name:'Configurar impresión'}).first().click();
     await expect(dialog).toBeVisible();
     await expect(dialog.locator('input[type=radio]')).toHaveCount(7);
+    await expect.poll(()=>dialog.locator('.dialog-settings').evaluate(el=>el.scrollWidth <= el.clientWidth+1)).toBe(true);
     for(const formato of perfiles){
       await dialog.locator('input[value="'+formato+'"]').check();
       await expect(dialog.locator('.factura-sheet')).toHaveAttribute('data-formato',formato);

@@ -20,7 +20,7 @@
 
 :is(.panel-whatsapp,.panel-historial,.panel-correo) {
   width: min(100%, 800px);
-  min-width: 650px;
+  min-width: 0;
   margin: 0 auto 16px;
   padding: 20px;
 
@@ -75,6 +75,7 @@
   position: relative;
   --paper-primary: color-mix(in srgb, var(--color-primary) 40%, #000);
   width: min(100%, 800px);
+  min-width: 680px;
   margin: 0 auto;
   padding: clamp(24px, 5vw, 40px);
   border: 1px solid var(--color-border);
@@ -221,6 +222,7 @@
   .sello-anulada { position: static; display: block; margin: 0 auto 8px; padding: 3px 6px; font-size: 10px; transform: none; text-align: center; }
   .factura-header { flex-direction: column; align-items: center; gap: 5px; margin-bottom: 8px; padding-bottom: 8px; border-bottom-width: 1px; text-align: center; }
   .factura-header :is(.empresa,.factura-meta) { width: 100%; text-align: center; }
+  .factura-header .factura-meta { flex:none; }
   .factura-header .empresa-logo { max-width: 54px; max-height: 42px; margin: 0 auto 4px; }
   .factura-header .empresa h1 { font-size: 12px; }
   .factura-header .factura-meta h2 { font-size: 11px; }
@@ -285,6 +287,7 @@
 .action-tiles > div { min-width:0; display:grid; justify-items:center; gap:5px; font-size:11px; overflow-wrap:anywhere; }
 .action-tiles .action-icon { width:100%; min-height:48px; border-radius:10px; background:var(--color-button); color:var(--color-on-primary) !important; }
 .action-icon:disabled { opacity:.55; }
+.factura-icon { display:block; width:100%; height:100%; }
 .secondary-actions { display:flex; flex-wrap:wrap; gap:6px; padding-top:8px; }
 .invoice-card .hint { margin:12px 0 0; color:var(--color-text-muted); }
 .format-options { display:grid; gap:6px; border:none; padding:0; margin:0; min-inline-size:0; }
@@ -309,7 +312,7 @@
 .invoice-dialog-grid { display:grid; grid-template-columns:minmax(0,1.12fr) minmax(280px,.88fr); align-items:start; gap:12px; padding:14px; min-height:0; }
 .dialog-preview { overflow:hidden; border:1px solid var(--color-border); border-radius:10px; }
 .dialog-preview .invoice-paper-host { max-height:65dvh; overflow:auto; }
-.dialog-settings { overflow-wrap:anywhere; }
+.dialog-settings { overflow-wrap:anywhere; min-width:0; }
 .modal-controls { padding:12px; width:100%; margin:0; border:1px solid var(--color-border); border-radius:10px; box-sizing:border-box; }
 .modal-controls h3 { margin:0 0 12px; font-size:17px; color:var(--color-heading); }
 .modal-controls .hint { margin:8px 0 12px; }

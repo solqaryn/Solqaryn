@@ -3,7 +3,7 @@ import { TelefonoReglaSelectorComponent } from '../../shared/telefonia/telefono-
 import { ViewChild } from '@angular/core';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { AppAlertService } from '../../shared/alerts/app-alert.service';
-import { Component, DestroyRef, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, HostListener, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Subject, distinctUntilChanged, map, takeUntil } from 'rxjs';
@@ -89,12 +89,28 @@ export class FacturaViewComponent implements OnInit {
   readonly puedeCompartir = signal(false);
   readonly alturaTermicaMm = signal<number | null>(null);
   readonly mostrarPanelImpresion = signal(false);
-  readonly zoomVista = signal(100);
+  private zoomManual=false;
+  readonly zoomVista = signal(this.zoomInicial());
   readonly dialogoActivo = computed(() => this.mostrarPanelImpresion() ? 'impresion' : this.mostrarPanelWhatsApp() ? 'whatsapp' : this.mostrarPanelCorreo() ? 'correo' : null);
-  cambiarZoom(delta: number): void { this.zoomVista.update(v => Math.min(150, Math.max(50, v + delta))); }
+  private zoomInicial(formato: FacturaFormatoCodigo = 'a4'): number {
+    const ancho = typeof window === 'undefined' ? 1440 : window.innerWidth;
+    if (formato === 'pos58') return 100;
+    if (formato === 'pos80') return ancho <= 340 ? 75 : 100;
+    if (formato === 'a5') return ancho <= 340 ? 60 : ancho <= 480 ? 75 : ancho <= 1024 ? 85 : 100;
+    return ancho <= 340 ? 38 : ancho <= 480 ? 48 : ancho <= 1024 ? 50 : ancho <= 1360 ? 75 : 100;
+  }
+  restablecerZoom(): void {
+    this.zoomManual=false;
+    const canal=this.dialogoActivo();
+    this.zoomVista.set(this.zoomInicial(canal==='correo'||canal==='whatsapp'?'a4':this.formatoSeleccionado));
+  }
+  @HostListener('window:resize')
+  adaptarVista(): void { if (!this.zoomManual) this.restablecerZoom(); }
+  cambiarZoom(delta: number): void { this.zoomManual=true; this.zoomVista.update(v => Math.min(150, Math.max(25, v + delta))); }
   abrirConfiguracionImpresion(): void {
     if (!this.factura() || !this.puedeImprimir() || !this.permisosRuntime.puede('Facturacion', 'Imprimir') || this.imprimiendoPdf() || this.dialogoActivo()) return;
     this.mostrarPanelImpresion.set(true);
+    if (!this.zoomManual) this.restablecerZoom();
   }
   cerrarDialogo(): void {
     if (this.confirmandoCompartir() || this.imprimiendoPdf() || this.enviandoCorreo() || this.preparandoWhatsApp() || this.revocandoEnlaces()) return;
@@ -102,6 +118,7 @@ export class FacturaViewComponent implements OnInit {
     this.mostrarPanelWhatsApp.set(false);
     this.mostrarPanelCorreo.set(false);
     this.enlaceWhatsAppFallback.set('');
+    if (!this.zoomManual) this.restablecerZoom();
   }
   tieneEnvio(factura: Factura): boolean {
     return factura.envioExonerado || factura.costoEnvio > 0 || (factura.costoEnvioId ?? 0) > 0 || !!factura.costoEnvioNombre?.trim();
@@ -178,7 +195,7 @@ export class FacturaViewComponent implements OnInit {
     this.imprimiendoPdf.set(false);
     this.alturaTermicaMm.set(null);
     this.mostrarPanelImpresion.set(false);
-    this.zoomVista.set(100);
+    this.zoomManual=false; this.zoomVista.set(this.zoomInicial(this.formatoSeleccionado));
     this.preparandoWhatsApp.set(false);
     this.revocandoEnlaces.set(false);
     this.mostrarPanelWhatsApp.set(false);
@@ -254,6 +271,7 @@ export class FacturaViewComponent implements OnInit {
 
   onFormatoChange(codigo: FacturaFormatoCodigo): void {
     this.formatoSeleccionado = codigo;
+    if (!this.zoomManual) this.restablecerZoom();
     this.alturaTermicaMm.set(null);
     try {
       window.localStorage.setItem(FORMATO_STORAGE_KEY, codigo);
@@ -385,6 +403,7 @@ export class FacturaViewComponent implements OnInit {
     this.mensajeEditable = this.enlaceValido(enlace) ? enlace.mensajeWhatsApp : '';
     this.enlaceWhatsAppFallback.set('');
     this.mostrarPanelWhatsApp.set(true);
+    if (!this.zoomManual) this.restablecerZoom();
   }
 
   async prepararEnlaceWhatsApp(): Promise<void> {
@@ -542,6 +561,7 @@ export class FacturaViewComponent implements OnInit {
     this.correoUltimoError.set('');
     this.diagnosticoSmtp.set(null);
     this.mostrarPanelCorreo.set(true);
+    if (!this.zoomManual) this.restablecerZoom();
     this.cargarEstadoCorreo();
   }
 

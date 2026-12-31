@@ -13,8 +13,8 @@
       }
     </div>
     <div class="factura-read-actions">
-      <button type="button" mat-icon-button color="primary" (click)="reintentarCarga()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true">refresh</mat-icon></button>
-      <a mat-icon-button routerLink="/ventas" aria-label="Volver a ventas" title="Volver a ventas" matTooltip="Volver a ventas"><mat-icon aria-hidden="true">arrow_back</mat-icon></a>
+      <button type="button" mat-icon-button color="primary" (click)="reintentarCarga()" aria-label="Reintentar" title="Reintentar" matTooltip="Reintentar"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'refresh' }"></ng-container></mat-icon></button>
+      <a mat-icon-button routerLink="/ventas" aria-label="Volver a ventas" title="Volver a ventas" matTooltip="Volver a ventas"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'arrow_back' }"></ng-container></mat-icon></a>
     </div>
   </section>
 
@@ -22,7 +22,7 @@
   <section class="invoice-workspace" [attr.inert]="dialogoActivo() ? '' : null">
     <header class="invoice-heading no-print">
       <div class="invoice-title-wrap">
-        <a routerLink="/ventas" mat-icon-button aria-label="Volver a ventas" matTooltip="Volver a ventas"><mat-icon aria-hidden="true">arrow_back</mat-icon></a>
+        <a routerLink="/ventas" mat-icon-button aria-label="Volver a ventas" matTooltip="Volver a ventas"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'arrow_back' }"></ng-container></mat-icon></a>
         <div><p class="eyebrow">Facturación / Detalle de factura</p><h1>Factura {{ f.numeroFactura }}</h1><p>{{ f.fechaEmision | fechaRegional:'dd/MM/yyyy HH:mm' }}</p></div>
       </div>
       <span class="invoice-badge" [class.invoice-badge--danger]="f.estado === 'Anulada' || f.estado === 'Cancelada'">{{ f.estado }}</span>
@@ -32,9 +32,9 @@
         <div class="preview-controls no-print">
           <strong>Vista previa · {{ formatoActual().nombre }}</strong>
           <div class="zoom-controls">
-            <button mat-icon-button type="button" (click)="cambiarZoom(-25)" [disabled]="zoomVista() === 50" aria-label="Reducir zoom" matTooltip="Reducir zoom"><mat-icon aria-hidden="true">remove</mat-icon></button>
-            <button mat-button type="button" (click)="zoomVista.set(100)" aria-label="Restablecer zoom" matTooltip="Restablecer zoom">{{ zoomVista() }}%</button>
-            <button mat-icon-button type="button" (click)="cambiarZoom(25)" [disabled]="zoomVista() === 150" aria-label="Aumentar zoom" matTooltip="Aumentar zoom"><mat-icon aria-hidden="true">add</mat-icon></button>
+            <button mat-icon-button type="button" (click)="cambiarZoom(-25)" [disabled]="zoomVista() === 25" aria-label="Reducir zoom" matTooltip="Reducir zoom"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'remove' }"></ng-container></mat-icon></button>
+            <button mat-button type="button" (click)="restablecerZoom()" aria-label="Restablecer zoom" matTooltip="Restablecer zoom">{{ zoomVista() }}%</button>
+            <button mat-icon-button type="button" (click)="cambiarZoom(25)" [disabled]="zoomVista() === 150" aria-label="Aumentar zoom" matTooltip="Aumentar zoom"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'add' }"></ng-container></mat-icon></button>
           </div>
         </div>
         <div class="preview-shell invoice-paper-host" [attr.data-formato]="formatoSeleccionado" [style.--factura-zoom]="zoomVista()/100">
@@ -45,21 +45,21 @@
         <section class="invoice-card"><h2>Acciones de factura</h2>
           <div class="action-tiles">
             @if (f.estado !== 'Anulada' && f.estado !== 'Cancelada' && puedeCompartir()) {
-              <div><button mat-icon-button class="action-icon" type="button" (click)="toggleWhatsApp()" [disabled]="preparandoWhatsApp() || revocandoEnlaces()" aria-label="Compartir por WhatsApp" matTooltip="Compartir por WhatsApp"><mat-icon aria-hidden="true">chat</mat-icon></button><span>WhatsApp</span></div>
-              <div><button mat-icon-button class="action-icon" type="button" (click)="toggleCorreo()" [disabled]="enviandoCorreo() || cargandoEstadoSmtp() || diagnosticandoSmtp()" aria-label="Enviar por correo" matTooltip="Enviar por correo"><mat-icon aria-hidden="true">email</mat-icon></button><span>Correo</span></div>
+              <div><button mat-icon-button class="action-icon" type="button" (click)="toggleWhatsApp()" [disabled]="preparandoWhatsApp() || revocandoEnlaces()" aria-label="Compartir por WhatsApp" matTooltip="Compartir por WhatsApp"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'chat' }"></ng-container></mat-icon></button><span>WhatsApp</span></div>
+              <div><button mat-icon-button class="action-icon" type="button" (click)="toggleCorreo()" [disabled]="enviandoCorreo() || cargandoEstadoSmtp() || diagnosticandoSmtp()" aria-label="Enviar por correo" matTooltip="Enviar por correo"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'email' }"></ng-container></mat-icon></button><span>Correo</span></div>
             }
             @if (puedeExportar()) {
-              <div><button mat-icon-button class="action-icon" type="button" (click)="descargarPdf()" [disabled]="descargandoPdf()" [attr.aria-label]="'Descargar ' + formatoActual().nombre" [matTooltip]="'Descargar ' + formatoActual().nombre">@if(descargandoPdf()) {<mat-spinner diameter="18"></mat-spinner>} @else {<mat-icon aria-hidden="true">picture_as_pdf</mat-icon>}</button><span>PDF</span></div>
+              <div><button mat-icon-button class="action-icon" type="button" (click)="descargarPdf()" [disabled]="descargandoPdf()" [attr.aria-label]="'Descargar ' + formatoActual().nombre" [matTooltip]="'Descargar ' + formatoActual().nombre">@if(descargandoPdf()) {<mat-spinner diameter="18"></mat-spinner>} @else {<mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'picture_as_pdf' }"></ng-container></mat-icon>}</button><span>PDF</span></div>
             }
             @if (puedeImprimir()) {
-              <div><button mat-icon-button class="action-icon" type="button" (click)="abrirConfiguracionImpresion()" [disabled]="imprimiendoPdf()" aria-label="Configurar impresión" matTooltip="Configurar impresión"><mat-icon aria-hidden="true">print</mat-icon></button><span>Imprimir</span></div>
+              <div><button mat-icon-button class="action-icon" type="button" (click)="abrirConfiguracionImpresion()" [disabled]="imprimiendoPdf()" aria-label="Configurar impresión" matTooltip="Configurar impresión"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'print' }"></ng-container></mat-icon></button><span>Imprimir</span></div>
             }
           </div>
           <p class="hint">Los envíos requieren un destinatario autorizado y una confirmación previa.</p>
           <div class="secondary-actions">
-            <a mat-icon-button [routerLink]="['/facturas', f.id, 'pagos']" aria-label="Pagos y saldo" matTooltip="Pagos y saldo"><mat-icon aria-hidden="true">payments</mat-icon></a>
+            <a mat-icon-button [routerLink]="['/facturas', f.id, 'pagos']" aria-label="Pagos y saldo" matTooltip="Pagos y saldo"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'payments' }"></ng-container></mat-icon></a>
             @if (f.estado !== 'Anulada' && f.estado !== 'Cancelada' && puedeCompartir()) {
-              <button mat-icon-button type="button" (click)="revocarEnlaces()" [disabled]="revocandoEnlaces() || preparandoWhatsApp()" aria-label="Revocar enlaces" matTooltip="Revocar enlaces"><mat-icon aria-hidden="true">link_off</mat-icon></button>
+              <button mat-icon-button type="button" (click)="revocarEnlaces()" [disabled]="revocandoEnlaces() || preparandoWhatsApp()" aria-label="Revocar enlaces" matTooltip="Revocar enlaces"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'link_off' }"></ng-container></mat-icon></button>
             }
           </div>
         </section>
@@ -69,18 +69,18 @@
   @for (formato of formatosPdf(); track formato.codigo) {
     <label class="format-option" [class.selected]="formatoSeleccionado === formato.codigo">
       <input type="radio" name="factura-papel" [value]="formato.codigo" [checked]="formatoSeleccionado === formato.codigo" (change)="onFormatoChange(formato.codigo)">
-      <mat-icon aria-hidden="true">{{ formato.esContinuo ? 'receipt_long' : 'description' }}</mat-icon>
+      <mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: formato.esContinuo ? 'receipt_long' : 'description' }"></ng-container></mat-icon>
       <span><strong>{{ formato.nombre }}</strong><small>{{ formato.descripcion }}</small></span>
     </label>
   }</fieldset>
   <p class="hint">Correo y WhatsApp comparten A4; la impresión y descarga respetan el papel seleccionado.</p>
 </div>
-            @if(puedeImprimir()) {<button mat-flat-button class="print-action" type="button" (click)="abrirConfiguracionImpresion()" [disabled]="imprimiendoPdf()" aria-label="Configurar impresión" matTooltip="Configurar impresión"><mat-icon aria-hidden="true">print</mat-icon><span>Vista previa de impresión</span></button>}
+            @if(puedeImprimir()) {<button mat-flat-button class="print-action" type="button" (click)="abrirConfiguracionImpresion()" [disabled]="imprimiendoPdf()" aria-label="Configurar impresión" matTooltip="Configurar impresión"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'print' }"></ng-container></mat-icon><span>Vista previa de impresión</span></button>}
           </section>
         }
         @if(puedeCompartir()) {
           <section class="invoice-card history-section">
-            <div class="card-heading"><h2>Historial de envíos</h2><button mat-icon-button type="button" (click)="toggleHistorial()" aria-label="Consultar historial de envíos" matTooltip="Consultar historial de envíos"><mat-icon aria-hidden="true">history</mat-icon></button></div>
+            <div class="card-heading"><h2>Historial de envíos</h2><button mat-icon-button type="button" (click)="toggleHistorial()" aria-label="Consultar historial de envíos" matTooltip="Consultar historial de envíos"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'history' }"></ng-container></mat-icon></button></div>
             @if (!mostrarHistorial()) { <p class="hint">Consulta el historial y el estado registrado de cada intento.</p> }
             @if (mostrarHistorial() && puedeCompartir()) {
   <div class="panel-historial no-print">
@@ -89,7 +89,7 @@
       <div role="status" class="loading"><mat-spinner diameter="28" aria-label="Cargando historial de envíos"></mat-spinner></div>
     } @else if (errorHistorial()) {
       <p role="alert">No se pudo consultar el historial de envíos.</p>
-      <button mat-icon-button type="button" (click)="cargarHistorial(true)" aria-label="Reintentar historial" title="Reintentar historial" matTooltip="Reintentar historial"><mat-icon aria-hidden="true">refresh</mat-icon></button>
+      <button mat-icon-button type="button" (click)="cargarHistorial(true)" aria-label="Reintentar historial" title="Reintentar historial" matTooltip="Reintentar historial"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'refresh' }"></ng-container></mat-icon></button>
     } @else if (historial().length === 0) {
       <p class="empty">Esta factura no se ha compartido todavía.</p>
     } @else {
@@ -125,26 +125,30 @@
       <section class="invoice-dialog" role="dialog" aria-modal="true" aria-labelledby="invoice-dialog-title"
         cdkTrapFocus [cdkTrapFocusAutoCapture]="true" (keydown.escape)="cerrarDialogo()">
         <header class="dialog-heading">
-          <mat-icon aria-hidden="true">{{ canal === 'impresion' ? 'print' : canal === 'correo' ? 'email' : 'chat' }}</mat-icon>
+          <mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: canal === 'impresion' ? 'print' : canal === 'correo' ? 'email' : 'chat' }"></ng-container></mat-icon>
           <h2 id="invoice-dialog-title">{{ canal === 'impresion' ? 'Configurar impresión' : canal === 'correo' ? 'Enviar factura por correo' : 'Compartir factura por WhatsApp' }}</h2>
-          <button cdkFocusInitial mat-icon-button type="button" (click)="cerrarDialogo()" [disabled]="imprimiendoPdf() || enviandoCorreo() || preparandoWhatsApp()" aria-label="Cerrar vista previa" matTooltip="Cerrar vista previa"><mat-icon aria-hidden="true">close</mat-icon></button>
+          <button cdkFocusInitial mat-icon-button type="button" (click)="cerrarDialogo()" [disabled]="imprimiendoPdf() || enviandoCorreo() || preparandoWhatsApp()" aria-label="Cerrar vista previa" matTooltip="Cerrar vista previa"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'close' }"></ng-container></mat-icon></button>
         </header>
         <div class="invoice-dialog-grid">
           <div class="dialog-preview">
-            <div class="preview-controls no-print"><strong>Vista previa de factura · {{ canal === 'impresion' ? formatoActual().nombre : 'A4' }}</strong></div>
-            <div class="preview-shell invoice-paper-host" [attr.data-formato]="canal === 'impresion' ? formatoSeleccionado : 'a4'">
+            <div class="preview-controls no-print"><strong>Vista previa de factura · {{ canal === 'impresion' ? formatoActual().nombre : 'A4' }}</strong><div class="zoom-controls">
+            <button mat-icon-button type="button" (click)="cambiarZoom(-25)" [disabled]="zoomVista() === 25" aria-label="Reducir zoom" matTooltip="Reducir zoom"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'remove' }"></ng-container></mat-icon></button>
+            <button mat-button type="button" (click)="restablecerZoom()" aria-label="Restablecer zoom" matTooltip="Restablecer zoom">{{ zoomVista() }}%</button>
+            <button mat-icon-button type="button" (click)="cambiarZoom(25)" [disabled]="zoomVista() === 150" aria-label="Aumentar zoom" matTooltip="Aumentar zoom"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'add' }"></ng-container></mat-icon></button>
+          </div></div>
+            <div class="preview-shell invoice-paper-host" [attr.data-formato]="canal === 'impresion' ? formatoSeleccionado : 'a4'" [style.--factura-zoom]="zoomVista()/100">
               <ng-container *ngTemplateOutlet="hojaFactura; context: { $implicit:f, formato:canal === 'impresion' ? formatoSeleccionado : 'a4' }"></ng-container>
             </div>
           </div>
           <div class="dialog-settings">
             @if(canal === 'impresion' && puedeImprimir()) {
-              <section class="modal-controls"><h3>Destino</h3><p class="system-print-choice"><mat-icon aria-hidden="true">print</mat-icon> Elegir impresora en el sistema</p>
+              <section class="modal-controls"><h3>Destino</h3><p class="system-print-choice"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'print' }"></ng-container></mat-icon> Elegir impresora en el sistema</p>
               <div class="format-picker"><h3>Formato de impresión</h3>
   <fieldset class="format-options"><legend class="sr-only">Papel del PDF</legend>
   @for (formato of formatosPdf(); track formato.codigo) {
     <label class="format-option" [class.selected]="formatoSeleccionado === formato.codigo">
       <input type="radio" name="factura-papel-dialogo" [value]="formato.codigo" [checked]="formatoSeleccionado === formato.codigo" (change)="onFormatoChange(formato.codigo)">
-      <mat-icon aria-hidden="true">{{ formato.esContinuo ? 'receipt_long' : 'description' }}</mat-icon>
+      <mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: formato.esContinuo ? 'receipt_long' : 'description' }"></ng-container></mat-icon>
       <span><strong>{{ formato.nombre }}</strong><small>{{ formato.descripcion }}</small></span>
     </label>
   }</fieldset>
@@ -155,15 +159,15 @@
                 </div><p>Configura estas opciones y selecciona la impresora en el visor PDF o diálogo nativo. La aplicación no cambia el controlador de tu impresora.</p></div>
                 @if(formatoActual().esContinuo) {<p class="hint" role="note">El PDF térmico genera altura automática; el controlador debe usar rollo continuo.</p>}
                 <div class="panel-actions">
-                  <button mat-icon-button type="button" (click)="cerrarDialogo()" [disabled]="imprimiendoPdf()" aria-label="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
-                  <button mat-flat-button type="button" (click)="imprimir()" [disabled]="imprimiendoPdf()" aria-label="Continuar a imprimir" matTooltip="Continuar a imprimir">@if(imprimiendoPdf()) {<mat-spinner diameter="18"></mat-spinner>} @else {<mat-icon aria-hidden="true">print</mat-icon>}<span>Continuar a imprimir</span></button>
+                  <button mat-icon-button type="button" (click)="cerrarDialogo()" [disabled]="imprimiendoPdf()" aria-label="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'close' }"></ng-container></mat-icon></button>
+                  <button mat-flat-button type="button" (click)="imprimir()" [disabled]="imprimiendoPdf()" aria-label="Continuar a imprimir" matTooltip="Continuar a imprimir">@if(imprimiendoPdf()) {<mat-spinner diameter="18"></mat-spinner>} @else {<mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'print' }"></ng-container></mat-icon>}<span>Continuar a imprimir</span></button>
                 </div>
               </section>
             } @else if(canal === 'correo' && puedeCompartir()) {
               @if (puedeCompartir()) {
   <div class="panel-correo no-print modal-controls">
     <h3>Destinatario</h3>
-    <p class="contact-summary"><mat-icon aria-hidden="true">person</mat-icon> {{ f.clienteNombre }}</p>
+    <p class="contact-summary"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'person' }"></ng-container></mat-icon> {{ f.clienteNombre }}</p>
 
     @if (cargandoEstadoSmtp()) {
       <div class="smtp-status smtp-loading" aria-live="polite">
@@ -180,7 +184,7 @@
 
       @if (!estado.configurado) {
         <div class="smtp-status smtp-error" role="alert">
-          <mat-icon>error</mat-icon>
+          <mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'error' }"></ng-container></mat-icon>
           <span>{{ estado.mensaje }}</span>
         </div>
       }
@@ -193,7 +197,7 @@
       </div>
     } @else if (diagnosticoSmtp(); as diagnostico) {
       <div class="smtp-status" [class.smtp-ok]="diagnostico.exito" [class.smtp-error]="!diagnostico.exito" aria-live="polite">
-        <mat-icon>{{ diagnostico.exito ? 'check_circle' : 'error' }}</mat-icon>
+        <mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: diagnostico.exito ? 'check_circle' : 'error' }"></ng-container></mat-icon>
         <div>
           <strong>{{ diagnostico.exito ? 'SMTP verificado' : 'SMTP rechazado' }}</strong>
           <p>{{ diagnostico.mensaje }}</p>
@@ -203,11 +207,11 @@
     }
 
     @if (!estadoSmtp() && !cargandoEstadoSmtp()) {
-      <button mat-icon-button type="button" (click)="cargarEstadoCorreo()" aria-label="Reintentar consulta de correo" title="Reintentar consulta de correo" matTooltip="Reintentar consulta de correo"><mat-icon aria-hidden="true">refresh</mat-icon></button>
+      <button mat-icon-button type="button" (click)="cargarEstadoCorreo()" aria-label="Reintentar consulta de correo" title="Reintentar consulta de correo" matTooltip="Reintentar consulta de correo"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'refresh' }"></ng-container></mat-icon></button>
     }
 
     @if (estadoSmtp()?.configurado && !diagnosticandoSmtp() && diagnosticoSmtp()?.exito !== true) {
-      <button mat-icon-button type="button" (click)="probarConexionCorreo()" aria-label="Probar conexión nuevamente" title="Probar conexión nuevamente" matTooltip="Probar conexión nuevamente"><mat-icon aria-hidden="true">sync</mat-icon></button>
+      <button mat-icon-button type="button" (click)="probarConexionCorreo()" aria-label="Probar conexión nuevamente" title="Probar conexión nuevamente" matTooltip="Probar conexión nuevamente"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'sync' }"></ng-container></mat-icon></button>
     }
 
     <mat-form-field appearance="outline" class="full-width correo-field">
@@ -229,20 +233,20 @@
       <h4>Vista previa del correo</h4>
       <p class="subject-line">Factura {{ f.numeroFactura }} — {{ f.empresaNombre }}</p>
       <p>Le compartimos la factura correspondiente a su compra.</p>
-      <p class="attachment-line"><mat-icon aria-hidden="true">picture_as_pdf</mat-icon> {{ f.numeroFactura }}.pdf · A4</p>
+      <p class="attachment-line"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'picture_as_pdf' }"></ng-container></mat-icon> {{ f.numeroFactura }}.pdf · A4</p>
     </div>
     <p class="hint">El servidor genera el PDF A4. Revisa el destinatario antes de confirmar. La aceptación del servidor no acredita recepción.</p>
 
     @if (correoUltimoError()) {
       <div class="smtp-status smtp-error" role="alert">
-        <mat-icon>report_problem</mat-icon>
+        <mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'report_problem' }"></ng-container></mat-icon>
         <span>{{ correoUltimoError() }}</span>
       </div>
     }
 
     <div class="panel-actions">
-      <button mat-icon-button color="primary" [disabled]="!puedeEnviarCorreo()" (click)="enviarCorreo()" [attr.aria-label]="enviandoCorreo() ? 'Enviando…' : 'Enviar'" [title]="enviandoCorreo() ? 'Enviando…' : 'Enviar'" [matTooltip]="enviandoCorreo() ? 'Enviando…' : 'Enviar'">@if (enviandoCorreo()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true">send</mat-icon> }</button>
-      <button mat-icon-button (click)="cerrarDialogo()" [disabled]="enviandoCorreo()" aria-label="Cerrar" title="Cerrar" matTooltip="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button>
+      <button mat-icon-button color="primary" [disabled]="!puedeEnviarCorreo()" (click)="enviarCorreo()" [attr.aria-label]="enviandoCorreo() ? 'Enviando…' : 'Enviar'" [title]="enviandoCorreo() ? 'Enviando…' : 'Enviar'" [matTooltip]="enviandoCorreo() ? 'Enviando…' : 'Enviar'">@if (enviandoCorreo()) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'send' }"></ng-container></mat-icon> }</button>
+      <button mat-icon-button (click)="cerrarDialogo()" [disabled]="enviandoCorreo()" aria-label="Cerrar" title="Cerrar" matTooltip="Cerrar"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'close' }"></ng-container></mat-icon></button>
     </div>
   </div>
 }
@@ -252,7 +256,7 @@
               @if(enlaceWhatsAppListo()) {
                 @if (puedeCompartir() && enlaceCompartir(); as e) {
   <div class="panel-whatsapp no-print modal-controls">
-    <h3>Destinatario</h3><p class="contact-summary"><mat-icon aria-hidden="true">person</mat-icon> {{ f.clienteNombre }}</p>
+    <h3>Destinatario</h3><p class="contact-summary"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'person' }"></ng-container></mat-icon> {{ f.clienteNombre }}</p>
     <mat-form-field appearance="outline" class="full-width">
       <mat-label>Número de teléfono (con código de país)</mat-label>
       <input matInput [(ngModel)]="telefonoEditable" placeholder="Número internacional con +">
@@ -271,26 +275,26 @@
       El enlace vence el {{ e.fechaExpiracion | fechaRegional:'dd/MM/yyyy HH:mm' }}. Generar otro enlace revoca automáticamente el anterior.
     </p>
     @if (enlaceWhatsAppFallback()) {
-      <p class="hint hint-warning" role="status">Si WhatsApp no se abrió, usa este enlace: <a [href]="enlaceWhatsAppFallback()" target="_blank" rel="noopener noreferrer" mat-icon-button aria-label="Abrir el enlace seguro de WhatsApp" title="Abrir el enlace seguro de WhatsApp" matTooltip="Abrir el enlace seguro de WhatsApp"><mat-icon aria-hidden="true">chat</mat-icon></a>.</p>
+      <p class="hint hint-warning" role="status">Si WhatsApp no se abrió, usa este enlace: <a [href]="enlaceWhatsAppFallback()" target="_blank" rel="noopener noreferrer" mat-icon-button aria-label="Abrir el enlace seguro de WhatsApp" title="Abrir el enlace seguro de WhatsApp" matTooltip="Abrir el enlace seguro de WhatsApp"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'chat' }"></ng-container></mat-icon></a>.</p>
     }
     <div class="panel-actions">
-      <button mat-icon-button color="primary" [disabled]="!telefonoValido() || !mensajeEditable.trim() || revocandoEnlaces() || preparandoWhatsApp()" (click)="abrirWhatsApp()" aria-label="Abrir WhatsApp" title="Abrir WhatsApp" matTooltip="Abrir WhatsApp"><mat-icon aria-hidden="true">open_in_new</mat-icon></button>
-      <button mat-icon-button color="warn" [disabled]="revocandoEnlaces() || preparandoWhatsApp()" (click)="revocarEnlaces()" aria-label="Revocar enlace" title="Revocar enlace" matTooltip="Revocar enlace"><mat-icon aria-hidden="true">link_off</mat-icon></button>
-      <button mat-icon-button (click)="cerrarDialogo()" aria-label="Cerrar" title="Cerrar" matTooltip="Cerrar"><mat-icon aria-hidden="true">close</mat-icon></button>
+      <button mat-icon-button color="primary" [disabled]="!telefonoValido() || !mensajeEditable.trim() || revocandoEnlaces() || preparandoWhatsApp()" (click)="abrirWhatsApp()" aria-label="Abrir WhatsApp" title="Abrir WhatsApp" matTooltip="Abrir WhatsApp"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'open_in_new' }"></ng-container></mat-icon></button>
+      <button mat-icon-button color="warn" [disabled]="revocandoEnlaces() || preparandoWhatsApp()" (click)="revocarEnlaces()" aria-label="Revocar enlace" title="Revocar enlace" matTooltip="Revocar enlace"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'link_off' }"></ng-container></mat-icon></button>
+      <button mat-icon-button (click)="cerrarDialogo()" aria-label="Cerrar" title="Cerrar" matTooltip="Cerrar"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'close' }"></ng-container></mat-icon></button>
     </div>
   </div>
 }
 
 
               } @else {
-                <section class="modal-controls"><h3>Destinatario</h3><p class="contact-summary"><mat-icon aria-hidden="true">person</mat-icon> {{ f.clienteNombre }}</p>
-                  <p class="system-print-choice"><mat-icon aria-hidden="true">chat</mat-icon> {{ telefonoEditable || 'Sin teléfono registrado' }}</p>
+                <section class="modal-controls"><h3>Destinatario</h3><p class="contact-summary"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'person' }"></ng-container></mat-icon> {{ f.clienteNombre }}</p>
+                  <p class="system-print-choice"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'chat' }"></ng-container></mat-icon> {{ telefonoEditable || 'Sin teléfono registrado' }}</p>
                   <p class="hint">El teléfono proviene del registro de la factura. Revisa el número antes de abrir WhatsApp.</p>
                   <div class="message-review"><h4>Vista previa del mensaje</h4><p>Le compartimos la factura {{ f.numeroFactura }} de {{ f.empresaNombre }}.</p>
-                    <p class="attachment-line"><mat-icon aria-hidden="true">link</mat-icon> Enlace temporal al PDF A4 (se crea al confirmar).</p></div>
+                    <p class="attachment-line"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'link' }"></ng-container></mat-icon> Enlace temporal al PDF A4 (se crea al confirmar).</p></div>
                   <p class="hint">Preparar el enlace revoca los anteriores. Abrir WhatsApp no envía el mensaje: confirma dentro de WhatsApp.</p>
-                  <div class="panel-actions"><button mat-icon-button type="button" (click)="cerrarDialogo()" [disabled]="preparandoWhatsApp()" aria-label="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true">close</mat-icon></button>
-                    <button mat-flat-button type="button" (click)="prepararEnlaceWhatsApp()" [disabled]="preparandoWhatsApp() || revocandoEnlaces()" aria-label="Preparar enlace" matTooltip="Preparar enlace">@if(preparandoWhatsApp()){<mat-spinner diameter="18"></mat-spinner>}@else{<mat-icon aria-hidden="true">link</mat-icon>}<span>Preparar enlace</span></button></div>
+                  <div class="panel-actions"><button mat-icon-button type="button" (click)="cerrarDialogo()" [disabled]="preparandoWhatsApp()" aria-label="Cancelar" matTooltip="Cancelar"><mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'close' }"></ng-container></mat-icon></button>
+                    <button mat-flat-button type="button" (click)="prepararEnlaceWhatsApp()" [disabled]="preparandoWhatsApp() || revocandoEnlaces()" aria-label="Preparar enlace" matTooltip="Preparar enlace">@if(preparandoWhatsApp()){<mat-spinner diameter="18"></mat-spinner>}@else{<mat-icon aria-hidden="true"><ng-container *ngTemplateOutlet="iconoFactura; context: { $implicit: 'link' }"></ng-container></mat-icon>}<span>Preparar enlace</span></button></div>
                 </section>
               }
             }
@@ -441,3 +445,31 @@
       </footer>
     </div>
 </ng-template>
+
+<!-- Iconografía institucional, independiente de fuentes externas. -->
+<ng-template #iconoFactura let-nombre><svg class="factura-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true">
+  @switch(nombre){
+    @case('refresh') { <path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/> }
+    @case('arrow_back') { <path d="M20 12H4m7-7-7 7 7 7"/> }
+    @case('remove') { <path d="M5 12h14"/> }
+    @case('add') { <path d="M5 12h14M12 5v14"/> }
+    @case('chat') { <path d="M4 4h16v12H9l-5 4V4zm4 5h8m-8 4h5"/> }
+    @case('email') { <path d="M3 5h18v14H3zM3 6l9 7 9-7"/> }
+    @case('picture_as_pdf') { <path d="M6 3h8l4 4v14H6zM14 3v5h4M9 14h6m-6 3h6"/> }
+    @case('print') { <path d="M7 8V3h10v5M7 17H3V9h18v8h-4M7 14h10v7H7zm10-3h1"/> }
+    @case('payments') { <path d="M3 6h18v12H3zM3 10h18m-15 5h4"/> }
+    @case('link_off') { <path d="M10 13l4-4m-7 7-2 2a3 3 0 0 1-4-4l3-3m9-5 2-2a3 3 0 0 1 4 4l-3 3M4 4l16 16"/> }
+    @case('receipt_long') { <path d="M5 3h14v18l-3-2-4 2-4-2-3 2zM8 7h8m-8 4h8m-8 4h5"/> }
+    @case('description') { <path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/> }
+    @case('history') { <path d="M4 11a8 8 0 1 1 2 6M4 5v6h6m2-3v5l3 2"/> }
+    @case('close') { <path d="M6 6l12 12M18 6L6 18"/> }
+    @case('person') { <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21v-2a8 8 0 0 1 16 0v2"/> }
+    @case('error') { <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 5v5m0 3v.1"/> }
+    @case('check_circle') { <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm-4 9 3 3 5-6"/> }
+    @case('sync') { <path d="M4 9a8 8 0 0 1 14-4l2 2M20 3v4h-4M20 15a8 8 0 0 1-14 4l-2-2m0 4v-4h4"/> }
+    @case('report_problem') { <path d="M12 3 2 21h20zM12 9v5m0 3v.1"/> }
+    @case('send') { <path d="M3 3l18 9-18 9 4-9zM7 12h14"/> }
+    @case('open_in_new') { <path d="M13 3h8v8m0-8-11 11M10 5H4v15h15v-6"/> }
+    @case('link') { <path d="M10 13l4-4m-5 8-2 2a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m2-2 2-2a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0"/> }
+  }
+</svg></ng-template>
