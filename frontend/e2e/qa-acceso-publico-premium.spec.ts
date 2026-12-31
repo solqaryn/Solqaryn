@@ -41,6 +41,9 @@ for(const m of [a,b,c])for(const width of (m===c?[390,1280]:anchos)){
   await page.goto(origin(m)+m.base+'/cuenta');
   const access=page.locator('.premium-access');
   await expect(access).toBeVisible();
+  const inicio=page.getByRole('navigation',{name:'Navegación de cuenta'}).getByRole('link',{name:'Inicio',exact:true});
+  await expect(inicio).toBeVisible();
+  await expect.poll(()=>inicio.evaluate(el=>{const r=el.getBoundingClientRect();return r.width>=44&&r.height>=44;})).toBe(true);
   await expect(access.getByRole('heading',{name:'Bienvenido de nuevo'})).toBeVisible();
   await expect(page.locator('.brand-copy strong').first()).toHaveText(m.nombre);
   await expect.poll(()=>page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--color-button').trim().toLowerCase())).toBe(m.color);
